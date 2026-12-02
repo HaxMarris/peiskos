@@ -65,6 +65,49 @@ test('a room: messages arrive live, and replies, edits, reactions and deleting r
   noErrors(seats);
 });
 
+test('a pasted screenshot: tried again when an upload is cut off, and Retry on the chip', async (t) => {
+  const hearth = await makeHearth(server.base, ['Lena', 'Kai']);
+  const seats = [];
+  closeWhenDone(t, seats);
+  const lena = await openApp(server.base, hearth.people[0]);
+  seats.push(lena);
+  await openRoom(lena, hearth.id, 'general');
+
+  // The first upload is cut off before it reaches Peiskos, like a connection the proxy just closed.
+  let tries = 0;
+  await lena.page.route('**/api/channels/*/attachments', (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    return ++tries <= 1 ? route.abort('connectionreset') : route.continue();
+  });
+
+  // A screenshot on the clipboard, pasted into the message box.
+  const paste = () => lena.page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 200;
+    canvas.getContext('2d').fillRect(0, 0, 160, 100);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+    $('#composer-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await paste();
+  const chip = lena.page.locator('#pending-files .pending');
+  await chip.and(lena.page.locator('[data-phase="uploaded"]')).waitFor({ timeout: 15000 });
+  assert.equal(tries, 2);
+  await say(lena, 'my screen');
+  await lena.page.locator('#messages .att-image').first().waitFor();
+
+  // Still failing after its tries again: the chip says so, and Retry sends it without pasting again.
+  tries = -10;
+  await paste();
+  await chip.and(lena.page.locator('[data-phase="failed"]')).waitFor({ timeout: 15000 });
+  tries = 1;
+  await chip.getByRole('button', { name: 'Retry' }).click();
+  await chip.and(lena.page.locator('[data-phase="uploaded"]')).waitFor({ timeout: 15000 });
+  noErrors(seats);
+});
+
 test('a direct message: it opens from the hearth, and the other person gets it live', async (t) => {
   const hearth = await makeHearth(server.base, ['Ines', 'Omar']);
   const seats = [];

@@ -138,3 +138,12 @@ test('uploads: none while the disk is nearly full', async () => {
     assert.equal((await o.send(new Uint8Array(10))).status, 507);
   } finally { o.stop(); }
 });
+
+test('connections stay open longer than the proxy in front keeps them, so uploads are not cut off', async () => {
+  // Caddy keeps idle connections for 2 minutes; Node's own 5 seconds made uploads fail with a 502 now and then.
+  assert.ok(app.keepAliveTimeout > 120_000);
+  // The apps ask before each cross-origin upload; the answer is kept for a while.
+  const res = await fetch(`${base}/api/channels/1/attachments`, { method: 'OPTIONS' });
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('access-control-max-age'), '600');
+});

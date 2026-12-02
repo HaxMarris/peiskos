@@ -124,37 +124,47 @@ function addFiles(fileList) {
     }
     // p.upload: where this file is, from PHASES.upload in phases.js. The other fields are its details.
     const p = { file, previewUrl: IMAGE_TYPES.test(file.type) ? URL.createObjectURL(file) : null, progress: 0, error: null, upload: phaseMachine('upload', 'preparing', { track: false }) };
-    if (video) {
-      state.pending.push(p);
-      queueVideo(p, channelId, limit);
-      continue;
-    }
-    p.done = (shrinkable ? shrinkPhoto(file) : Promise.resolve(file)).then(async (f) => {
-      p.file = f;
-      p.meta = f.dims ?? (p.previewUrl ? await imageSize(p.previewUrl) : null);
-      // Removed with its ×, or left behind in another room. (Sending takes it off the tray too, but that's not cancelling.)
-      if (p.cancelled) throw new Error('Upload cancelled');
-      if (f.size > limit) {
-        p.error = `Too big (at most ${formatSize(limit)})`;
-        p.upload.to('tooBig');
-        renderPending();
-        throw new Error(`"${f.name}" is too big. Files can be at most ${formatSize(limit)} here.`);
-      }
-      const att = await uploadFile(channelId, p);
-      if (SHRINKABLE_TYPES.test(f.type)) await addPreview(att, f);
-      return att;
-    });
-    // Failures show on the chip (an upload that failed already says so).
-    p.done.catch((err) => {
-      if (err?.message === 'Upload cancelled' || !p.upload.is('preparing', 'uploading')) return;
-      p.error = err?.message || 'Failed';
-      p.upload.to('failed');
-      renderPending();
-    });
     state.pending.push(p);
+    if (video) queueVideo(p, channelId, limit);
+    else queuePhoto(p, channelId, limit);
   }
   renderPending();
   input.focus();
+}
+
+/** Shrinks a photo (once) and uploads it. Called again by the chip's Retry. */
+function queuePhoto(p, channelId, limit) {
+  const run = {};
+  p.run = run;
+  p.error = null;
+  p.progress = 0;
+  p.limit = limit;
+  p.channelId = channelId;
+  p.upload.to('preparing');
+  const shrink = !p.prepared && SHRINKABLE_TYPES.test(p.file.type);
+  p.done = (shrink ? shrinkPhoto(p.file) : Promise.resolve(p.file)).then(async (f) => {
+    p.file = f;
+    p.prepared = true;
+    p.meta ??= f.dims ?? (p.previewUrl ? await imageSize(p.previewUrl) : null);
+    // Removed with its ×, or left behind in another room. (Sending takes it off the tray too, but that's not cancelling.)
+    if (p.cancelled || p.run !== run) throw new Error('Upload cancelled');
+    if (f.size > limit) {
+      p.error = `Too big (at most ${formatSize(limit)})`;
+      p.upload.to('tooBig');
+      renderPending();
+      throw new Error(`"${f.name}" is too big. Files can be at most ${formatSize(limit)} here.`);
+    }
+    const att = await uploadFile(channelId, p);
+    if (SHRINKABLE_TYPES.test(f.type)) await addPreview(att, f);
+    return att;
+  });
+  // Failures show on the chip (an upload that failed already says so).
+  p.done.catch((err) => {
+    if (p.run !== run || err?.message === 'Upload cancelled' || !p.upload.is('preparing', 'uploading')) return;
+    p.error = err?.message || 'Failed';
+    p.upload.to('failed');
+    renderPending();
+  });
 }
 
 // Photos bigger than this on their long side are scaled down before upload. GIFs are left alone (they may move).
@@ -392,11 +402,36 @@ function renderPendingSoon() {
   pendingFrame = setTimeout(() => { pendingFrame = 0; renderPending(); }, 250);
 }
 
-function uploadFile(channelId, p) {
+// A connection the server or its proxy closes just as an upload starts on it fails that upload,
+// though the next one goes through: pasted screen snips failed this way now and then. So an upload
+// that never reached Peiskos (no answer, or the proxy's 502-504) is sent again after these waits.
+const UPLOAD_RETRY_MS = [1000, 3000];
+
+async function uploadFile(channelId, p) {
+  const run = p.run;
+  p.upload?.to('uploading'); // voice messages and drawings come here without a chip
+  for (let tries = 0; ; tries++) {
+    try {
+      return await sendUpload(channelId, p);
+    } catch (err) {
+      const again = err.retry && tries < UPLOAD_RETRY_MS.length && !p.cancelled && p.run === run;
+      if (again) await new Promise((r) => setTimeout(r, UPLOAD_RETRY_MS[tries]));
+      if (p.cancelled || p.run !== run) throw new Error('Upload cancelled');
+      if (again) continue;
+      p.error = err.message;
+      p.upload?.to('failed');
+      renderPending();
+      throw err;
+    }
+  }
+}
+
+/** One try at sending the file. Its error has `retry` set when the server never answered it. */
+function sendUpload(channelId, p) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     p.xhr = xhr;
-    p.upload?.to('uploading'); // voice messages and drawings come here without a chip
+    p.progress = 0;
     xhr.open('POST', `${state.serverUrl}/api/channels/${channelId}/attachments`);
     xhr.setRequestHeader('authorization', 'Bearer ' + state.token);
     xhr.setRequestHeader('content-type', p.file.type || 'application/octet-stream');
@@ -410,12 +445,14 @@ function uploadFile(channelId, p) {
     xhr.onload = () => {
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch {}
-      if (xhr.status === 200) { p.progress = 1; p.attachment = data; p.upload?.to('uploaded'); renderPending(); resolve(data); }
-      else fail(new Error(data.error || `Upload failed (${xhr.status})`));
+      if (xhr.status === 200) { p.progress = 1; p.attachment = data; p.upload?.to('uploaded'); renderPending(); return resolve(data); }
+      const err = new Error(data.error || `Upload failed (${xhr.status})`);
+      // Peiskos's own refusals say why in `error`; a bare 502-504 came from the proxy in front of it.
+      err.retry = !data.error && xhr.status >= 502 && xhr.status <= 504;
+      reject(err);
     };
-    xhr.onerror = () => fail(new Error("Couldn't upload " + p.file.name));
+    xhr.onerror = () => reject(Object.assign(new Error("Couldn't upload " + p.file.name), { retry: true }));
     xhr.onabort = () => reject(new Error('Upload cancelled'));
-    function fail(err) { p.error = err.message; p.upload?.to('failed'); renderPending(); reject(err); }
     xhr.send(p.file);
   });
 }
@@ -444,7 +481,7 @@ function renderPending() {
       + `<span class="bar" style="width:${failed ? 0 : Math.round((shrinking ? p.shrinking : p.progress) * 100)}%"></span>`;
     if (shrinking) chip.title = 'Shrinking plays the video through once, so keep Peiskos open until it finishes';
     // A big video can be shrunk to 720p before it goes up.
-    if (p.run && !p.shrunk && !shrinking && (p.file.size > SHRINK_OFFER_BYTES || p.file.size > p.limit) && canShrinkVideo()) {
+    if (p.run && VIDEO_TYPES.test(p.file.type) && !p.shrunk && !shrinking && (p.file.size > SHRINK_OFFER_BYTES || p.file.size > p.limit) && canShrinkVideo()) {
       const sh = document.createElement('button');
       sh.type = 'button';
       sh.className = 'pending-shrink';
@@ -455,6 +492,16 @@ function renderPending() {
         queueVideo(p, p.channelId, p.limit, { shrink: true });
       };
       chip.append(sh);
+    }
+    // A failed upload can be tried again without pasting it again.
+    if (p.upload.is('failed') && p.channelId === state.channelId) {
+      const re = document.createElement('button');
+      re.type = 'button';
+      re.className = 'pending-spoiler';
+      re.textContent = 'Retry';
+      re.title = 'Upload it again';
+      re.onclick = () => (VIDEO_TYPES.test(p.file.type) ? queueVideo : queuePhoto)(p, p.channelId, uploadLimit(p.channelId) || p.limit);
+      chip.append(re);
     }
     if (!failed && !shrinking) {
       const sp = document.createElement('button');
