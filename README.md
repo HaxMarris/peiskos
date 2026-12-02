@@ -319,7 +319,7 @@ PUBLIC_URL=https://chat.example.com
 
 Write `@` in the username as `%40`. Port 465 starts encrypted (`smtps://`); for port 587 use `smtp://`, and Peiskos switches to encryption before sending the password (it refuses to send it unencrypted). Then signing up asks for an email address, and it counts straight away, so a new account can reset its password from day one. People whose accounts are older add theirs under *Email* in their account (a reminder pops up once a day until they do), confirming it with a code. Peiskos only sends the code that confirms an address and the code that resets a password, never anything else.
 
-Without email (or for someone who lost their email too), whoever runs the server can make a one-hour reset link:
+Without email (or for someone who lost their email too), whoever runs the server can make a reset link that works once, for 30 minutes:
 
 ```sh
 docker compose exec burrow node --no-warnings server/src/reset-link.ts their-username

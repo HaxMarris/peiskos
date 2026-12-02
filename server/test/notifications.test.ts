@@ -432,11 +432,23 @@ test('email: confirm an address with a code, then reset a forgotten password wit
   assert.equal((await call('/api/login', { body: { username: bob.user.username, password: 'new-password' } })).status, 200);
 
   // Five wrong guesses and the code stops working.
+  const before = mails.length;
   await call('/api/password/forgot', { body: { username: bob.user.username } });
+  for (let i = 0; i < 40 && mails.length === before; i++) await wait(50);
   const next = /code: (\d{6})/.exec(mailText(mails.at(-1)!).subject)![1];
   const bad = next === '000000' ? '111111' : '000000';
   for (let i = 0; i < 5; i++) await call('/api/password/reset', { body: { username: bob.user.username, code: bad, newPassword: 'whatever-1' } });
   assert.equal((await call('/api/password/reset', { body: { username: bob.user.username, code: next, newPassword: 'whatever-1' } })).status, 400);
+
+  // Changing the password in the account ends a code that hasn't been used.
+  const sent = mails.length;
+  assert.equal((await call('/api/password/forgot', { body: { username: bob.user.username } })).status, 200);
+  for (let i = 0; i < 40 && mails.length === sent; i++) await wait(50);
+  assert.equal(mails.length, sent + 1);
+  const unused = /code: (\d{6})/.exec(mailText(mails.at(-1)!).subject)![1];
+  const bobToken = (await call('/api/login', { body: { username: bob.user.username, password: 'new-password' } })).data.token;
+  assert.equal((await call('/api/me/password', { body: { currentPassword: 'new-password', newPassword: 'newer-password' }, token: bobToken })).status, 200);
+  assert.equal((await call('/api/password/reset', { body: { username: bob.user.username, code: unused, newPassword: 'whatever-1' } })).status, 400);
 });
 
 test("strangers asking for someone's reset codes can't use up that person's own asks", async () => {

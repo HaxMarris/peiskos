@@ -97,6 +97,16 @@ test('reset links and logging someone out', async () => {
   sam = (await call('/api/login', { body: { username: 'sam', password: 'password1' } })).data;
 });
 
+test('a new password ends an unused reset link', async () => {
+  const r = await call(`/api/admin/users/${sam.user?.id ?? sam.id}/reset-link`, { method: 'POST', token: max.token });
+  const token = new URL(r.data.url).searchParams.get('reset')!;
+  assert.equal((await call(`/api/password/link?token=${token}`)).status, 200);
+  const change = await call('/api/me/password', { body: { currentPassword: 'password1', newPassword: 'password2' }, token: sam.token });
+  assert.equal(change.status, 200);
+  assert.equal((await call(`/api/password/link?token=${token}`)).status, 400);
+  assert.equal((await call('/api/me/password', { body: { currentPassword: 'password2', newPassword: 'password1' }, token: sam.token })).status, 200);
+});
+
 test('deleting someone from the admin page', async () => {
   const gus = (await reg('gus')).data;
   const kim = (await reg('kim')).data;

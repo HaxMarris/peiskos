@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync,
 import { statfs } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Db } from './db.ts';
+import { RESET_LINK_MS } from './limits.ts';
 import { backupNow, copyOffsite, localBackups, offsiteBackups, offsiteStatus, queueRestore } from './backup.ts';
 import type { S3Config } from './s3.ts';
 
@@ -373,7 +374,7 @@ export function hosting(ctx: HostingContext) {
     const u = db.prepare('SELECT id, username FROM users WHERE id = ? AND deleted_at IS NULL AND bot = 0').get(Number(params[0])) as { id: number; username: string } | undefined;
     if (!u) throw fail(404, 'Nobody by that name');
     const token = randomBytes(24).toString('base64url');
-    db.prepare('UPDATE users SET reset_link = ?, reset_link_expires = ? WHERE id = ?').run(createHash('sha256').update(token).digest('hex'), now() + 3600_000, u.id);
+    db.prepare('UPDATE users SET reset_link = ?, reset_link_expires = ? WHERE id = ?').run(createHash('sha256').update(token).digest('hex'), now() + RESET_LINK_MS, u.id);
     const base = (ctx.publicUrl || `${secure ? 'https' : 'http'}://${host}`).replace(/\/$/, '');
     return { url: `${base}/?reset=${token}`, username: u.username };
   }));
