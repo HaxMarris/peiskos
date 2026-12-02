@@ -1,6 +1,6 @@
 // Hearthland, the hearth map: walking into a fire's ring joins its call and walking out leaves it,
 // someone who joined from the list sits at the fire, "Sit down" opens the fire view and comes back,
-// and a new look shows for everyone.
+// a new look shows for everyone, and someone away is drawn asleep.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { call, closeBrowser, closeWhenDone, makeHearth, noErrors, openApp, sees, sitDown, startServer, until } from './lib.mjs';
@@ -82,6 +82,28 @@ test('a new look shows on the map for everyone, and the map is off until a manag
   await a.page.locator('#modal-card [data-key="hat"][data-val="crown"]').click();
   await a.page.locator('#look-save').click();
   await until(() => b.page.evaluate((id) => lookOf(id).hat === 'crown', ines.id), "Oskar to see Ines's crown");
+  noErrors(seats);
+});
+
+test('someone away sleeps on the map, and wakes when they come back', async (t) => {
+  const hearth = await makeHearth(server.base, ['Lena', 'Rolf']);
+  const [lena, rolf] = hearth.people;
+  await call(server.base, `/api/servers/${hearth.id}`, { method: 'PATCH', body: { hearthland: true }, token: lena.token });
+  const seats = [];
+  closeWhenDone(t, seats);
+  const a = await openApp(server.base, lena), b = await openApp(server.base, rolf);
+  seats.push(a, b);
+  for (const s of seats) await s.page.locator('#map-row').click();
+  await until(() => b.page.evaluate((id) => hl.walkers.has(id), lena.id), 'Rolf to see Lena on the map');
+  assert.equal(await b.page.evaluate((id) => hlAway(id), lena.id), false);
+
+  // Away, as the app sets it after ten minutes untouched: closed eyes and z's.
+  await call(server.base, '/api/me', { method: 'PATCH', body: { status: 'away' }, token: lena.token });
+  await until(() => b.page.evaluate((id) => hlAway(id), lena.id), 'Rolf to see Lena asleep');
+  await until(() => a.page.evaluate((id) => hlAway(id), lena.id), 'Lena to see herself asleep');
+
+  await call(server.base, '/api/me', { method: 'PATCH', body: { status: 'online' }, token: lena.token });
+  await until(() => b.page.evaluate((id) => !hlAway(id), lena.id), 'Rolf to see Lena awake');
   noErrors(seats);
 });
 

@@ -85,7 +85,7 @@ const hlShade = (hex, f) => {
 };
 
 /** One character, feet at (x, y). `sil` draws it in one colour, for the outline. */
-function hlSprite(g, look, x, y, t, { moving = false, sit = false } = {}, sil = null) {
+function hlSprite(g, look, x, y, t, { moving = false, sit = false, asleep = false } = {}, sil = null) {
   const r = (c, dx, dy, w = 1, h = 1) => hlPx(g, sil || c, x + dx, y + dy, w, h);
   const step = moving ? Math.floor(t * 8) % 2 : 0, o = sit ? 3 : 0;
   const top = HL_TOPS[look.topColor] ?? HL_TOPS[0], topD = hlShade(top, 0.72), skin = HL_SKINS[look.skin] ?? HL_SKINS[0];
@@ -101,7 +101,8 @@ function hlSprite(g, look, x, y, t, { moving = false, sit = false } = {}, sil = 
   if (look.top === 'tee') { r(topD, -4, -6 + o, 8, 1); r(skin, -5, -9 + o, 1, 2); r(skin, 4, -9 + o, 1, 2); }
   if (sit) { r(pants, -3, -5 + o, 6, 2); r(shoe, -3, -3 + o, 2, 1); r(shoe, 1, -3 + o, 2, 1); }
   r(skin, -3, -18 + o, 6, 6); r(hlShade(skin, 0.9), -3, -13 + o, 6, 1);
-  r('#1d1410', -2, -15 + o); r('#1d1410', 1, -15 + o);
+  if (asleep) { r('#1d1410', -3, -15 + o, 2, 1); r('#1d1410', 1, -15 + o, 2, 1); } // eyes shut: a line each
+  else { r('#1d1410', -2, -15 + o); r('#1d1410', 1, -15 + o); }
   if (!sil) { r('rgba(220,90,90,.35)', -3, -14 + o); r('rgba(220,90,90,.35)', 2, -14 + o); }
   const H = look.hairStyle;
   if (H !== 'bald') { r(hc, -3, -19 + o, 6, 2); r(hc, -4, -18 + o, 1, 3); r(hc, 3, -18 + o, 1, 2); r(hlShade(hc, 1.25), -2, -19 + o, 2, 1); }
@@ -122,6 +123,38 @@ function hlPerson(g, look, x, y, t, pose = {}) {
   hlPx(g, 'rgba(0,0,0,.25)', x - 5, y - 1, 10, 2); hlPx(g, 'rgba(0,0,0,.15)', x - 4, y + 1, 8, 1);
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) hlSprite(g, look, x + dx, y + dy, t, pose, '#1a120d');
   hlSprite(g, look, x, y, t, pose);
+}
+
+/** Away (chosen, or idle for a while): drawn with closed eyes and a few z's. */
+function hlAway(userId) {
+  const m = state.servers.get(hl.serverId)?.members.find((x) => x.id === userId);
+  return !!m && statusOf(m) === 'away';
+}
+const HL_Z = [['1111', '0010', '0100', '1111'], ['11111', '00010', '00100', '01000', '11111']];
+/**
+ * Z's rising from a sleeper's head, on the screen canvas so they stay bright at night. (hx, hy) is
+ * the top right of the head on screen, `S` screen pixels to a map pixel. Still when motion is reduced.
+ */
+function hlZzz(ctx, hx, hy, t, S, seed) {
+  const still = lessMotion(), zs = [];
+  for (let i = 0; i < 3; i++) {
+    const p = still ? 0.2 + i * 0.3 : (t * 0.45 + i / 3 + seed) % 1;
+    const glyph = HL_Z[p < 0.45 ? 0 : 1];
+    // Out to the side as they rise, so they clear the name label above the head.
+    const gx = Math.round(1 + p * 16 + (still ? 0 : Math.sin(p * 9 + i) * 0.8)), gy = Math.round(4 - p * 12) - glyph.length;
+    zs.push({ glyph, gx, gy, a: still ? 1 : Math.min(1, p / 0.15, (1 - p) / 0.3) });
+  }
+  // Every shadow first, so one z's shadow never cuts into the next. A full outline would fill the
+  // gaps inside a z this small.
+  for (const [c, around] of [['rgba(26,18,13,.6)', [[1, 1]]], ['#f4ead8', [[0, 0]]]])
+    for (const { glyph, gx, gy, a } of zs) {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = c;
+      glyph.forEach((row, ry) => [...row].forEach((on, rx) => {
+        if (on === '1') for (const [dx, dy] of around) ctx.fillRect(hx + (gx + rx + dx) * S, hy + (gy + ry + dy) * S, S, S);
+      }));
+    }
+  ctx.globalAlpha = 1;
 }
 
 const HL_G = 0, HL_DIRT = 1, HL_WATER = 2, HL_SAND = 3, HL_TREE = 4, HL_PINE = 5, HL_BLOCK = 6, HL_DOCKT = 7, HL_CARPET = 8;
@@ -756,7 +789,7 @@ function hlFrame(now) {
   for (const [id, p] of hl.walkers) people.push({ id, x: p.x, y: p.y, moving: p.moving });
   for (const f of fires) for (const p of hlSeated(f)) people.push({ ...p, sit: true });
   people.sort((a, b) => a.y - b.y);
-  for (const p of people) hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit });
+  for (const p of people) { p.asleep = hlAway(p.id); hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit, asleep: p.asleep }); }
 
   if (hl.night) {
     const lg = w.light.getContext('2d');
@@ -829,6 +862,7 @@ function hlFrame(now) {
     ctx.beginPath(); ctx.roundRect(hx - tw / 2, ny - fs * 0.75, tw, fs * 1.5, fs * 0.75); ctx.fill();
     ctx.fillStyle = '#fbf4ec';
     ctx.fillText(name, hx, ny + dpr * 0.5);
+    if (p.asleep) hlZzz(ctx, sx(Math.round(p.x) + 4), sy(Math.round(p.y) - 15 + o), t, S, (p.id % 7) / 7);
   }
   const label = (text, x, y) => {
     const lf = Math.max(12, Math.min(16, S * 4)) * dpr;
