@@ -157,9 +157,12 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
         DispatchQueue.main.async {
             // The page's own audio (WebKit) sets the sound up again when the microphone or
-            // playback starts, which stops other apps. Put mixing back, but not over and over if
-            // the two keep undoing each other.
-            if reason == .categoryChange, self.current != nil, Date().timeIntervalSince(self.lastAudioFix) > 1 { self.mixWithOtherApps() }
+            // playback starts, which stops other apps. Put mixing back, at most once a second so
+            // the two can't keep undoing each other.
+            if reason == .categoryChange, self.current != nil {
+                let wait = max(0, 1 - Date().timeIntervalSince(self.lastAudioFix))
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if self.current != nil { self.mixWithOtherApps() } }
+            }
             self.notifyListeners("output", data: ["kind": Self.outputKind()])
             if #available(iOS 16.2, *), self.current != nil { _ = self.showLiveActivity() }
         }
