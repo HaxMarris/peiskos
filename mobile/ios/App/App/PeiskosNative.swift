@@ -2,7 +2,6 @@ import ActivityKit
 import AVKit
 import UIKit
 import Capacitor
-import MediaPlayer
 import UserNotifications
 import WebKit
 
@@ -26,10 +25,14 @@ class PeiskosBridgeViewController: CAPBridgeViewController {
 
 /// Shows a voice call while you're at a fire. Where it can (iOS 16.2 and up, Live Activities on),
 /// it's a Live Activity on the lock screen and in the Dynamic Island, with buttons for where the
-/// sound plays and mute (CallActivity/). Otherwise it's the "now playing" controls (play/pause is
-/// mute) and a quiet notification when Peiskos goes to the background (press and hold it for Mute
-/// and Leave). The page calls start() when you join or anything about the call changes, and stop()
-/// when you leave; taps come back as "mute" and "leave", and "output" says where sound plays now.
+/// sound plays and mute (CallActivity/). Otherwise it's a quiet notification when Peiskos goes to
+/// the background (press and hold it for Mute and Leave). The page calls start() when you join or
+/// anything about the call changes, and stop() when you leave; taps come back as "mute" and
+/// "leave", and "output" says where sound plays now.
+///
+/// A call mixes with other apps' sound, so music or a video from another app keeps playing.
+/// That's also why there are no "now playing" controls for the call: iOS gives those, and the
+/// headphones' play/pause, only to an app that stops everyone else's sound.
 @objc(VoiceCallPlugin)
 public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
     public let identifier = "VoiceCallPlugin"
@@ -48,7 +51,8 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
 
     private static let notificationId = "voice-call"
     private var current: Call?
-    private var commandTargets: [Any] = []
+    /// When the call's sound settings were last put back, so a fight over them can't loop.
+    private var lastAudioFix = Date.distantPast
     /// The Live Activity showing the call, when there is one (an Activity<CallAttributes>).
     private var activity: Any?
     private var activityKey: String?
@@ -69,7 +73,7 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(callAction(_:)), name: .peiskosCallAction, object: nil)
         // A call left on screen by a Peiskos that was closed mid-call.
         if #available(iOS 16.2, *) { endLiveActivities() }
@@ -85,9 +89,10 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
             icon: icon, initial: call.getString("initial") ?? String(text.prefix(1)).uppercased()
         )
         DispatchQueue.main.async {
+            let joining = self.current == nil
             self.current = next
+            if joining { self.mixWithOtherApps() }
             if #available(iOS 16.2, *), self.showLiveActivity() { return }
-            self.showOnLockScreen()
             if UIApplication.shared.applicationState == .background { self.postNotification() }
         }
         call.resolve()
@@ -97,11 +102,24 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         DispatchQueue.main.async {
             self.current = nil
             if #available(iOS 16.2, *) { self.endLiveActivities() }
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-            self.removeCommands()
             self.removeNotification()
         }
         call.resolve()
+    }
+
+    /// Sets the call's sound up so other apps keep playing: microphone and speaker, mixed with
+    /// anything else that's on, sound from the loudspeaker unless something else is plugged in or
+    /// picked, and Bluetooth headsets (with their microphone) allowed.
+    private func mixWithOtherApps() {
+        let session = AVAudioSession.sharedInstance()
+        let options: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .allowAirPlay]
+        if session.category == .playAndRecord && session.categoryOptions.isSuperset(of: options) { return }
+        lastAudioFix = Date()
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: options)
+        } catch {
+            print("Peiskos: call sound settings not taken: \(error)")
+        }
     }
 
     /// Opens the list of places the sound can play: the phone, its speaker, AirPods, the car...
@@ -135,8 +153,13 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         button?.sendActions(for: .touchUpInside)
     }
 
-    @objc private func routeChanged() {
+    @objc private func routeChanged(_ note: Notification) {
+        let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
         DispatchQueue.main.async {
+            // The page's own audio (WebKit) sets the sound up again when the microphone or
+            // playback starts, which stops other apps. Put mixing back, but not over and over if
+            // the two keep undoing each other.
+            if reason == .categoryChange, self.current != nil, Date().timeIntervalSince(self.lastAudioFix) > 1 { self.mixWithOtherApps() }
             self.notifyListeners("output", data: ["kind": Self.outputKind()])
             if #available(iOS 16.2, *), self.current != nil { _ = self.showLiveActivity() }
         }
@@ -174,9 +197,7 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
             activityKey = activity == nil ? nil : call.key
             if activity == nil { return false }
         }
-        // The Live Activity takes the place of the now playing controls and the notification.
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        removeCommands()
+        // The Live Activity takes the place of the notification.
         removeNotification()
         return true
     }
@@ -188,46 +209,6 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         for running in Activity<CallAttributes>.activities {
             Task { await running.end(nil, dismissalPolicy: .immediate) }
         }
-    }
-
-    private func showOnLockScreen() {
-        guard let call = current else { return }
-        let info: [String: Any] = [
-            MPMediaItemPropertyTitle: call.title,
-            MPMediaItemPropertyArtist: call.muted ? "Muted · \(call.text)" : call.text,
-            MPNowPlayingInfoPropertyPlaybackRate: call.muted ? 0.0 : 1.0,
-            MPNowPlayingInfoPropertyIsLiveStream: true
-        ]
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        guard commandTargets.isEmpty else { return }
-        let center = MPRemoteCommandCenter.shared()
-        // Paused means muted, so play/pause is the mute button.
-        commandTargets = [
-            center.togglePlayPauseCommand.addTarget { [weak self] _ -> MPRemoteCommandHandlerStatus in
-                self?.tapped("mute")
-                return .success
-            },
-            center.pauseCommand.addTarget { [weak self] _ -> MPRemoteCommandHandlerStatus in
-                if self?.current?.muted == false { self?.tapped("mute") }
-                return .success
-            },
-            center.playCommand.addTarget { [weak self] _ -> MPRemoteCommandHandlerStatus in
-                if self?.current?.muted == true { self?.tapped("mute") }
-                return .success
-            }
-        ]
-        center.nextTrackCommand.isEnabled = false
-        center.previousTrackCommand.isEnabled = false
-    }
-
-    private func removeCommands() {
-        let center = MPRemoteCommandCenter.shared()
-        for target in commandTargets {
-            center.togglePlayPauseCommand.removeTarget(target)
-            center.pauseCommand.removeTarget(target)
-            center.playCommand.removeTarget(target)
-        }
-        commandTargets = []
     }
 
     @objc private func wentToBackground() {
