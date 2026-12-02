@@ -471,6 +471,9 @@ function drawChannels() {
       list.append(...people);
       li.append(list);
     }
+    // Who can hear this fire from nearby on the map, for everyone who can see it.
+    const heard = nearbyCardLine(c);
+    if (heard) li.append(heard);
     if (i === 0) {
       const action = document.createElement('div');
       action.className = 'fire-action';

@@ -55,6 +55,23 @@ export function guestVoiceToken(opts: VoiceOptions, identity: string, name: stri
   );
 }
 
+/**
+ * A pass for someone listening to a fire from nearby on the hearth's map (listen-nearby.ts): they
+ * hear it, and send nothing but the voice key exchange. A name of its own lets them stay in their
+ * own fire's call at the same time.
+ */
+export function listenToken(opts: VoiceOptions, user: { id: number; username: string }, room: string, ttlSeconds = 5 * 60) {
+  return sign(
+    opts,
+    {
+      sub: `listen-${user.id}`,
+      name: user.username,
+      video: { room, roomJoin: true, canPublish: false, canSubscribe: true, canPublishData: true, canPublishSources: [] },
+    },
+    ttlSeconds,
+  );
+}
+
 async function twirp(opts: VoiceOptions, method: string, grant: Record<string, unknown>, body: Record<string, unknown>) {
   const token = sign(opts, { video: grant }, 60);
   const res = await fetch(`${(opts.apiUrl ?? 'http://localhost:7880').replace(/\/$/, '')}/twirp/livekit.RoomService/${method}`, {
