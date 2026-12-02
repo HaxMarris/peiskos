@@ -9,6 +9,7 @@ import { checkTotp, hashRecovery, newRecoveryCodes, newTotpSecret, verifyAsserti
 import type { AppOptions, Channel, Handler, User } from './app.ts';
 import { hashPassword, newToken, verifyPassword } from './auth.ts';
 import type { Db } from './db.ts';
+import { CLEAR_RESETS } from './common.ts';
 import { bearer, HttpError, type Json } from './http.ts';
 
 export interface LoginContext {
@@ -344,7 +345,7 @@ export function login(ctx: LoginContext) {
     let u;
     try { u = resetLinkUser(body.token); }
     catch (err) { failedTry([`reset-link-ip:${ip}`]); throw err; }
-    db.prepare('UPDATE users SET password_hash = ?, reset_link = NULL, reset_link_expires = NULL WHERE id = ?').run(hashPassword(newPassword(body)), u.id);
+    db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hashPassword(newPassword(body)), u.id);
     signOutOthers(u.id, null, 'Password changed');
     clearTries(`login-user:${u.username.toLowerCase()}|${ip}`);
     clearTries(`login-user:${u.username.toLowerCase()}`);

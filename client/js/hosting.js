@@ -142,7 +142,7 @@ function adminPeople(pane) {
       <td class="small">${u.messages.toLocaleString()} msgs<br><span class="muted">${formatSize(u.storage)}</span></td>
       <td>${u.bot ? '' : `<button type="button" class="btn secondary tiny-btn" data-act="reset">Reset link</button>${u.id === state.me.id ? '' : ' <button type="button" class="btn secondary tiny-btn" data-act="out">Log out</button> <button type="button" class="btn danger tiny-btn" data-act="delete">Delete</button>'}`}</td>
     </tr>`);
-  pane.innerHTML = `<p class="small muted">Everyone with an account here. A reset link lets someone who's locked out choose a new password (it works once, for an hour). Log out signs them out on every device. Delete removes their account for good, and hearths they host go to whoever has been in them longest.</p>
+  pane.innerHTML = `<p class="small muted">Everyone with an account here. A reset link lets someone who's locked out choose a new password (it works once, for 30 minutes). Log out signs them out on every device. Delete removes their account for good, and hearths they host go to whoever has been in them longest.</p>
     <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Who</th><th>Last seen</th><th>Sent</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   for (const b of pane.querySelectorAll('button[data-act]')) {
     const id = Number(b.closest('tr').dataset.id);
