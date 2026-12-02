@@ -52,6 +52,7 @@ import { EVENT_REMIND_MS, hearthEvents } from './events.ts';
 import { meetup } from './meetup.ts';
 import { friendships } from './friends.ts';
 import { listenTogether } from './listen.ts';
+import { listenNearby } from './listen-nearby.ts';
 import { fireGames } from './games.ts';
 import { casino, type CasinoContext } from './casino.ts';
 import { fireTapes, type TapeOptions } from './tapes.ts';
@@ -130,6 +131,7 @@ export type Channel = {
   userLimit: number; // seats at a fire; 0 is no limit
   keepChat: number; // the fireside chat stays after everyone leaves
   spatialSound: number; // voices at the fire pan and fade by seat (mixed by each listener's app)
+  listenNearby: number; // people walking near it on the hearth's map may listen (listen-nearby.ts)
 };
 
 export type PollInput = { question: string; options: string[]; multi: boolean; closesAt: number | null; times?: number[] };
@@ -398,6 +400,7 @@ export function createApp(opts: AppOptions): Server {
         ...c,
         keepChat: !!c.keepChat,
         spatialSound: !!c.spatialSound,
+        listenNearby: !!c.listenNearby,
         private: !!priv,
         announce: !!announce,
         archived: archivedAt !== null,
@@ -528,6 +531,8 @@ export function createApp(opts: AppOptions): Server {
       voiceDeafened: flagged('deafened'),
       voiceServerMuted: serverId === undefined ? [] : userIds.filter((u) => serverMuted(serverId, u)),
       voiceSpeaking: userIds.filter((u) => speaking.has(u)),
+      // People walking near it on the hearth's map who can hear it (listen-nearby.ts).
+      voiceListeners: nearby.listenersAt(channelId),
     };
   };
   // Fireside chat: text for the people in a voice room, while they're there. It's kept in memory
@@ -536,8 +541,11 @@ export function createApp(opts: AppOptions): Server {
   let firesideId = 0;
   const FIRESIDE_KEEP = 100;
   const voiceStateEvent = (channelId: number) => {
-    const { voiceUsers, voiceMuted, voiceDeafened, voiceServerMuted, voiceSpeaking, voiceJoint } = voiceSummary(channelId);
-    return { type: 'voice_state', channelId, userIds: voiceUsers, muted: voiceMuted, deafened: voiceDeafened, serverMuted: voiceServerMuted, speaking: voiceSpeaking, ...(voiceJoint ? { joint: voiceJoint } : {}) };
+    const { voiceUsers, voiceMuted, voiceDeafened, voiceServerMuted, voiceSpeaking, voiceJoint, voiceListeners } = voiceSummary(channelId);
+    return {
+      type: 'voice_state', channelId, userIds: voiceUsers, muted: voiceMuted, deafened: voiceDeafened, serverMuted: voiceServerMuted,
+      speaking: voiceSpeaking, listeners: voiceListeners, ...(voiceJoint ? { joint: voiceJoint } : {}),
+    };
   };
   const sendTo = (userIds: Iterable<number>, event: Json) => {
     const data = JSON.stringify(event);
@@ -551,6 +559,8 @@ export function createApp(opts: AppOptions): Server {
     for (const id of serverMemberIds(serverId)) sendTo([id], { type: 'server_updated', server: serverSummary(serverId, id) });
     // Someone left, or the map was turned off: off the map they go.
     hearthMap.clear(serverId);
+    // And anyone listening to a fire they can't any more (the fire's setting, access, the map) stops.
+    nearby.recheck();
   };
 
   // Who is in which voice room. The app reports joining and leaving; LiveKit carries the audio.
@@ -576,6 +586,8 @@ export function createApp(opts: AppOptions): Server {
       voiceTime.stop(userId);
       // The last one out puts the fire out: its chat (unless it's kept) and whatever was playing.
       if (!usersInVoice(prev).length) fireside.delete(prev);
+      // Nobody left to hear: the people listening from nearby stop too.
+      if (!usersInVoice(prev).length) nearby.recheck();
       const old = channelById(prev);
       if (old) broadcastToChannel(old, voiceStateEvent(old.id));
       lamps.fireChanged(prev);
@@ -590,6 +602,7 @@ export function createApp(opts: AppOptions): Server {
     else {
       const channel = channelById(channelId)!;
       inVoice.set(userId, channelId);
+      nearby.seated(userId, channelId);
       voiceTime.start(userId, channel.serverId, channelId);
       lastActive.set(userId, Date.now());
       sendTo([userId], { type: 'fireside_history', channelId, messages: firesideHistory(channel) });
@@ -657,6 +670,7 @@ export function createApp(opts: AppOptions): Server {
   } = firesInLiveKit({
     opts, canSee, channelById, checkSeat: (...a) => checkSeat(...a), db, inVoice, setVoice, userById, usersInVoice,
     voiceSockets,
+    listenerAllowed: (...a) => nearby.allowedIn(...a),
     guestsHere: (...a) => joint_.guestsHere(...a),
     jointKick: (...a) => joint_.jointKick(...a),
   });
@@ -1411,7 +1425,20 @@ export function createApp(opts: AppOptions): Server {
 
   // ---- Hearthland (hearthland.ts): the hearth as a map, with everyone's look and where they stand
 
-  const hearthMap = hearthland({ db, route, isMember, sendTo, userChanged: (...a) => userChanged(...a) });
+  const hearthMap = hearthland({ db, route, isMember, sendTo, userChanged: (...a) => userChanged(...a), moved: (...a) => nearby.moved(...a) });
+
+  // ---- listening to a fire from nearby on the map (listen-nearby.ts)
+
+  const nearby = listenNearby({
+    db, opts, route, canSee, channelById, visibleRoom, usersInVoice, inVoice,
+    dmBlockCheck: (...a) => dmBlockCheck(...a),
+    isJoint: (channelId) => !!joint_.voiceExtra(channelId),
+    standsAt: (...a) => hearthMap.standsAt(...a),
+    changed: (channelId) => {
+      const channel = channelById(channelId);
+      if (channel) broadcastToChannel(channel, voiceStateEvent(channelId));
+    },
+  });
 
   // ---- The camp grows (camp.ts): builds on the hearth map from time at the fires, games and fish
 
@@ -2325,6 +2352,8 @@ export function createApp(opts: AppOptions): Server {
             if (!tapes) throw new HttpError(404, "This server doesn't tape fires.");
             return tapes.handle(user, msg);
           }).catch(fail);
+        } else if (msg.type === 'voice_listen') {
+          nearby.handle(user, ws, msg);
         } else if (msg.type === 'listen') {
           listen.handle(user, msg);
         } else if (msg.type === 'theater') {
@@ -2360,6 +2389,7 @@ export function createApp(opts: AppOptions): Server {
       games.closed(user.id, ws);
       dock.closed(user.id, ws);
       hearthMap.closed(user.id, ws);
+      nearby.closed(user.id, ws);
       casinoTables.closed(ws);
       // The device they were at the fire on is gone, even if another one is still connected.
       const fire = inVoice.get(user.id);

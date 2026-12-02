@@ -438,6 +438,7 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
       PRIMARY KEY (server_id, season)
     );
   `) },
+  { why: 'Listening to a fire from nearby on the map, on by default', run: (db) => db.exec('ALTER TABLE channels ADD COLUMN listen_nearby INTEGER NOT NULL DEFAULT 1') },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

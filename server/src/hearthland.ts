@@ -11,6 +11,14 @@ type Handler = (ctx: { user: { id: number }; params: string[]; body: Json; url: 
 // The map's size in tiles. It's the same for every hearth (client/js/hearthland.js draws it).
 export const MAP_W = 44;
 export const MAP_H = 30;
+/** Where the hearth's first fires sit on the map, in tiles, with their ring's radius (HL_SPOTS in hearthland.js). */
+export const FIRE_SPOTS = [
+  { x: 22.5, y: 16.5, r: 4.2 },
+  { x: 9.5, y: 8.8, r: 3.3 },
+  { x: 34.5, y: 22.5, r: 3.2 },
+  { x: 20.5, y: 5.6, r: 3 },
+  { x: 25, y: 25.2, r: 2.7 },
+] as const;
 
 // What a character can wear. Colours are picked by number from the palettes in hearthland.js.
 export const LOOK_PARTS = {
@@ -69,6 +77,8 @@ export type HearthlandContext = {
   isMember: (serverId: number, userId: number) => boolean;
   sendTo: (userIds: Iterable<number>, event: Json) => void;
   userChanged: (userId: number) => unknown;
+  /** Someone moved on a map or left it (listening nearby checks they're still near enough). */
+  moved?: (userId: number) => void;
 };
 
 export function hearthland(ctx: HearthlandContext) {
@@ -91,6 +101,7 @@ export function hearthland(ctx: HearthlandContext) {
     map.delete(userId);
     if (!map.size) maps.delete(serverId);
     sendTo(others(serverId, userId), { type: 'map_gone', serverId, userId });
+    ctx.moved?.(userId);
   };
 
   route('PUT', '/api/me/look', ({ user, body }) => {
@@ -130,6 +141,12 @@ export function hearthland(ctx: HearthlandContext) {
         ws.send(JSON.stringify({ type: 'map_state', serverId, walkers }));
       } else Object.assign(maps.get(serverId)!.get(user.id)!, spot);
       sendTo(others(serverId, user.id), { type: 'map_move', serverId, userId: user.id, ...spot });
+      ctx.moved?.(user.id);
+    },
+    /** Where someone stands on a hearth's map, in tiles, if they're on it. */
+    standsAt(serverId: number, userId: number) {
+      const w = maps.get(serverId)?.get(userId);
+      return w ? { x: w.x, y: w.y } : undefined;
     },
     closed(userId: number, ws: WebSocket) {
       leave(userId, ws);

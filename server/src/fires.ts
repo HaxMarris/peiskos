@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { WebSocket } from 'ws';
 import type { AppOptions, Channel, User } from './app.ts';
 import { isGuestIdentity } from './joint-fires.ts';
+import { listenerOf } from './listen-nearby.ts';
 
 export interface FiresContext {
   opts: AppOptions;
@@ -21,6 +22,8 @@ export interface FiresContext {
   userById: (id: number) => User | undefined;
   usersInVoice: (channelId: number) => number[];
   voiceSockets: Map<number, WebSocket>;
+  /** Someone listening from nearby on the map (listen-nearby.ts) who may be in this fire's room. */
+  listenerAllowed: (channelId: number, userId: number) => boolean;
   /** Guests from other servers that LiveKit has at a fire (joint-fires.ts checks and seats them). */
   guestsHere: (channelId: number, identities: string[]) => void;
   /** Someone here taken out of a fire that lives on another server: that server is told. */
@@ -82,7 +85,7 @@ export function firesInLiveKit(ctx: FiresContext) {
     const channel = channelById(channelId);
     if (!opts.voice || channel?.kind !== 'voice') return;
     const identities = await roomIdentities(opts.voice, `room-${channelId}`);
-    const there = new Set(identities.map(Number));
+    const there = new Set(identities.filter((i) => listenerOf(i) === null).map(Number));
     liveKitQuiet = false;
     // The room may have been deleted while LiveKit answered (deleting it closes it there too).
     if (!channelById(channelId)) return;
@@ -90,6 +93,13 @@ export function firesInLiveKit(ctx: FiresContext) {
     guestsHere(channelId, identities);
     for (const identity of identities) {
       if (isGuestIdentity(identity)) continue;
+      // Listening from nearby: allowed while they're on the fire's list (or just got the pass), else out.
+      const listener = listenerOf(identity);
+      if (listener !== null) {
+        if (!ctx.listenerAllowed(channelId, listener))
+          tellLiveKit(`take listener ${listener} out of room-${channelId}`, (v) => removeFromRoom(v, `room-${channelId}`, identity));
+        continue;
+      }
       const userId = Number(identity);
       if (inVoice.get(userId) === channelId) continue;
       // Lost their place in the hearth after getting a pass: out of LiveKit too.

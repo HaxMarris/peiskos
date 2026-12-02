@@ -262,6 +262,8 @@ export function customRoles(ctx: RolesContext) {
       }
       if (body.spatialSound !== undefined && channel.kind === 'voice')
         db.prepare('UPDATE channels SET spatial_sound = ? WHERE id = ?').run(body.spatialSound ? 1 : 0, channel.id);
+      if (body.listenNearby !== undefined && channel.kind === 'voice')
+        db.prepare('UPDATE channels SET listen_nearby = ? WHERE id = ?').run(body.listenNearby ? 1 : 0, channel.id);
       if (body.keepChat !== undefined && channel.kind === 'voice') {
         db.prepare('UPDATE channels SET keep_chat = ? WHERE id = ?').run(body.keepChat ? 1 : 0, channel.id);
         // Turned off: what was kept goes, and the chat now lives only while people are at the fire.
