@@ -177,7 +177,7 @@ function openRoomSettings(c) {
       announce: $('#room-announce').checked,
       postRoleIds: [...document.querySelectorAll('#post-roles input:checked')].map((i) => Number(i.value)),
       ...($('#read-only-roles') ? { readOnlyRoleIds: [...document.querySelectorAll('#read-only-roles input:checked')].map((i) => Number(i.value)) } : {}),
-    } : c.kind === 'voice' ? { userLimit: Number($('#room-seats').value), keepChat: $('#room-keep-chat').checked, spatialSound: $('#room-spatial').checked } : {};
+    } : c.kind === 'voice' ? { userLimit: Number($('#room-seats').value), keepChat: $('#room-keep-chat').checked, spatialSound: $('#room-spatial').checked, listenNearby: $('#room-listen-nearby').checked } : {};
     try {
       const updated = await api(`/api/channels/${c.id}`, { method: 'PATCH', body: { name: $('#room-name').value, ...extra, ...readPrivacyFields() } });
       state.servers.set(updated.id, updated);
