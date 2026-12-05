@@ -11,6 +11,7 @@ export const MAX_RULES = 2000;
 export const MAX_GROUP_DM = 10; // people in a group conversation
 export const MAX_FOLDERS = 20;
 export const SESSION_IDLE_MS = 30 * 24 * 60 * 60 * 1000; // logins unused for 30 days expire
+export const RESET_LINK_MS = 30 * 60 * 1000; // a reset link made by whoever runs the server
 export const MAX_SOUNDS = 30;
 
 /** One emoji character (or a flag), as a reaction or a status may use. */

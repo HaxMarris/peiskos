@@ -11,4 +11,7 @@ export const CHANNEL_COLS = `id, server_id AS serverId, name, kind, private, par
   slow_seconds AS slow, announce, archived_at AS archivedAt, user_limit AS userLimit, keep_chat AS keepChat,
   spatial_sound AS spatialSound`;
 // A user's picture link, from their users.avatar file name (or null).
+// Any new password ends every way of resetting it that hasn't been used yet: an emailed code or a
+// reset link left lying around would otherwise still work until it ran out.
+export const CLEAR_RESETS = 'reset_code = NULL, reset_expires = NULL, reset_tries = 0, reset_link = NULL, reset_link_expires = NULL';
 export const avatarUrl = (col: string) => `CASE WHEN ${col} IS NULL THEN NULL ELSE '/api/avatars/' || ${col} END`;

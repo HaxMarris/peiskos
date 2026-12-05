@@ -21,7 +21,7 @@ import { recap } from './recap.ts';
 import { trivia } from './trivia.ts';
 import { fileURLToPath } from 'node:url';
 import { looksBlank, withoutBidi } from './text.ts';
-import { CHANNEL_COLS, PERMS, avatarUrl, parsePerms, type Perm } from './common.ts';
+import { CHANNEL_COLS, CLEAR_RESETS, PERMS, avatarUrl, parsePerms, type Perm } from './common.ts';
 import { EMOJI, MAX_ALT_LENGTH, MAX_ATTACHMENTS, MAX_FOLDERS, MAX_MESSAGE_LENGTH, MAX_REACTIONS, SESSION_IDLE_MS } from './limits.ts';
 import { firesInLiveKit } from './fires.ts';
 import { moderation } from './moderation.ts';
@@ -994,7 +994,7 @@ export function createApp(opts: AppOptions): Server {
       throw new HttpError(403, 'Your current password is wrong');
     }
     clearTries(key);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword(body)), user.id);
+    db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hashPassword(newPassword(body)), user.id);
     signOutOthers(user.id, session ?? null, 'Password changed');
     return { ok: true };
   });

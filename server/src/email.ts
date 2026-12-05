@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import type { AppOptions, Handler, User } from './app.ts';
 import { hashPassword } from './auth.ts';
-import { avatarUrl } from './common.ts';
+import { CLEAR_RESETS, avatarUrl } from './common.ts';
 import type { Db } from './db.ts';
 import { HttpError, type Json, sameText } from './http.ts';
 import { codeEmail, type CodeEmail } from './mail-template.ts';
@@ -162,7 +162,7 @@ export function emailAddress(ctx: EmailContext) {
         else db.prepare('UPDATE users SET reset_tries = reset_tries + 1 WHERE id = ?').run(u.id);
         throw new HttpError(400, u.reset_tries + 1 >= 5 ? 'Too many wrong codes. Ask for a new one.' : "That code isn't right");
       }
-      db.prepare('UPDATE users SET password_hash = ?, reset_code = NULL, reset_expires = NULL, reset_tries = 0 WHERE id = ?').run(hashPassword(newPassword(body)), u.id);
+      db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hashPassword(newPassword(body)), u.id);
       // Signed out everywhere, as when you change it yourself.
       signOutOthers(u.id, null, 'Password changed');
       clearTries(`login-user:${name.toLowerCase()}|${ip}`);
