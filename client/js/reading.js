@@ -80,7 +80,7 @@ function threadRows(s, c) {
       li.title = `${t.name}: thread in #${c.name}`;
       li.dataset.key = `room-${t.id}`;
       rowMain(li, name, { role: 'link', current: t.id === state.channelId, label: rowLabel(`${t.name}, thread in ${c.name}`, isUnread(t) && 'unread') });
-      li.onclick = () => { selectChannel(t.id); showView('chat'); };
+      li.onclick = () => { showView('chat'); selectChannel(t.id); };
       return li;
     });
 }
@@ -202,12 +202,14 @@ function scrollToNewLine(smooth = false) {
   if (!line) return;
   const top = messagesEl.scrollTop + line.getBoundingClientRect().top - messagesEl.getBoundingClientRect().top - 12;
   messagesEl.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+  if (!smooth) readingHere();
 }
 
 function flashMessage(id) {
   const target = messagesEl.querySelector(`.line[data-id="${id}"]`);
   if (!target) return;
   target.scrollIntoView({ block: 'center' });
+  readingHere();
   target.classList.remove('flash');
   void target.offsetWidth;
   target.classList.add('flash');
