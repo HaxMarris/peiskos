@@ -203,7 +203,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .add-burrow:hover { color: var(--accent-text); border-color: var(--accent); }
 .burrow-switch { display: none; }
 .burrow-nav [hidden] { display: none !important; }
-.campfire-chip { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: var(--radius-pill); background: var(--ember-soft); color: var(--ember); font-weight: 800; font-size: 14px; max-width: 260px; }
+.campfire-chip { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: var(--radius-pill); background: var(--ember-soft); color: color-mix(in srgb, var(--ember) 68%, var(--text-strong)); font-weight: 800; font-size: 14px; max-width: 260px; }
 #campfire-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campfire-chip svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 #game-chip-icon { display: flex; }
@@ -272,7 +272,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 .people-picker li:hover { background: var(--hover); }
 
 .conn { font-size: 12px; color: var(--berry); }
-.conn.ok { color: var(--online); }
+/* Mixed toward the text color: the plain green is too light to read as text on light cards. */
+.conn.ok { color: color-mix(in srgb, var(--online) 75%, var(--text-strong)); }
 .avatar { width: 34px; height: 34px; flex: none; border-radius: var(--radius-md); display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px; position: relative; }
 .avatar.lg { width: 40px; height: 40px; border-radius: var(--radius-md); font-size: 16px; }
 .avatar.xl { width: 88px; height: 88px; border-radius: var(--radius-2xl); font-size: 32px; }
@@ -304,11 +305,13 @@ ul { list-style: none; margin: 0; padding: 0; }
 .line { position: relative; padding: 2px 8px; margin: 0 -8px; border-radius: var(--radius-sm); }
 .line .content { white-space: pre-wrap; word-wrap: break-word; line-height: 1.45; }
 .line .content code { background: var(--code-bg); padding: 1px 5px; border-radius: var(--radius-xs); font-size: 90%; }
-.line .content pre { background: var(--code-bg); padding: 10px 12px; border-radius: var(--radius-md); overflow-x: auto; white-space: pre; }
+.line .content pre { background: var(--code-bg); border: 1px solid var(--line); padding: 10px 12px; border-radius: var(--radius-md); overflow-x: auto; white-space: pre; }
 .line .edited { font-size: 11px; color: var(--muted); }
 .line .actions { position: absolute; right: 6px; top: -14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); display: none; box-shadow: var(--shadow); }
 .line .actions .icon-btn { font-size: 14px; padding: 4px 8px; }
 .line:hover .actions { display: flex; }
+/* The top message in view has no room above it for the bar (the room header covers it). */
+.line.actions-in .actions { top: 4px; }
 .line.mentions-me { background: var(--mention-bg); box-shadow: inset 3px 0 0 var(--accent); border-radius: var(--radius-sm); padding-top: 4px; padding-bottom: 4px; }
 .mention { color: var(--accent-text); font-weight: 700; }
 .line textarea.edit { width: 100%; background: var(--surface-2); border: 1.5px solid var(--moss); border-radius: var(--radius-md); padding: 8px 10px; resize: none; outline: none; }
@@ -515,6 +518,7 @@ label.check input { width: auto; }
   .back-btn { display: grid; color: var(--text-strong); }
   .chat-title { flex-direction: column; gap: 0; line-height: 1.2; }
   .chat-header h1 { font-size: 20px; max-width: 100%; }
+  #chat-avatar { margin-right: 8px; }
   .chat-header .icon-btn { width: 44px; height: 44px; }
   .chat-header .icon-btn svg { width: 22px; height: 22px; }
   .voice-pill { display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 10px 12px; border: 0; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent-text); font-weight: 800; font-size: 13px; text-align: left; }
@@ -901,6 +905,14 @@ button.seat-face { cursor: pointer; }
 .fire-btn.leave { background: var(--berry); color: #fff; }
 .fire-chat-bar { display: none; }
 
+/* With the fireside chat open beside it on a laptop, the fire is narrower than its row of buttons,
+   which then ran under the chat and hid Leave. The row tightens there. */
+@media (min-width: 1100px) and (max-width: 1380px) {
+  .fire-space:not(.chat-hidden) .fire-controls { flex-wrap: wrap; gap: 6px; padding-inline: 8px; }
+  .fire-space:not(.chat-hidden) .fire-btn { width: 44px; height: 44px; }
+  .fire-space:not(.chat-hidden) .fire-btn svg { width: 20px; height: 20px; }
+  .fire-space:not(.chat-hidden) .fc { font-size: 11.5px; }
+}
 .fire-chat { width: 330px; flex: none; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); min-height: 0; }
 .fire-space.chat-hidden .fire-chat { display: none; }
 .fire-space:not(.chat-hidden) .fire-chat-open { display: none; }
@@ -1637,7 +1649,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 :is(.tabs, .casino-tabs, .cases-nav).more-start.more-end { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 .tabs button { flex: 1 0 auto; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 700; font-size: 14px; padding: 8px 12px; border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--text-strong); }
-.tabs button[aria-selected="true"] { background: var(--surface); color: var(--text-strong); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tabs button:is([aria-selected="true"], [aria-checked="true"]) { background: var(--surface); color: var(--text-strong); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .modal-card.account-modal { max-width: 520px; }
 .account-pane { display: flex; flex-direction: column; gap: 12px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1646,6 +1658,8 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .banner-row, .accent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .accent-pick { flex-direction: row; align-items: center; gap: 10px; display: flex; }
 .accent-pick input[type="color"] { width: 44px; height: 32px; padding: 2px; border-radius: var(--radius-sm); cursor: pointer; }
+/* With No color ticked the card has no color, so the swatch fades; picking one unticks it. */
+.accent-row:has(#profile-accent-off:checked) .accent-pick input[type="color"] { opacity: .35; }
 .recovery-codes { margin: 0; padding: 12px 16px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 15px; line-height: 1.7; columns: 2; user-select: all; }
 .qr-box { align-self: center; width: 200px; height: 200px; padding: 8px; border-radius: var(--radius-md); background: #fff; display: grid; place-items: center; color: #333; font-size: 13px; text-align: center; }
 .qr-box svg { width: 100%; height: 100%; }
@@ -1832,7 +1846,8 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 
 /* A little mark by the name for the time of year. */
 .season-mark { display: none; width: 17px; height: 17px; margin-left: 6px; flex: none; background: var(--accent); -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat; }
-[data-season="winter"] .season-mark { display: inline-block; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cline x1='12.0' y1='12.0' x2='21.5' y2='12.0' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='16.8' y2='20.2' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='7.3' y2='20.2' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='2.5' y2='12.0' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='7.2' y2='3.8' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='16.8' y2='3.8' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M16.9 9.9 L18.0 12.0 L16.9 14.1' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M16.3 15.2 L15.0 17.2 L12.6 17.3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M11.4 17.3 L9.0 17.2 L7.7 15.2' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M7.1 14.1 L6.0 12.0 L7.1 9.9' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M7.7 8.8 L9.0 6.8 L11.4 6.7' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12.6 6.7 L15.0 6.8 L16.3 8.8' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+/* Six arms with one pair of branches each: the inner rings of the old one blurred into a web at 17px. */
+[data-season="winter"] .season-mark { display: inline-block; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cline x1='12.0' y1='12.0' x2='12.0' y2='2.5' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='5.8' x2='10.2' y2='3.2' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='5.8' x2='13.8' y2='3.2' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='3.8' y2='7.3' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Cline x1='6.6' y1='8.9' x2='3.4' y2='9.2' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='6.6' y1='8.9' x2='5.3' y2='6.0' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='3.8' y2='16.8' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Cline x1='6.6' y1='15.1' x2='5.3' y2='18.0' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='6.6' y1='15.1' x2='3.4' y2='14.8' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='12.0' y2='21.5' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='18.2' x2='13.8' y2='20.8' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='18.2' x2='10.2' y2='20.8' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='20.2' y2='16.8' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Cline x1='17.4' y1='15.1' x2='20.6' y2='14.8' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='17.4' y1='15.1' x2='18.7' y2='18.0' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='12.0' x2='20.2' y2='7.2' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Cline x1='17.4' y1='8.9' x2='18.7' y2='6.0' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='17.4' y1='8.9' x2='20.6' y2='9.2' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
 [data-season="spring"] .season-mark { display: inline-block; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23000'/%3E%3C/mask%3E%3Cg mask='url%28%23m%29'%3E%3Ccircle cx='12.0' cy='6.5' r='4.2'/%3E%3Ccircle cx='17.2' cy='10.3' r='4.2'/%3E%3Ccircle cx='15.2' cy='16.4' r='4.2'/%3E%3Ccircle cx='8.8' cy='16.4' r='4.2'/%3E%3Ccircle cx='6.8' cy='10.3' r='4.2'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3C/g%3E%3C/svg%3E"); }
 [data-season="summer"] .season-mark { display: inline-block; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Cline x1='19.6' y1='12.0' x2='22.4' y2='12.0' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='17.4' y1='17.4' x2='19.4' y2='19.4' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='19.6' x2='12.0' y2='22.4' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='6.6' y1='17.4' x2='4.6' y2='19.4' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='4.4' y1='12.0' x2='1.6' y2='12.0' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='6.6' y1='6.6' x2='4.6' y2='4.6' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12.0' y1='4.4' x2='12.0' y2='1.6' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='17.4' y1='6.6' x2='19.4' y2='4.6' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
 [data-season="autumn"] .season-mark { display: inline-block; --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 19C4 11 9 5 19 4c1 9-4 15-12 15.5z'/%3E%3Cpath d='M4 21 12 12' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); }
@@ -2431,7 +2446,9 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .fire-table { position: absolute; z-index: 3; pointer-events: none; }
 .seat-art { position: absolute; left: 50%; top: calc(var(--face-h) * .66); translate: -50% 0; width: calc(var(--face-h) * 1.6); aspect-ratio: 130 / 60; z-index: -1; pointer-events: none; }
 .seat-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.seat.open .seat-art { opacity: .55; }
+/* filter, not opacity: an opacity group here drew a pale box around the back row's stump in Chromium
+   while the snow or leaves fall in front of it. */
+.seat.open .seat-art { filter: opacity(.55); }
 /* "Open seat" hangs under the stump like a name does, not across its top. (Far seats put their words
    above the face instead.) */
 .fire-ring .seat.open:not([data-row="back"]) .seat-status { margin-top: calc(var(--face-h) * .45); }
@@ -2487,7 +2504,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 @media (max-width: 760px) { .fire-event-banner { max-width: 260px; scale: .8; } }
 /* A seat kept for someone who said they're going: a folded blanket and their name on a tag. */
 .seat.open.saved .seat-face { border-color: transparent; }
-.seat.open.saved .seat-art { opacity: 1; }
+.seat.open.saved .seat-art { filter: none; }
 .saved-blanket { position: absolute; left: 50%; bottom: 18%; translate: -50% 0; rotate: -4deg; z-index: 2; width: 125%; height: 36%; border-radius: 6px;
   background: repeating-linear-gradient(90deg, #b8462a 0 8px, #d9a441 8px 11px, #b8462a 11px 19px, #3d5a4a 19px 22px); box-shadow: 0 3px 6px rgba(0, 0, 0, .4); }
 .fire-ring .seat.saved .seat-status { padding: 2px 8px; border-radius: 999px; background: rgba(255, 236, 200, .95); color: #4a2c18; font-weight: 800; }

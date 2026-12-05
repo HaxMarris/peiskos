@@ -439,7 +439,7 @@ function drawChannels() {
       row.className = 'voice-person';
       const av = document.createElement('span');
       av.className = 'avatar xs';
-      setAvatar(av, name, avatarOf(id));
+      setAvatar(av, name, avatarOf(id), id);
       const label = document.createElement('span');
       label.textContent = name;
       row.append(av, label);
@@ -691,7 +691,7 @@ function renderMembers() {
         const av = document.createElement('span');
         av.className = 'avatar-wrap';
         av.innerHTML = `<span class="avatar"></span><span class="status-dot ${statusOf(m)}" title="${STATUS_LABELS[statusOf(m)]}"></span>`;
-        setAvatar(av.firstChild, m.username, avatarOf(m.id, m.avatar));
+        setAvatar(av.firstChild, m.displayName || m.username, avatarOf(m.id, m.avatar), m.id);
         const text = document.createElement('span');
         text.className = 'member-text';
         const name = document.createElement('span');
@@ -771,7 +771,8 @@ function renderChannelSub() {
     return;
   }
   if (s.group) return ($('#channel-sub').textContent = `Group · ${s.members.length} people, ${s.members.filter((m) => m.online).length} online`);
-  if (isDm(s)) return ($('#channel-sub').textContent = `Direct message · ${partner(s).online ? 'online' : 'offline'}`);
+  // Just the status: on a phone "Direct message · " left no room for it.
+  if (isDm(s)) return ($('#channel-sub').textContent = partner(s).online ? 'Online' : 'Offline');
   const people = roomMembers(s);
   const here = people.filter((m) => m.online).length;
   const topic = where?.c.topic;

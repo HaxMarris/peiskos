@@ -838,7 +838,9 @@ function hlFrame(now) {
     ctx.lineWidth = 4 * dpr; ctx.strokeStyle = 'rgba(24,17,12,.75)'; ctx.strokeText(text, X, Y);
     ctx.fillStyle = '#ffe2b8'; ctx.fillText(text, X, Y);
   };
-  for (const f of fires) label(f.c.name.length > 20 ? f.c.name.slice(0, 19) + '…' : f.c.name, f.spot.x * T, (f.spot.y + f.spot.r * 0.85 + 0.9) * T);
+  // Just under the fire's lowest seat, so it reads as the fire's name. Further down it sat on the
+  // name tag of whoever had just arrived.
+  for (const f of fires) label(f.c.name.length > 20 ? f.c.name.slice(0, 19) + '…' : f.c.name, f.spot.x * T, (f.spot.y + f.spot.r * 0.62 + 1) * T);
   label('Dock', 30.5 * T, 12.6 * T);
 
   hl.current = hlContext();

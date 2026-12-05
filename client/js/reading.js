@@ -94,7 +94,7 @@ function renderChatAvatar(s) {
     av = document.createElement('span');
     av.className = 'avatar lg';
     const p = s && partner(s);
-    if (p) setAvatar(av, p.username, avatarOf(p.id, p.avatar));
+    if (p) setAvatar(av, p.displayName || p.username, avatarOf(p.id, p.avatar), p.id);
     else av.classList.add('hidden');
   }
   av.id = 'chat-avatar';
@@ -469,7 +469,7 @@ function messageCard(m, place, { onOpen, buttons = [], note = '' } = {}) {
   head.className = 'msg-card-head';
   const av = document.createElement('span');
   av.className = 'avatar xs';
-  setAvatar(av, m.author, avatarOf(m.authorId, m.authorAvatar));
+  setAvatar(av, m.author, avatarOf(m.authorId, m.authorAvatar), m.authorId);
   const who = document.createElement('b');
   who.textContent = authorName(m);
   const when = document.createElement('span');

@@ -180,7 +180,7 @@ function renderTheaterSeats() {
     const av = document.createElement('span');
     av.className = 'avatar';
     const m = s.members?.find((x) => x.id === id);
-    setAvatar(av, m?.username ?? nameOf(id), avatarOf(id, m?.avatar ?? null));
+    setAvatar(av, m?.username ?? nameOf(id), avatarOf(id, m?.avatar ?? null), id);
     seat.title = nameOf(id);
     seat.append(av);
     return seat;

@@ -916,7 +916,7 @@ function renderHome() {
   view.querySelectorAll('[data-tile]').forEach((el) => { const h = state.servers.get(Number(el.dataset.tile)); if (h) el.replaceWith(burrowTile(h)); });
   view.querySelectorAll('[data-av]').forEach((el) => {
     const f = (state.friends?.friends ?? []).find((x) => x.id === Number(el.dataset.av));
-    if (f) setAvatar(el, f.username, avatarOf(f.id, f.avatar));
+    if (f) setAvatar(el, f.displayName || f.username, avatarOf(f.id, f.avatar), f.id);
   });
   view.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => { const w = roomById(Number(b.dataset.room)); if (w) selectServer(w.s.id, false, { channelId: w.c.id }).then(() => showView('chat')); }));
   view.querySelectorAll('[data-hearth]').forEach((b) => (b.onclick = () => selectServer(Number(b.dataset.hearth))));

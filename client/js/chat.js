@@ -113,7 +113,7 @@ function addMessageNodes(parent, m, prev, body) {
     group.className = 'group' + (m.authorId === state.me.id ? ' mine' : '');
     const av = document.createElement('span');
     av.className = 'avatar lg';
-    setAvatar(av, authorName(m), avatarOf(m.authorId, m.authorAvatar));
+    setAvatar(av, authorName(m), avatarOf(m.authorId, m.authorAvatar), m.authorId);
     body = document.createElement('div');
     const time = new Date(m.createdAt);
     const color = roleColor(state.servers.get(state.serverId), m.authorId);
@@ -402,6 +402,15 @@ messagesEl.addEventListener('click', (e) => {
   const line = e.target.closest('.line');
   messagesEl.querySelectorAll('.line.touched').forEach((l) => l !== line && l.classList.remove('touched'));
   line?.classList.toggle('touched');
+  line?.classList.toggle('actions-in', line.getBoundingClientRect().top - messagesEl.getBoundingClientRect().top < 18);
+});
+
+// A message's buttons sit just above it; on the top message in view they go inside it instead,
+// where the room header can't cover them.
+messagesEl.addEventListener('mouseover', (e) => {
+  const line = e.target.closest('.line');
+  if (!line || line.contains(e.relatedTarget)) return;
+  line.classList.toggle('actions-in', line.getBoundingClientRect().top - messagesEl.getBoundingClientRect().top < 18);
 });
 
 messagesEl.addEventListener('scroll', () => {
@@ -529,7 +538,7 @@ function renderMentions() {
       av.classList.add('ping-avatar');
       av.textContent = '@';
       if (m.color) av.style.background = m.color;
-    } else setAvatar(av, m.username, avatarOf(m.id, m.avatar));
+    } else setAvatar(av, m.displayName || m.username, avatarOf(m.id, m.avatar), m.id);
     const name = document.createElement('span');
     name.textContent = m.ping ? m.username : nameOfPerson(m);
     b.append(av, name);
@@ -667,6 +676,9 @@ function modal(html, kind = '') {
     html = settingsFrameHtml() + `<div class="settings-pane">${html}</div>`;
     kind = `${kind} side-tabs`;
   }
+  // Whatever had focus before the dialog opened gets it back when it closes (a dialog replacing
+  // another keeps the first one's opener).
+  if ($('#modal').classList.contains('hidden')) modalOpener = document.activeElement;
   placeLayer('#modal');
   $('#modal-card').className = 'modal-card' + (kind ? ' ' + kind : '');
   $('#modal-card').innerHTML = `<button type="button" class="icon-btn modal-x" data-close title="Close (Esc)" aria-label="Close">×</button>` + html;
@@ -675,8 +687,13 @@ function modal(html, kind = '') {
   if (settingsFrame) { wireSettingsFrame(); addSettingsSearch(); }
   // Screen readers name the dialog by its heading.
   $('#modal').setAttribute('aria-label', $('#modal-card').querySelector('h2')?.textContent.trim() || 'Dialog');
-  $('#modal-card').querySelector(settingsFrame ? '.settings-pane input' : 'input')?.focus();
+  // Focus moves into the dialog: its first field you can see (a hidden picture upload doesn't
+  // count), or else its close button, so keyboards and screen readers start inside it.
+  const scope = settingsFrame ? $('#modal-card .settings-pane') : $('#modal-card');
+  const field = [...scope.querySelectorAll('input, select, textarea')].find((el) => el.type !== 'file' && !el.disabled && el.getClientRects().length);
+  (field ?? $('#modal-card .modal-x'))?.focus();
 }
+let modalOpener = null;
 
 // ---- settings pages: sections down the side, the chosen one beside them. Each section is a page
 // that opens with modal() as before; while the frame is up, modal() puts it inside the frame.
@@ -836,12 +853,16 @@ function fadeOut(el, kind = 'layer') {
 }
 
 function closeModal() {
+  const wasOpen = !$('#modal').classList.contains('hidden');
   settingsFrame = null;
   fadeOut($('#modal'));
   $('#modal').classList.add('hidden');
   const closing = onModalClose;
   onModalClose = null;
   closing?.();
+  const opener = modalOpener;
+  modalOpener = null;
+  if (wasOpen && opener?.isConnected && opener !== document.body && opener.getClientRects().length && !opener.closest('#modal')) opener.focus({ preventScroll: true });
 }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 onDocs('keydown', (e) => { if (e.key === 'Escape') closeModal(); });

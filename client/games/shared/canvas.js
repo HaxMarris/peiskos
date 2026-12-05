@@ -305,7 +305,7 @@ function drawingTools(box, sc, extra = []) {
   });
   const fill = el('button', 'tool', 'Fill');
   fill.type = 'button';
-  fill.title = 'Tap an area to fill it with the colour';
+  fill.title = 'Tap an area to fill it with the color';
   fill.onclick = () => { sc.fill = !sc.fill; sc.erase = false; mark(); };
   const eraser = el('button', 'tool', 'Eraser');
   eraser.type = 'button';

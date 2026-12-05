@@ -253,7 +253,7 @@ function renderMeetupView() {
   view.querySelectorAll('.meetup-row').forEach((li) => {
     const id = Number(li.dataset.user);
     const m = s.members.find((x) => x.id === id);
-    setAvatar(li.querySelector('.avatar'), m?.username ?? '?', avatarOf(id, m?.avatar));
+    setAvatar(li.querySelector('.avatar'), m?.displayName || m?.username || '?', avatarOf(id, m?.avatar), id);
   });
   meetState.error = '';
   $('#meet-back').onclick = () => openEvent(serverId, e.id);

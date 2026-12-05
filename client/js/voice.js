@@ -1019,7 +1019,7 @@ function renderStage() {
       } else {
         t.media = document.createElement('span');
         t.media.className = 'avatar lg';
-        setAvatar(t.media, w.name ?? '?', avatarOf(w.id));
+        setAvatar(t.media, w.name ?? '?', avatarOf(w.id), w.id);
         t.el.style.removeProperty('--ar');
       }
       t.el.prepend(t.media);

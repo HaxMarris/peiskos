@@ -846,7 +846,7 @@ function renderFire() {
       } else {
         const av = document.createElement('span');
         av.className = 'avatar';
-        setAvatar(av, name, avatarOf(id));
+        setAvatar(av, name, avatarOf(id), id);
         button.append(av);
         if (!me) {
           button.onclick = (e) => { e.stopPropagation(); openVolume(button, id, name, fireServer(), roomById(state.voice?.channelId)?.c); };
