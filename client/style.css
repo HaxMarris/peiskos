@@ -434,6 +434,8 @@ label.check input { width: auto; }
 .modal-card h2 { margin: 0; font-size: 24px; }
 .modal-card p { margin: 0; }
 .modal-card form { display: flex; flex-direction: column; gap: 10px; }
+/* Before the phone rules, so phones keep their full-width sheet instead of a left-aligned 92vw one. */
+.modal-card.wide { width: min(92vw, 1100px); max-width: none; }
 /* Buttons keep their words on one line; when they don't fit side by side, they go onto another row. */
 .modal-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 .modal-row .btn { white-space: nowrap; }
@@ -708,7 +710,6 @@ label.check input { width: auto; }
 .att-file-name { font-weight: 700; color: var(--accent-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat { position: relative; }
 .chat.dropping::after { content: "Drop to attach"; position: absolute; inset: 12px; display: grid; place-items: center; border: 2.5px dashed var(--moss); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 85%, transparent); font-family: var(--font-head); font-size: 22px; color: var(--accent-text); pointer-events: none; z-index: 5; }
-.modal-card.wide { width: min(92vw, 1100px); max-width: none; }
 .lightbox img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto 14px; border-radius: var(--radius-md); }
 
 a.btn { text-decoration: none; display: inline-block; }
