@@ -700,6 +700,21 @@ let recording = null; // { rec, stream, chunks, started, channelId, timer }
 const MAX_RECORDING_SECONDS = 300;
 const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
+/** A recorder for a voice message or note: Opus where the browser has it, at speech quality. */
+function voiceRecorder(stream) {
+  const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported?.(t));
+  const rec = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : undefined);
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  return { rec, chunks };
+}
+/** What a recorder made, as a file to upload (`voice-message.webm` and the like). */
+function recordingFile({ rec, chunks }, name) {
+  const type = (rec.mimeType || chunks[0]?.type || 'audio/webm').split(';')[0];
+  const ext = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a' }[type] ?? 'webm';
+  return new File(chunks, `${name}.${ext}`, { type });
+}
+
 async function startRecording() {
   if (recording || !state.channelId) return;
   const channelId = state.channelId;
@@ -709,10 +724,7 @@ async function startRecording() {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) } });
   } catch (err) { return notice(mediaError(err, 'microphone')); }
   if (state.channelId !== channelId) return stream.getTracks().forEach((t) => t.stop());
-  const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported?.(t));
-  const rec = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : undefined);
-  const chunks = [];
-  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  const { rec, chunks } = voiceRecorder(stream);
   const tick = () => {
     const sec = (Date.now() - recording.started) / 1000;
     $('#rec-time').textContent = clock(sec);
@@ -746,9 +758,7 @@ function finishRecording(send) {
 function cancelRecording() { finishRecording(false); }
 
 async function sendVoice(r, seconds) {
-  const type = (r.rec.mimeType || r.chunks[0]?.type || 'audio/webm').split(';')[0];
-  const ext = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a' }[type] ?? 'webm';
-  const file = new File(r.chunks, `voice-message.${ext}`, { type });
+  const file = recordingFile(r, 'voice-message');
   if (file.size > uploadLimit()) return notice(uploadLimit() ? 'That recording is too big to send.' : "Your roles can't share files in this hearth.");
   const replyTo = state.channelId === r.channelId ? state.replyTo : null;
   if (replyTo) setReply(null);

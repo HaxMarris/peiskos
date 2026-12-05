@@ -97,9 +97,7 @@ function openCapsuleSealer() {
     r.rec.onstop = () => {
       r.stream.getTracks().forEach((t) => t.stop());
       if (!keep || seconds < 0.8) return noteState();
-      const type = (r.rec.mimeType || r.chunks[0]?.type || 'audio/webm').split(';')[0];
-      const ext = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a' }[type] ?? 'webm';
-      const file = new File(r.chunks, `voice-note.${ext}`, { type });
+      const file = recordingFile(r, 'voice-note');
       if (file.size > uploadLimit()) { $('#modal-error') && ($('#modal-error').textContent = 'That recording is too big to keep.'); return noteState(); }
       const p = { file, voiceSeconds: Math.round(seconds * 10) / 10, progress: 0 };
       p.done = uploadFile(channelId, p);
@@ -117,10 +115,7 @@ function openCapsuleSealer() {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) } });
     } catch (err) { $('#modal-error').textContent = mediaError(err, 'microphone'); return; }
     if (!$('#capsule-form')) return stream.getTracks().forEach((t) => t.stop());
-    const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported?.(t));
-    const r = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : undefined);
-    const chunks = [];
-    r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const { rec: r, chunks } = voiceRecorder(stream);
     rec = { rec: r, stream, chunks, started: Date.now(), timer: setInterval(() => {
       if (!$('#capsule-form')) return stopRec(false);
       if ((Date.now() - rec.started) / 1000 >= MAX_RECORDING_SECONDS) stopRec(true);

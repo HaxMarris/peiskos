@@ -1345,7 +1345,6 @@ img.emoji { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 .board-sound span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-emoji { flex: none; width: 22px; height: 22px; display: grid; place-items: center; font-size: 18px; }
 .board-emoji svg { width: 18px; height: 18px; fill: var(--muted); }
-.board-emoji .custom-emoji { width: 22px; height: 22px; object-fit: contain; }
 .sound-manage .sound-emoji { width: 52px; text-align: center; }
 .sound-manage .sound-name { flex: 1; min-width: 0; }
 .sound-add { display: flex; flex-direction: column; gap: 8px; }
@@ -1662,7 +1661,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .setting-row .btn { flex: none; white-space: nowrap; }
 #username-box, #two-step-box, #passkey-box, #device-box { display: flex; flex-direction: column; gap: 10px; }
-.banner-row, .accent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.accent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .accent-pick { flex-direction: row; align-items: center; gap: 10px; display: flex; }
 .accent-pick input[type="color"] { width: 44px; height: 32px; padding: 2px; border-radius: var(--radius-sm); cursor: pointer; }
 /* With No color ticked the card has no color, so the swatch fades; picking one unticks it. */
@@ -1753,7 +1752,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 
 /* Where the keyboard is, always visible when using one. */
 :where(button, a, [tabindex], select, summary, [role="button"], [role="link"], [role="option"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#channel-list li:focus-visible, #dm-list li:focus-visible { outline-offset: -2px; }
+#channel-list li:focus-visible { outline-offset: -2px; }
 /* A row that's clicked as a whole: the keyboard lands on its name, and the ring goes round the row. */
 .row-main:focus-visible { outline: none; }
 .focus-row:has(.row-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1800,7 +1799,6 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 #messages .line.dragging, .chat.dragging { transition: none; }
 @media (max-width: 760px) { .chat { transition: transform .16s ease-out; } }
 #messages .line.dragging::after { content: ''; position: absolute; left: -34px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; opacity: var(--swipe, 0); transform: scale(calc(.6 + var(--swipe, 0) * .4)); background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23b9501a' d='M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11Z'/%3E%3C/svg%3E") center / 14px no-repeat; }
-@media (hover: none) { #shortcuts-btn { display: none; } }
 /* ---- Server admin, bots and webhooks, slash commands */
 .modal-card.admin-modal { max-width: 640px; }
 .modal-card.bots-modal { max-width: 560px; }

@@ -165,7 +165,6 @@ function readMenuSettings(){
 
 let game = null;                 // active Game instance
 let localInput = {up:false,down:false,left:false,right:false,bomb:false,kick:false};
-let lastBombPress = false;
 
 const canvas = $('gameCanvas');
 // no 2D context here — the canvas is owned by the WebGL renderer
