@@ -12,7 +12,7 @@
   },
   "plugins": {
     "Keyboard": {
-      "resize": "native",
+      "resize": "none",
       "autoBackdropColor": "dom"
     },
     "SplashScreen": {

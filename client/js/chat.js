@@ -32,9 +32,54 @@ function historyStart() {
   return start;
 }
 
+// Where you're reading, noted while the list is on screen. On phones the room is hidden
+// (display: none) behind the room list, and a hidden list can't be scrolled and reads as being at
+// the top, so leaving a room, coming back, and scrolling while hidden all go through this.
+const readingAt = { scrollTop: 0, atBottom: true };
+// Whether the list is showing and back where you were: from the moment it shows until the resize
+// observer below has put it back, it reads as being at the top.
+let messagesShown = false;
+const messagesLive = () => messagesShown && messagesEl.clientHeight > 0;
+function readingSpot() {
+  if (messagesLive()) {
+    readingAt.scrollTop = messagesEl.scrollTop;
+    readingAt.atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+  }
+  return { ...readingAt };
+}
+/** Scrolls the messages to `top`, or to the newest with Infinity; a hidden list gets there once it shows. */
+function scrollMessagesTo(top) {
+  if (messagesLive()) {
+    messagesEl.scrollTop = top === Infinity ? messagesEl.scrollHeight : top;
+    readingSpot();
+  } else {
+    readingAt.atBottom = top === Infinity;
+    if (top !== Infinity) readingAt.scrollTop = top;
+  }
+}
+/** For scrolling by where a message is (a jump, the "New" line): this spot wins over the one kept. */
+function readingHere() {
+  messagesShown = messagesEl.clientHeight > 0;
+  readingSpot();
+}
+messagesEl.addEventListener('scroll', readingSpot, { passive: true });
+// When the list changes size (the keyboard coming up, a longer message in the box, the room showing
+// again), it stays at the newest if that's where you were, and otherwise where you were reading.
+new ResizeObserver(() => {
+  const shown = messagesEl.clientHeight > 0;
+  if (shown && (!messagesShown || readingAt.atBottom)) {
+    messagesEl.scrollTop = readingAt.atBottom && state.reachedEnd ? messagesEl.scrollHeight : readingAt.scrollTop;
+  }
+  messagesShown = shown;
+}).observe(messagesEl);
+
+/** Whether two lists of messages would draw the same. */
+function sameMessages(a, b) {
+  return a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
+}
+
 function renderMessages({ stick = false } = {}) {
-  const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
-  const scrollTop = messagesEl.scrollTop;
+  const { atBottom: nearBottom, scrollTop } = readingSpot();
   const frag = document.createDocumentFragment();
   const start = historyStart();
   if (start) frag.append(start);
@@ -47,8 +92,8 @@ function renderMessages({ stick = false } = {}) {
   messagesEl.replaceChildren(frag);
   tailBody = body;
   reopenEdit();
-  if (stick || (nearBottom && state.reachedEnd)) messagesEl.scrollTop = messagesEl.scrollHeight;
-  else messagesEl.scrollTop = scrollTop;
+  if (stick || (nearBottom && state.reachedEnd)) scrollMessagesTo(Infinity);
+  else scrollMessagesTo(scrollTop);
   renderSeen();
   hideDeleting();
   renderOutbox();
@@ -220,7 +265,7 @@ function dropOldest(keep) {
 
 // Shows a message that just arrived (already pushed to state.messages) without redrawing the others.
 function appendMessage(m, { stick = false } = {}) {
-  const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+  const nearBottom = readingSpot().atBottom;
   const prev = state.messages.at(-2);
   if (state.messages.length > KEEP_MESSAGES + 100 && (stick || nearBottom)) {
     state.messages = state.messages.slice(-KEEP_MESSAGES);
@@ -234,7 +279,7 @@ function appendMessage(m, { stick = false } = {}) {
   const line = messagesEl.querySelector(`.line[data-id="${m.id}"]`);
   // Your own were already showing (faded) while sending, so they just settle in place.
   if (m.authorId !== state.me.id) (tailBody !== groupBefore ? line?.closest('.group') ?? line : line)?.classList.add('arrive');
-  if (stick || nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+  if (stick || nearBottom) scrollMessagesTo(Infinity);
 }
 
 // Redraws one message after an edit or a reaction.

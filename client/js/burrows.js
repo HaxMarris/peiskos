@@ -369,7 +369,7 @@ function drawChannels() {
       role: 'link', current: c.id === state.channelId,
       label: rowLabel(c.name, c.private && 'private', pings && (pings === 1 ? '1 mention' : `${pings} mentions`), !pings && li.classList.contains('unread') && 'unread', li.classList.contains('muted-room') && 'muted'),
     });
-    li.onclick = () => { selectChannel(c.id); showView('chat'); };
+    li.onclick = () => { showView('chat'); selectChannel(c.id); };
     onHold(li, () => openNotifyMenu(li, s, c, manager ? [{ label: 'Room settings', run: () => openRoomSettings(c) }] : []));
     if (manager) li.append(roomSettingsButton(c));
     if (manager && !c.archived && !isPhone()) makeDraggable(li, s, c);
@@ -535,13 +535,15 @@ const roomMemory = new Map();
 function keepRoomView() {
   const id = state.channelId;
   if (!id || !state.messages.length || messagesEl.getAttribute('aria-busy')) return;
-  const atBottom = state.reachedEnd && messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+  // Read from what was noted while the room was on screen: on phones it's hidden by now.
+  const spot = readingSpot();
+  const atBottom = state.reachedEnd && spot.atBottom;
   roomMemory.delete(id);
   // Low resource mode keeps fewer rooms, and only the newest 100 messages of one left at the bottom.
   const low = lowPower(), trim = low && atBottom && state.messages.length > 100;
   roomMemory.set(id, {
     messages: trim ? state.messages.slice(-100) : state.messages, reachedStart: !trim && state.reachedStart,
-    reachedEnd: state.reachedEnd, scrollTop: messagesEl.scrollTop, atBottom,
+    reachedEnd: state.reachedEnd, scrollTop: spot.scrollTop, atBottom,
   });
   while (roomMemory.size > (low ? 3 : 8)) roomMemory.delete(roomMemory.keys().next().value);
 }
@@ -582,10 +584,14 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   if (changing) loadDraft();
   renderScheduledNote();
   renderCapsuleNote();
+  // Back into the room that's already showing (on phones, after the room list): keep what's drawn
+  // and bring it up to date like a remembered room, rather than redrawing it from nothing.
+  const shown = !changing && around == null && !present && !where?.thread && state.messages.length && !messagesEl.getAttribute('aria-busy')
+    ? { messages: state.messages, reachedStart: state.reachedStart, reachedEnd: state.reachedEnd, ...readingSpot(), drawn: true } : null;
   state.messages = [];
   state.reachedStart = false;
   state.reachedEnd = true;
-  state.threadParent = null;
+  if (!shown) state.threadParent = null;
   renderTyping();
   updateUnreadBar();
   renderPresentBar();
@@ -594,13 +600,16 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   let target = around;
   if (target == null && !present && (ch.unread ?? 0) > 40) target = (ch.lastReadId ?? 0) + 1;
   const parentLoad = where.thread ? loadThreadParent(ch) : null;
-  const mem = changing && target == null && !present && !where.thread ? roomMemory.get(id) : null;
+  if (shown) target = null;
+  const mem = shown ?? (changing && target == null && !present && !where.thread ? roomMemory.get(id) : null);
   if (mem) {
     state.messages = mem.messages;
     state.reachedStart = mem.reachedStart;
     state.reachedEnd = mem.reachedEnd;
-    renderMessages({ stick: mem.atBottom });
-    if (!mem.atBottom) messagesEl.scrollTop = mem.scrollTop;
+    if (!mem.drawn) {
+      renderMessages({ stick: mem.atBottom });
+      if (!mem.atBottom) scrollMessagesTo(mem.scrollTop);
+    }
     renderPresentBar();
     updateUnreadBar();
   }
@@ -620,19 +629,24 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   if (parentLoad) await parentLoad.catch(() => {});
   if (state.channelId !== id) return;
   if (mem) {
-    // Bring the remembered room up to date without moving you.
-    const atBottom = state.reachedEnd && messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+    // Bring the remembered room up to date without moving you. When nothing changed, what's drawn
+    // stays: a redraw would restart every GIF and nudge the list.
+    const atBottom = state.reachedEnd && readingSpot().atBottom;
     const last = state.messages.at(-1);
     if (atBottom || !msgs.length || !last) {
+      const same = sameMessages(state.messages.slice(-msgs.length), msgs) && state.messages.length <= 50;
       state.messages = msgs;
       state.reachedStart = msgs.length < 50;
       state.reachedEnd = true;
-      renderMessages({ stick: true });
+      if (!same) renderMessages({ stick: true });
+      else scrollMessagesTo(Infinity);
     } else if (msgs[0].id <= last.id) {
       // The fresh page overlaps what's here: older messages stay, the rest is replaced (edits, deletes, new ones).
-      state.messages = [...state.messages.filter((m) => m.id < msgs[0].id), ...msgs];
+      const fresh = [...state.messages.filter((m) => m.id < msgs[0].id), ...msgs];
+      const same = sameMessages(state.messages, fresh);
+      state.messages = fresh;
       state.reachedEnd = true;
-      renderMessages();
+      if (!same) renderMessages();
     } else {
       // Lots came in since: they load as you scroll down.
       state.reachedEnd = false;

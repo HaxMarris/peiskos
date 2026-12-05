@@ -591,6 +591,14 @@ label.check input { width: auto; }
   .app[data-view="chat"] .chat { animation: view-from-right .22s ease-out; }
   .app[data-view="rooms"] .sidebar { animation: view-from-left .22s ease-out; }
 }
+/* Swiping back from a room: the room list is laid out underneath while the room slides off it, and
+   doesn't slide in again once the swipe ends. */
+@media (max-width: 760px) {
+  .app.peek-back[data-view="chat"] { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top" "main" "tabs"; }
+  .app.peek-back[data-view="chat"] .topbar, .app.peek-back[data-view="chat"] .sidebar, .app.peek-back[data-view="chat"] .tabbar { display: flex; }
+  .app.peek-back[data-view="chat"] .chat { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 30; background: var(--bg); box-shadow: -10px 0 28px rgba(0, 0, 0, .28); }
+  .app.swiped[data-view="rooms"] .sidebar { animation: none; }
+}
 @keyframes view-from-right { from { transform: translateX(48px); opacity: .4; } }
 @keyframes view-from-left { from { transform: translateX(-48px); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) {
@@ -2163,6 +2171,26 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
   .recap-print .cemoji { width: 16pt; height: 16pt; }
   .recap-print .recap-end-actions { display: none; }
 }
+
+/* The iPhone app's keyboard covers the page instead of resizing it (resize "none" in the app's
+   settings). The page gets shorter by the keyboard's height (--kb, from apps.js) on the same curve
+   as the keyboard, and the home bar gap under the message box goes while the keyboard is up. */
+html.ios-app { --kb-ease: .28s cubic-bezier(.2, .85, .25, 1); }
+@media (max-width: 760px) {
+  html.ios-app .app { height: calc(100dvh - var(--kb, 0px)); transition: height var(--kb-ease); }
+  html.ios-app .composer-wrap, html.ios-app .tabbar, html.ios-app .fire-chat-form { transition: padding-bottom var(--kb-ease), margin-bottom var(--kb-ease); }
+  html.kb-open .composer-wrap { padding-bottom: 10px; }
+  html.kb-open .tabbar { padding-bottom: 0; }
+  html.kb-open .fire-chat-form { margin-bottom: 12px; }
+  html.ios-app .modal-card { max-height: calc(min(92dvh, 100dvh - env(safe-area-inset-top) - 12px) - var(--kb, 0px)); }
+  html.kb-open .modal-card { padding-bottom: 22px; }
+}
+@media (min-width: 761px) {
+  html.ios-app body { height: calc(100% - var(--kb, 0px)); transition: height var(--kb-ease), padding-bottom var(--kb-ease); }
+  html.ios-app.kb-open body { padding-bottom: 0; }
+}
+html.ios-app .modal { bottom: var(--kb, 0px); transition: bottom var(--kb-ease); }
+html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 
 /* The iPhone app reaches under the notch and home bar. The phone layout keeps clear of them itself;
    on wider screens (iPads, an iPhone on its side) the computer layout sits inside them. */
