@@ -1014,7 +1014,7 @@ function peoplePicker({ title, intro = '', list, button, onDone, extra = '', wir
         li.tabIndex = 0;
         const av = document.createElement('span');
         av.className = 'avatar';
-        setAvatar(av, m.username, avatarOf(m.id, m.avatar));
+        setAvatar(av, m.displayName || m.username, avatarOf(m.id, m.avatar), m.id);
         const name = document.createElement('span');
         name.textContent = nameOfPerson(m);
         const tick = document.createElement('span');
@@ -1069,7 +1069,7 @@ function openGroupSettings(s) {
     </div>`);
   $('#modal-card').querySelectorAll('[data-avatar]').forEach((li) => {
     const m = s.members.find((x) => x.id === Number(li.dataset.avatar));
-    setAvatar(li.querySelector('.avatar'), m.username, avatarOf(m.id, m.avatar));
+    setAvatar(li.querySelector('.avatar'), m.displayName || m.username, avatarOf(m.id, m.avatar), m.id);
   });
   if ($('#group-photo')) wireGroupPhoto(s);
   $('#group-form').onsubmit = async (e) => {

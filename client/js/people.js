@@ -429,7 +429,7 @@ function renderDmList() {
       const p = partner(s);
       const av = document.createElement('span');
       av.className = 'avatar';
-      setAvatar(av, p.username, avatarOf(p.id, p.avatar));
+      setAvatar(av, p.displayName || p.username, avatarOf(p.id, p.avatar), p.id);
       const dot = document.createElement('span');
       dot.className = 'status-dot ' + statusOf(p);
       wrap.append(av, dot);
@@ -539,8 +539,8 @@ function openAccount(tab = store.get('accountTab') || 'profile') {
         <label>About me<textarea id="profile-bio" maxlength="190" rows="3" placeholder="A line or two about you">${escapeHtml(me.bio ?? '')}</textarea></label>
         ${birthdayField(me.birthday)}
         <div class="accent-row">
-          <label class="accent-pick">Card colour<input type="color" id="profile-accent" value="${escapeHtml(me.accent || '#4f8a5b')}" /></label>
-          <label class="check"><input type="checkbox" id="profile-accent-off" ${me.accent ? '' : 'checked'} /> No colour</label>
+          <label class="accent-pick">Card color<input type="color" id="profile-accent" value="${escapeHtml(me.accent || '#4f8a5b')}" /></label>
+          <label class="check"><input type="checkbox" id="profile-accent-off" ${me.accent ? '' : 'checked'} /> No color</label>
         </div>
         <div class="error" id="profile-error"></div>
         <div class="modal-row"><button type="submit" class="btn">Save profile</button></div>

@@ -1009,7 +1009,7 @@ function onRing(ev) {
   ringing = { serverId: ev.serverId, channelId: ev.channelId, from: ev.from };
   const card = $('#ring');
   card.classList.remove('hidden');
-  setAvatar($('#ring-avatar'), who, avatarOf(ev.from.id));
+  setAvatar($('#ring-avatar'), who, avatarOf(ev.from.id), ev.from.id);
   $('#ring-name').textContent = s.group ? `${who} in ${dmTitle(s)}` : who;
   // A ring every two seconds, for up to half a minute.
   const ring = () => { if (!state.voice) playSound('ring', true); };

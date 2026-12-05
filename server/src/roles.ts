@@ -63,7 +63,7 @@ export function customRoles(ctx: RolesContext) {
       | { id: number; serverId: number; position: number; perms: string }
       | undefined;
   const cleanColor = (value: unknown) => {
-    if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(400, 'Pick a colour like #4f8a5b');
+    if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(400, 'Pick a color like #4f8a5b.');
     return value.toLowerCase();
   };
   // Permissions you don't have yourself stay as they were.

@@ -73,11 +73,22 @@ function colorFor(name) {
 }
 
 // Shows the person's picture when they have one, otherwise their first letter on a forest color.
-function setAvatar(el, username, picture) {
-  el.style.backgroundColor = colorFor(username);
+// The color always comes from the username, so a person looks the same in chat and in the members
+// list even when the name shown is their display name or a nickname. Pass `userId` when `name` may
+// not be the username.
+function setAvatar(el, name, picture, userId = null) {
+  el.style.backgroundColor = colorFor((userId != null && usernameOf(userId)) || name);
   el.style.backgroundImage = picture ? `url("${state.serverUrl}${picture}")` : '';
   el.classList.toggle('has-picture', !!picture);
-  el.textContent = picture ? '' : username[0].toUpperCase();
+  el.textContent = picture ? '' : name[0].toUpperCase();
+}
+function usernameOf(userId) {
+  if (userId === state.me?.id) return state.me.username;
+  for (const s of state.servers.values()) {
+    const m = s.members?.find((m) => m.id === userId);
+    if (m) return m.username;
+  }
+  return null;
 }
 
 // Members lists carry everyone's current picture; a message only knows its author's picture
@@ -327,7 +338,7 @@ function profileHeader(p, s) {
   if (p.banner) banner.style.backgroundImage = `url("${state.serverUrl}${p.banner}")`;
   const av = document.createElement('span');
   av.className = 'avatar xl profile-avatar';
-  setAvatar(av, p.username, avatarOf(p.id, p.avatar));
+  setAvatar(av, p.displayName || p.username, avatarOf(p.id, p.avatar), p.id);
   const names = document.createElement('div');
   names.className = 'profile-names';
   const h = document.createElement('h2');
@@ -623,7 +634,7 @@ function renderFriendsPanel() {
     const av = document.createElement('span');
     av.className = 'avatar-wrap';
     av.innerHTML = `<span class="avatar"></span>${'online' in p ? `<span class="status-dot ${statusOf(p)}"></span>` : ''}`;
-    setAvatar(av.firstChild, p.username, avatarOf(p.id, p.avatar));
+    setAvatar(av.firstChild, p.displayName || p.username, avatarOf(p.id, p.avatar), p.id);
     const text = document.createElement('button');
     text.type = 'button';
     text.className = 'friend-text';
@@ -683,7 +694,7 @@ function showHoverCard(anchor, userId) {
   card.setAttribute('role', 'tooltip');
   const av = document.createElement('span');
   av.className = 'avatar lg';
-  setAvatar(av, nameOfPerson(m), avatarOf(m.id, m.avatar));
+  setAvatar(av, nameOfPerson(m), avatarOf(m.id, m.avatar), m.id);
   const text = document.createElement('div');
   text.className = 'hover-text';
   const status = m.online ? STATUS_LABELS[statusOf(m)] : 'Offline';

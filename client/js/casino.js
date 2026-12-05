@@ -224,7 +224,7 @@ async function openLeaders(board = 'chips') {
   const who = (userId) => {
     const av = document.createElement('span');
     av.className = 'avatar xs';
-    setAvatar(av, nameOf(userId, 'Someone'), avatarOf(userId));
+    setAvatar(av, nameOf(userId, 'Someone'), avatarOf(userId), userId);
     return av;
   };
   try {
@@ -374,7 +374,7 @@ function renderPoker(before = null) {
       <div class="p-status">${t.winners.includes(i) && s.won ? `<span class="p-won">+${chipsText(s.won)}</span>` : ''}${s.handName ? `<span class="p-hand">${escapeHtml(s.handName)}</span>` : s.lastAction ? `<span class="p-action">${escapeHtml(s.lastAction)}</span>` : s.sittingOut ? '<span class="p-action">Sitting out</span>' : !s.online ? '<span class="p-action">Away</span>' : ''}</div>
       ${s.bet ? `<div class="p-bet"><span class="chip-icon sm" aria-hidden="true"></span>${chipsText(s.bet)}</div>` : ''}`;
     el.querySelector('.p-name').textContent = name;
-    setAvatar(el.querySelector('.p-avatar'), nameOf(s.userId, 'Player'), avatarOf(s.userId));
+    setAvatar(el.querySelector('.p-avatar'), nameOf(s.userId, 'Player'), avatarOf(s.userId), s.userId);
     if (t.toAct === i && t.deadline) el.querySelector('.p-plate').append(timerRing(t.deadline));
     return el;
   });
@@ -810,7 +810,7 @@ function renderSlotNeighbors(spun = null) {
       el.dataset.user = String(id);
       el.innerHTML = `<div class="mini-who"><span class="avatar xs"></span><b></b></div>
         <div class="mini-window">${'<div class="mini-reel"></div>'.repeat(3)}</div><div class="mini-result small"></div>`;
-      setAvatar(el.querySelector('.avatar'), nameOf(id, 'Someone'), avatarOf(id));
+      setAvatar(el.querySelector('.avatar'), nameOf(id, 'Someone'), avatarOf(id), id);
       el.querySelector('b').textContent = nameOf(id, 'Someone');
       list.append(el);
       showMiniSlot(el, n, false);

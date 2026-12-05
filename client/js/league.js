@@ -70,7 +70,7 @@ async function openLeague(serverId) {
     </details>
     ${past}
     ${L.canChange ? `<label class="check league-toggle"><input type="checkbox" id="league-on" ${L.on ? 'checked' : ''} /> Keep the league in this hearth</label><div class="error" id="modal-error"></div>` : ''}`;
-  body.querySelectorAll('[data-av]').forEach((el) => setAvatar(el, nameOf(Number(el.dataset.av), 'Someone'), avatarOf(Number(el.dataset.av))));
+  body.querySelectorAll('[data-av]').forEach((el) => setAvatar(el, nameOf(Number(el.dataset.av), 'Someone'), avatarOf(Number(el.dataset.av)), Number(el.dataset.av)));
   const toggle = $('#league-on');
   if (toggle) toggle.onchange = async () => {
     try {

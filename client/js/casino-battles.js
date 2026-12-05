@@ -73,7 +73,7 @@ function renderBattles() {
   drawAvatars(main);
 }
 const drawAvatars = (root) =>
-  root.querySelectorAll('[data-avatar]').forEach((el) => setAvatar(el, nameOf(Number(el.dataset.avatar), 'Player'), avatarOf(Number(el.dataset.avatar))));
+  root.querySelectorAll('[data-avatar]').forEach((el) => setAvatar(el, nameOf(Number(el.dataset.avatar), 'Player'), avatarOf(Number(el.dataset.avatar)), Number(el.dataset.avatar)));
 
 /** Cases in a battle, grouped: Ember ×3, Aurora ×1. */
 function caseRow(ids) {
