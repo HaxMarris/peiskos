@@ -1,7 +1,9 @@
 // Case battles (the casino's Battles tab): two to four people at the fire open the same cases, round
 // by round, and the highest total takes every skin. Free for all, or 2v2 (seats 1-2 against 3-4).
-// Empty seats can take a bot; if only bots win, everyone keeps what they opened. The server opens everything when the last seat fills; this file
+// Empty seats can take a bot; if only bots win, everyone keeps what they opened. Whoever made it can
+// change the cases and size until they press Start; then the server opens everything, and this file
 // shows it round by round, at the pace the server gives (roundMs), so everyone sees the same thing.
+// Afterwards anyone who played can press Replay to set the same battle up again.
 
 const battles = {
   list: [], // the battles at your fire
@@ -32,6 +34,12 @@ function onCaseBattles(ev) {
       if (casinoOnScreen() && casino.tab === 'battles') battles.watching = b.id;
       else toast('Your case battle started.', { action: 'Watch', onAction: () => { battles.watching = b.id; openCasino('battles'); } });
     }
+    // The battle on screen was set up again with you in it: back to the list, where it waits.
+    const next = b.replayId && battles.list.find((x) => x.id === b.replayId);
+    if (b.id === battles.watching && next && !next.started && !was?.replayId && next.seats.some((s) => s?.userId === state.me.id)) {
+      battles.watching = null;
+      stopBattle();
+    }
   }
   if (battles.watching && !battles.list.some((b) => b.id === battles.watching)) battles.watching = null;
   renderBattles();
@@ -40,6 +48,13 @@ function onCaseBattles(ev) {
 const battleBox = (id) => casino.data?.cases.find((c) => c.id === id);
 const battleNow = (b) => b.elapsed + (performance.now() - b.seenAt);
 const seatName = (s) => (s.bot ? s.bot : s.userId === state.me.id ? 'You' : nameOf(s.userId, 'Player'));
+const battleDone = (b) => b.started && battleNow(b) >= b.cases.length * b.roundMs;
+/** You played in it, it's over, and nobody has set it up again yet (or that one already ran). */
+const canReplay = (b) => {
+  if (!battleDone(b) || !b.seats.some((s) => s?.userId === state.me.id)) return false;
+  const next = b.replayId && battles.list.find((x) => x.id === b.replayId);
+  return !next || next.started;
+};
 const modeText = (b) => (b.mode === '2v2' ? '2v2' : `Free for all · ${b.seats.length} players`);
 
 function renderBattles() {
@@ -50,7 +65,7 @@ function renderBattles() {
   stopBattle();
   main.innerHTML = `
     <div class="battles-head">
-      <div><h3>Case battles</h3><p class="small muted">Everyone opens the same cases. The highest total takes every skin. If a bot wins, everyone keeps their own.</p></div>
+      <div><h3>Case battles</h3><p class="small muted">Everyone opens the same cases. The highest total takes every skin. If a bot wins, everyone keeps their own. Whoever made the battle presses Start once every seat is filled.</p></div>
       <button type="button" class="btn" data-battle-new>Create battle</button>
     </div>
     ${battles.list.length ? `<div class="battle-list">${battles.list.map(battleCard).join('')}</div>`
@@ -77,6 +92,7 @@ function caseRow(ids) {
 function battleCard(b) {
   const mine = b.creator === state.me.id;
   const inIt = b.seats.some((s) => s?.userId === state.me.id);
+  const full = b.seats.every(Boolean);
   const seat = (s, i) => {
     if (s) {
       const remove = mine && !b.started && s.userId !== state.me.id ? `<button type="button" class="seat-x" data-battle-kick="${i}" aria-label="Remove">×</button>` : '';
@@ -98,20 +114,26 @@ function battleCard(b) {
     ${caseRow(b.cases)}
     <div class="battle-seats">${sides.map((side) => side.map((i) => seat(b.seats[i], i)).join('')).join('<span class="vs">VS</span>')}</div>
     <div class="battle-card-actions">
-      ${b.started ? `<button type="button" class="btn" data-battle-watch="${b.id}">${battleNow(b) >= b.cases.length * b.roundMs ? 'See how it went' : 'Watch'}</button>`
-        : mine ? '<button type="button" class="btn secondary" data-battle-leave>Cancel battle</button>'
-        : inIt ? '<button type="button" class="btn secondary" data-battle-leave>Leave</button>' : ''}
+      ${b.started ? `<button type="button" class="btn${canReplay(b) ? ' secondary' : ''}" data-battle-watch="${b.id}">${battleDone(b) ? 'See how it went' : 'Watch'}</button>${canReplay(b) ? '<button type="button" class="btn" data-battle-replay>Replay</button>' : ''}`
+        : mine ? `<button type="button" class="btn secondary" data-battle-leave>Cancel battle</button>
+          <button type="button" class="btn secondary" data-battle-edit>Change</button>
+          ${full ? '' : '<span class="small muted battle-wait">Fill every seat to start.</span>'}
+          <button type="button" class="btn" data-battle-start ${full ? '' : 'aria-disabled="true"'}>Start</button>`
+        : inIt ? `${full ? '<span class="small muted battle-wait">Waiting for the host to start.</span>' : ''}<button type="button" class="btn secondary" data-battle-leave>Leave</button>` : ''}
     </div>
   </div>`;
 }
 
 // ---- making one
 
-function openBattleMaker() {
-  const d = battles.draft;
+/** Makes a battle, or (given one of yours that hasn't started) changes it. */
+function openBattleMaker(editing) {
+  const d = editing
+    ? { mode: editing.mode, players: editing.seats.length, cases: editing.cases.reduce((m, id) => ({ ...m, [id]: (m[id] ?? 0) + 1 }), {}) }
+    : battles.draft;
   const rounds = () => Object.values(d.cases).reduce((n, k) => n + k, 0);
   const cost = () => casino.data.cases.reduce((n, c) => n + c.price * (d.cases[c.id] ?? 0), 0);
-  modal(`<h2>Create a case battle</h2>
+  modal(`<h2>${editing ? 'Change the battle' : 'Create a case battle'}</h2>
     <div class="battle-make">
       <div class="seg-row" role="group" aria-label="Mode">
         <button type="button" class="seg" data-make-mode="ffa">Free for all</button>
@@ -135,7 +157,7 @@ function openBattleMaker() {
     </div>
     <div class="modal-row">
       <button type="button" class="btn secondary" data-close>Not now</button>
-      <button type="button" class="btn" id="make-go">Create</button>
+      <button type="button" class="btn" id="make-go">${editing ? 'Save' : 'Create'}</button>
     </div>`, 'battle-modal');
   const box = $('#modal');
   const draw = () => {
@@ -145,7 +167,7 @@ function openBattleMaker() {
     for (const c of casino.data.cases) box.querySelector(`[data-make-n="${c.id}"]`).textContent = d.cases[c.id] ?? 0;
     const n = rounds();
     $('#make-sum').innerHTML = n
-      ? `${n} round${n === 1 ? '' : 's'} · everyone pays <b><span class="chip-icon sm" aria-hidden="true"></span>${chipsText(cost())}</b> to play (up to ${BATTLE_MAX_ROUNDS} cases)`
+      ? `${n} round${n === 1 ? '' : 's'} · everyone pays <b><span class="chip-icon sm" aria-hidden="true"></span>${chipsText(cost())}</b> to play (up to ${BATTLE_MAX_ROUNDS} cases)${editing && cost() !== editing.cost ? '. Everyone seated pays the new price.' : ''}`
       : `Add up to ${BATTLE_MAX_ROUNDS} cases.`;
     $('#make-go').disabled = !n;
   };
@@ -162,22 +184,32 @@ function openBattleMaker() {
     if (t.closest('#make-go')) {
       const cases = casino.data.cases.flatMap((c) => Array(d.cases[c.id] ?? 0).fill(c.id));
       try {
-        await api(`/api/channels/${casino.channelId}/battles`, { method: 'POST', body: { mode: d.mode, players: d.players, cases } });
+        const body = { mode: d.mode, players: d.mode === '2v2' ? 4 : d.players, cases };
+        if (editing) await api(`/api/channels/${casino.channelId}/battles/${editing.id}`, { method: 'POST', body: { action: 'edit', ...body } });
+        else await api(`/api/channels/${casino.channelId}/battles`, { method: 'POST', body });
         closeModal();
       } catch (err) {
         toast(err.message);
       }
     }
   };
-  if (!rounds()) d.cases[casino.data.cases[0].id] = 1;
+  if (!rounds() && !editing) d.cases[casino.data.cases[0].id] = 1;
   draw();
 }
 
 async function battleAction(id, body) {
   try {
-    await api(`/api/channels/${casino.channelId}/battles/${id}`, { method: 'POST', body });
+    return await api(`/api/channels/${casino.channelId}/battles/${id}`, { method: 'POST', body });
   } catch (err) {
     toast(err.message);
+  }
+}
+
+/** Sets the battle up again and goes back to the list, where the new one waits for Start. */
+async function replayBattle(id) {
+  if (await battleAction(id, { action: 'replay' })) {
+    battles.watching = null;
+    renderBattles();
   }
 }
 
@@ -193,6 +225,17 @@ function onBattlesClick(e) {
   const kick = t.closest('[data-battle-kick]');
   if (kick) return battleAction(id, { action: 'kick', seat: Number(kick.dataset.battleKick) });
   if (t.closest('[data-battle-leave]')) return battleAction(id, { action: 'leave' });
+  if (t.closest('[data-battle-start]')) {
+    const b = battles.list.find((x) => x.id === id);
+    if (b && !b.seats.every(Boolean)) return toast('Fill every seat first: wait for someone to join, or add a bot.');
+    return battleAction(id, { action: 'start' });
+  }
+  if (t.closest('[data-battle-edit]')) {
+    const b = battles.list.find((x) => x.id === id);
+    return b && openBattleMaker(b);
+  }
+  const replay = t.closest('[data-battle-replay]');
+  if (replay) return replayBattle(Number(replay.dataset.battleReplay) || id);
   const watch = t.closest('[data-battle-watch]');
   if (watch) { battles.watching = Number(watch.dataset.battleWatch); return renderBattles(); }
   if (t.closest('[data-battle-back]')) { battles.watching = null; return renderBattles(); }
@@ -256,6 +299,7 @@ function drawBattle(b, shown) {
       <div class="b-cols n${b.seats.length} ${b.mode}">${sides.map((side) => `<div class="b-side">${side.map(column).join('')}</div>`).join('<span class="vs">VS</span>')}</div>
       ${done ? `<div class="battle-end">
         <b>${iWon ? `You won ${chipsText(myWin)} worth of skins. They're in your inventory.` : b.kept ? `The bots won this one, so everyone keeps what they opened.${myWin ? ` Yours (${chipsText(myWin)}) are in your inventory.` : ''}` : `${b.winners.filter((i) => !b.seats[i].bot).map((i) => escapeHtml(seatName(b.seats[i]))).join(' and ')} won it all.`}</b>
+        ${canReplay({ ...b, started: true, elapsed: Infinity }) ? `<button type="button" class="btn" data-battle-replay="${b.id}">Replay</button>` : ''}
         ${iWon ? `<button type="button" class="btn secondary" data-battle-brag="${escapeHtml(`⚔️ Won a case battle (${modeText(b)}) worth ${chipsText(myWin)} chips`)}">Show the fire</button>` : ''}
       </div>` : ''}
     </div>`;

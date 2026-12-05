@@ -580,6 +580,9 @@
 .seat-x { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
 .vs { font-weight: 900; font-size: 13px; color: var(--accent); letter-spacing: .06em; padding: 0 4px; }
 .battle-card-actions:empty { display: none; }
+.battle-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.battle-wait { margin-right: auto; }
+.btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
 
 .battle-modal .battle-make { display: flex; flex-direction: column; gap: 12px; }

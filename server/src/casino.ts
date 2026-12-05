@@ -799,6 +799,8 @@ export function casino(ctx: CasinoContext) {
   // all, the highest total takes every skin; in 2v2 (seats 0-1 against 2-3) the higher team's
   // total wins and its players split everything. Empty seats can take a bot, which pays nothing
   // and keeps nothing: if only bots win, everyone keeps what they opened themselves.
+  // Whoever made the battle can change its cases and size until they press Start, and anyone who
+  // played can set the same battle up again afterwards (Replay).
 
   type BattleSeat = { userId: number | null; bot: string | null; rolls: Roll[] };
   type Battle = {
@@ -806,6 +808,8 @@ export function casino(ctx: CasinoContext) {
     seats: (BattleSeat | null)[]; startedAt: number; winners: number[]; won: Record<number, number>; createdAt: number;
     /** Only bots won, so everyone kept their own pulls. */
     kept?: boolean;
+    /** The battle set up again from this one, once someone pressed Replay. */
+    replayId?: number;
   };
   const battles = new Map<number, Battle>();
   let battleIds = 0;
@@ -819,7 +823,7 @@ export function casino(ctx: CasinoContext) {
       seats: b.seats.map((s) => s && { userId: s.userId, bot: s.bot, rolls: b.startedAt ? s.rolls : [] }),
       started: !!b.startedAt, elapsed, roundMs: battleRoundMs,
       done: !!b.startedAt && elapsed >= b.cases.length * battleRoundMs,
-      winners: b.winners, won: b.won, kept: !!b.kept,
+      winners: b.winners, won: b.won, kept: !!b.kept, replayId: b.replayId ?? null,
     };
   };
   const battlesAt = (channelId: number) =>
@@ -854,7 +858,50 @@ export function casino(ctx: CasinoContext) {
     battlesChanged(b.channelId);
   };
 
-  /** Every seat is filled: open everything now (the apps show it round by round) and pay out. */
+  const nameOf = (userId: number) =>
+    (db.prepare('SELECT COALESCE(display_name, username) AS name FROM users WHERE id = ?').get(userId) as { name: string } | undefined)?.name ?? 'Someone';
+  /** The mode, size and cases a battle is made with (or changed to), checked. */
+  const lobbyOf = (body: Json) => {
+    const mode: Battle['mode'] = body.mode === '2v2' ? '2v2' : 'ffa';
+    const players = mode === '2v2' ? 4 : Number(body.players);
+    if (![2, 3, 4].includes(players)) throw fail(400, 'A battle is for 2 to 4 players');
+    const cases = Array.isArray(body.cases) ? body.cases.map(String) : [];
+    if (!cases.length || cases.length > BATTLE_MAX_ROUNDS) throw fail(400, `Pick 1 to ${BATTLE_MAX_ROUNDS} cases`);
+    if (cases.some((id) => !CASES.some((c) => c.id === id))) throw fail(400, "That case isn't here");
+    const cost = cases.reduce((n, id) => n + CASES.find((c) => c.id === id)!.price, 0);
+    return { mode, players, cases, cost };
+  };
+  /** The battle's maker changed it before starting: everyone seated pays the new price, or nothing changes. */
+  const editBattle = (b: Battle, lobby: ReturnType<typeof lobbyOf>) => {
+    const people = b.seats.flatMap((s, i) => (s?.userId ? [{ i, userId: s.userId }] : []));
+    const cut = people.find((p) => p.i >= lobby.players);
+    if (cut) throw fail(400, `${nameOf(cut.userId)} would lose their seat. Remove them first.`);
+    const who = (userId: number) => (userId === b.creator ? "You don't" : `${nameOf(userId)} doesn't`);
+    for (const { userId } of people) {
+      try {
+        roomFor(userId, b.serverId, lobby.cases.length * lobby.players);
+      } catch {
+        throw fail(400, `${who(userId)} have room for that many skins.`);
+      }
+    }
+    const more = lobby.cost - b.cost;
+    inTransaction(db, () => {
+      for (const { userId } of people) {
+        if (more > 0) {
+          try {
+            hold(userId, b.serverId, more);
+          } catch {
+            throw fail(400, `${who(userId)} have enough chips for that.`);
+          }
+        } else if (more < 0) unhold(userId, b.serverId, -more);
+      }
+    });
+    b.seats = Array.from({ length: lobby.players }, (_, i) => b.seats[i] ?? null);
+    Object.assign(b, { mode: lobby.mode, cases: lobby.cases, cost: lobby.cost });
+    for (const { userId } of people) walletChanged(userId, b.serverId);
+  };
+
+  /** Everyone's seated and the maker pressed Start: open everything now (the apps show it round by round) and pay out. */
   function startBattle(b: Battle) {
     const boxes = b.cases.map((id) => CASES.find((c) => c.id === id)!);
     const seats = b.seats as BattleSeat[];
@@ -905,13 +952,7 @@ export function casino(ctx: CasinoContext) {
     const { id: channelId, serverId } = fireOf(Number(params[0]), user.id, 'battle');
     const userId = user.id;
     if (battleOf(userId)) throw fail(400, "You're already waiting in a battle");
-    const mode = body.mode === '2v2' ? '2v2' : 'ffa';
-    const players = mode === '2v2' ? 4 : Number(body.players);
-    if (![2, 3, 4].includes(players)) throw fail(400, 'A battle is for 2 to 4 players');
-    const cases = Array.isArray(body.cases) ? body.cases.map(String) : [];
-    if (!cases.length || cases.length > BATTLE_MAX_ROUNDS) throw fail(400, `Pick 1 to ${BATTLE_MAX_ROUNDS} cases`);
-    if (cases.some((id) => !CASES.some((c) => c.id === id))) throw fail(400, "That case isn't here");
-    const cost = cases.reduce((n, id) => n + CASES.find((c) => c.id === id)!.price, 0);
+    const { mode, players, cases, cost } = lobbyOf(body);
     roomFor(userId, serverId, cases.length * players);
     hold(userId, serverId, cost);
     const b: Battle = {
@@ -929,8 +970,9 @@ export function casino(ctx: CasinoContext) {
     const channel = fireOf(Number(params[0]), user.id, 'battle');
     const b = battles.get(Number(params[1]));
     if (!b || b.channelId !== channel.id) throw fail(404, 'That battle is over');
-    if (b.startedAt) throw fail(400, 'That battle has started');
     const action = String(body.action);
+    if (action === 'replay') return { battle: battleView(replayBattle(b, user.id)) };
+    if (b.startedAt) throw fail(400, 'That battle has started');
     const seat = Number(body.seat);
     const freeSeat = () => {
       if (!Number.isInteger(seat) || seat < 0 || seat >= b.seats.length || b.seats[seat]) throw fail(400, 'That seat is taken');
@@ -959,11 +1001,58 @@ export function casino(ctx: CasinoContext) {
     } else if (action === 'leave') {
       leaveBattle(b, user.id);
       return { ok: true };
+    } else if (action === 'edit') {
+      if (b.creator !== user.id) throw fail(403, 'Only whoever started the battle can change it');
+      editBattle(b, lobbyOf(body));
+    } else if (action === 'start') {
+      if (b.creator !== user.id) throw fail(403, 'Only whoever started the battle can start it');
+      if (!b.seats.every(Boolean)) throw fail(400, 'Fill every seat first: wait for someone to join, or add a bot.');
+      startBattle(b);
     } else throw fail(400, 'Unknown move');
-    if (b.seats.every(Boolean)) startBattle(b);
     battlesChanged(channel.id);
     return { ok: true };
   });
+
+  /**
+   * Someone who played in a battle sets the same one up again, and makes it theirs. The others who
+   * are still at the fire, free and able to pay are seated again, with their chips held as when
+   * joining (they can leave before it starts); the rest of the seats are open. The bots come back.
+   */
+  function replayBattle(old: Battle, userId: number) {
+    if (!old.startedAt) throw fail(400, "That battle hasn't started");
+    if (!old.seats.some((s) => s?.userId === userId)) throw fail(403, 'Only players in that battle can replay it');
+    const again = old.replayId ? battles.get(old.replayId) : undefined;
+    if (again && !again.startedAt) throw fail(400, "It's already set up again");
+    if (battleOf(userId)) throw fail(400, "You're already waiting in a battle");
+    const size = old.cases.length * old.seats.length;
+    roomFor(userId, old.serverId, size);
+    const b: Battle = {
+      id: ++battleIds, channelId: old.channelId, serverId: old.serverId, mode: old.mode, cases: [...old.cases], cost: old.cost,
+      creator: userId, startedAt: 0, winners: [], won: {}, createdAt: Date.now(), seats: old.seats.map(() => null),
+    };
+    inTransaction(db, () => {
+      hold(userId, b.serverId, b.cost);
+      old.seats.forEach((s, i) => {
+        if (!s) return;
+        if (s.userId === userId) b.seats[i] = { userId, bot: null, rolls: [] };
+        else if (s.bot) b.seats[i] = { userId: null, bot: s.bot, rolls: [] };
+        else if (s.userId && ctx.inVoice.get(s.userId) === b.channelId && !battleOf(s.userId)) {
+          try {
+            roomFor(s.userId, b.serverId, size);
+            hold(s.userId, b.serverId, b.cost);
+            b.seats[i] = { userId: s.userId, bot: null, rolls: [] };
+          } catch {
+            // Can't pay or has no room: their seat stays open for them or anyone.
+          }
+        }
+      });
+    });
+    battles.set(b.id, b);
+    old.replayId = b.id;
+    for (const s of b.seats) if (s?.userId) walletChanged(s.userId, b.serverId);
+    battlesChanged(b.channelId);
+    return b;
+  }
 
   // Every few seconds: people who left the fire, went offline or sat out for long get up, and tables
   // at fires that are gone close with everyone's chips going back.
