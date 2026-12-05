@@ -559,6 +559,11 @@ test('case battles at the fire', async (t) => {
   assert.equal((await call(fire, { body: two, token: max.token })).status, 400); // one at a time
   assert.equal((await call(`${fire}/${b1.id}`, { body: { action: 'join', seat: 0 }, token: sam.token })).status, 400);
   assert.equal((await call(`${fire}/${b1.id}`, { body: { action: 'join', seat: 1 }, token: sam.token })).status, 200);
+  // A full battle waits for its maker to press Start.
+  await wait(50);
+  assert.equal(socks[2].events.filter((e) => e.type === 'case_battles').at(-1).battles.find((b: any) => b.id === b1.id).started, false);
+  assert.equal((await call(`${fire}/${b1.id}`, { body: { action: 'start' }, token: sam.token })).status, 403);
+  assert.equal((await call(`${fire}/${b1.id}`, { body: { action: 'start' }, token: max.token })).status, 200);
   // It started: everyone at the fire hears, and the winner has every skin.
   await wait(50);
   const ev = socks[2].events.filter((e) => e.type === 'case_battles').at(-1);
@@ -584,6 +589,7 @@ test('case battles at the fire', async (t) => {
   await call(`${fire}/${b2.id}`, { body: { action: 'bot', seat: 3 }, token: max.token });
   const before = [(await wallet(max)).inventory.length, (await wallet(sam)).inventory.length];
   await call(`${fire}/${b2.id}`, { body: { action: 'join', seat: 1 }, token: sam.token });
+  await call(`${fire}/${b2.id}`, { body: { action: 'start' }, token: max.token });
   await wait(50);
   const b2done = socks[0].events.filter((e) => e.type === 'case_battles').at(-1).battles.find((b: any) => b.id === b2.id);
   const gained = (await wallet(max)).inventory.length - before[0] + (await wallet(sam)).inventory.length - before[1];
@@ -595,7 +601,9 @@ test('case battles at the fire', async (t) => {
   // Alone against three bots, Max only ever gets the one skin he paid for, win or lose.
   const solo = (await call(fire, { body: { mode: 'ffa', players: 4, cases: ['ember'] }, token: max.token })).data.battle;
   const had = (await wallet(max)).inventory.length;
+  assert.equal((await call(`${fire}/${solo.id}`, { body: { action: 'start' }, token: max.token })).status, 400); // seats open
   for (const seat of [1, 2, 3]) await call(`${fire}/${solo.id}`, { body: { action: 'bot', seat }, token: max.token });
+  await call(`${fire}/${solo.id}`, { body: { action: 'start' }, token: max.token });
   await wait(50);
   assert.equal((await wallet(max)).inventory.length - had, 1);
 
@@ -628,4 +636,72 @@ test('case battles at the fire', async (t) => {
   await wait(150);
   w = (await wallet(ella)).wallet;
   assert.deepEqual([w.chips, w.inBattle], [start, 0]);
+});
+
+test('case battles can be changed before Start and replayed after', async (t) => {
+  const [max, sam] = [await reg('maxr'), await reg('samr')];
+  const hearth = (await call('/api/servers', { body: { name: 'Replays' }, token: max.token })).data;
+  await call('/api/join', { body: { inviteCode: hearth.inviteCode }, token: sam.token });
+  const made = (await call(`/api/servers/${hearth.id}/channels`, { body: { name: 'Fire', kind: 'voice' }, token: max.token })).data;
+  const room = made.channels.find((c: any) => c.kind === 'voice');
+  const fire = `/api/channels/${room.id}/battles`;
+  const socks = [max, sam].map((u) => listen(u.token));
+  t.after(() => socks.forEach((x) => x.ws.close()));
+  await Promise.all(socks.map((x) => x.ready));
+  for (const x of socks) x.ws.send(JSON.stringify({ type: 'voice_join', channelId: room.id }));
+  await wait(100);
+  const wallet = async (u: any) => (await call(`/api/servers/${hearth.id}/casino`, { token: u.token })).data.wallet;
+  const latest = (id: number) => socks[0].events.filter((e) => e.type === 'case_battles').at(-1).battles.find((b: any) => b.id === id);
+  const price = (id: string) => CASES.find((c) => c.id === id)!.price;
+
+  const b = (await call(fire, { body: { mode: 'ffa', players: 3, cases: ['ember'] }, token: max.token })).data.battle;
+  await call(`${fire}/${b.id}`, { body: { action: 'join', seat: 1 }, token: sam.token });
+  await call(`${fire}/${b.id}`, { body: { action: 'bot', seat: 2 }, token: max.token });
+
+  // Only the maker changes it. Switching cases holds the new price from everyone seated.
+  const edit = { action: 'edit', mode: 'ffa', players: 3, cases: ['aurora', 'aurora'] };
+  assert.equal((await call(`${fire}/${b.id}`, { body: edit, token: sam.token })).status, 403);
+  assert.equal((await call(`${fire}/${b.id}`, { body: edit, token: max.token })).status, 200);
+  await wait(50);
+  assert.deepEqual([latest(b.id).cases, latest(b.id).cost], [['aurora', 'aurora'], price('aurora') * 2]);
+  for (const u of [max, sam]) {
+    const w = await wallet(u);
+    assert.deepEqual([w.chips, w.inBattle], [START_CHIPS - price('aurora') * 2, price('aurora') * 2]);
+  }
+  // Fewer players drops the bot in the last seat, but never a person.
+  assert.equal((await call(`${fire}/${b.id}`, { body: { ...edit, players: 2 }, token: max.token })).status, 200);
+  await wait(50);
+  assert.equal(latest(b.id).seats.length, 2);
+  assert.equal((await call(`${fire}/${b.id}`, { body: { ...edit, mode: 'ffa', players: 2, cases: [] }, token: max.token })).status, 400);
+  // Cheaper cases hand the difference back. A price nobody can pay changes nothing.
+  await call(`${fire}/${b.id}`, { body: { ...edit, players: 2, cases: ['ember'] }, token: max.token });
+  assert.equal((await wallet(sam)).chips, START_CHIPS - price('ember'));
+  const dear = CASES.reduce((x, c) => (c.price > x.price ? c : x));
+  const tooMuch = Array(Math.ceil(START_CHIPS / dear.price) + 1).fill(dear.id).slice(0, 10);
+  if (tooMuch.length * dear.price > START_CHIPS) {
+    assert.equal((await call(`${fire}/${b.id}`, { body: { ...edit, players: 2, cases: tooMuch }, token: max.token })).status, 400);
+    assert.equal((await wallet(sam)).inBattle, price('ember'));
+    assert.deepEqual(latest(b.id).cases, ['ember']);
+  }
+
+  // Replay before it ran isn't a thing; after, the same lobby is set up again with stakes held.
+  assert.equal((await call(`${fire}/${b.id}`, { body: { action: 'replay' }, token: sam.token })).status, 400);
+  await call(`${fire}/${b.id}`, { body: { action: 'start' }, token: max.token });
+  await wait(50);
+  const chipsBefore = (await wallet(max)).chips;
+  const again = (await call(`${fire}/${b.id}`, { body: { action: 'replay' }, token: sam.token })).data.battle;
+  assert.equal(again.creator, sam.user.id);
+  assert.equal(again.started, false);
+  assert.deepEqual(again.cases, ['ember']);
+  assert.deepEqual(again.seats.map((s: any) => s?.userId), [max.user.id, sam.user.id]);
+  assert.equal((await wallet(max)).chips, chipsBefore - price('ember'));
+  await wait(50);
+  assert.equal(latest(b.id).replayId, again.id);
+  // Only once while it's waiting; the new maker can change it, then start it.
+  assert.equal((await call(`${fire}/${b.id}`, { body: { action: 'replay' }, token: max.token })).status, 400);
+  assert.equal((await call(`${fire}/${again.id}`, { body: { ...edit, players: 2, cases: ['aurora'] }, token: sam.token })).status, 200);
+  assert.equal((await call(`${fire}/${again.id}`, { body: { action: 'start' }, token: sam.token })).status, 200);
+  await wait(50);
+  assert.equal(latest(again.id).started, true);
+  assert.deepEqual([(await wallet(max)).inBattle, (await wallet(sam)).inBattle], [0, 0]);
 });

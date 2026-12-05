@@ -217,9 +217,12 @@ test('a case battle: both pay, both open the same case, and the higher total tak
   await sees(maya.page.locator('#casino-at-table'), '+100 in a battle');
   await hasChips(theo, 10_000);
 
-  // Theo takes the open seat, which fills the battle and starts it for everyone at the fire.
+  // Theo takes the open seat. The battle waits for Maya, who made it, to press Start.
   await theo.page.click('[data-battle-join]');
   await hasChips(theo, 9900);
+  await sees(card(theo), 'Waiting for the host to start.');
+  assert.equal(await theo.page.locator('[data-battle-start]').count(), 0);
+  await maya.page.click('[data-battle-start]');
   for (const s of [maya, theo]) await s.page.locator('.battle-view').waitFor();
   await sees(maya.page.locator('.battle-view .case-head'), 'Round 1 of 1');
   assert.equal(await maya.page.locator('.b-col').count(), 2);
@@ -263,5 +266,13 @@ test('a case battle: both pay, both open the same case, and the higher total tak
     assert.deepEqual([w.chips, w.inBattle], [9900, 0]);
   }
   assert.equal((await wallet(hearth, ines)).chips, 10_000);
+
+  // Theo replays it: the same battle waits again, with both seated and paid in, and Theo to start it.
+  await theo.page.click('.battle-end [data-battle-replay]');
+  await sees(card(theo).first(), 'Start');
+  await sees(card(maya).first(), 'Leave');
+  await hasChips(maya, 9800);
+  await maya.page.click('.battle-card [data-battle-leave]');
+  await hasChips(maya, 9900);
   noErrors(seats);
 });
