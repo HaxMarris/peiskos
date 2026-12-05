@@ -7,7 +7,7 @@
 // Showing it at a fire: anyone sitting there picks the year and the card, and everyone else at that
 // fire follows along. The "you" cards show each person their own numbers at the same moment.
 import type { Db } from './db.ts';
-import { allowance, type Json } from './http.ts';
+import { HttpError, allowance, type Json } from './http.ts';
 import { boardDay, boardWorth, loadFishingData, loadSpecies } from './fishing.ts';
 import { CASES, type Skin } from './casino-items.ts';
 
@@ -23,7 +23,6 @@ type Handler = (ctx: { user: User; params: string[]; body: Json }) => unknown;
 export interface RecapContext {
   db: Db;
   route: (method: string, path: string, handler: Handler) => void;
-  fail: (status: number, message: string) => Error;
   isMember: (serverId: number, userId: number) => boolean;
   canSee: (channel: never, userId: number) => boolean;
   channelById: (id: number) => Channel | undefined;
@@ -90,7 +89,7 @@ export function sharedTime(visits: Visit[], userId: number) {
 }
 
 export function recap(ctx: RecapContext) {
-  const { db, route, fail } = ctx;
+  const { db, route } = ctx;
   const clock = ctx.now ?? Date.now;
   const fishData = loadFishingData();
   const species = loadSpecies(fishData);
@@ -99,12 +98,12 @@ export function recap(ctx: RecapContext) {
 
   const hearth = (serverId: number, userId: number) => {
     const s = db.prepare('SELECT kind, name FROM servers WHERE id = ?').get(serverId) as { kind: string; name: string } | undefined;
-    if (!s || s.kind !== 'burrow' || !ctx.isMember(serverId, userId)) throw fail(404, "That hearth is gone, or you're not in it.");
+    if (!s || s.kind !== 'burrow' || !ctx.isMember(serverId, userId)) throw new HttpError(404, "That hearth is gone, or you're not in it.");
     return s;
   };
 
   const yearOf = (serverId: number, user: User, year: number) => {
-    if (!(year >= 2000 && year <= 2100)) throw fail(400, 'Pick a year');
+    if (!(year >= 2000 && year <= 2100)) throw new HttpError(400, 'Pick a year');
     const from = Date.UTC(year, 0, 1), to = Date.UTC(year + 1, 0, 1);
     const channels = (db.prepare('SELECT id FROM channels WHERE server_id = ?').all(serverId) as { id: number }[])
       .map((c) => ctx.channelById(c.id)!)
@@ -276,7 +275,7 @@ export function recap(ctx: RecapContext) {
   const myFire = (userId: number) => {
     const id = ctx.inVoice.get(userId);
     const channel = id === undefined ? undefined : ctx.channelById(id);
-    if (!channel) throw fail(400, 'Sit down at a fire first.');
+    if (!channel) throw new HttpError(400, 'Sit down at a fire first.');
     return channel;
   };
   const current = (channelId: number) => {
@@ -290,16 +289,16 @@ export function recap(ctx: RecapContext) {
   });
   route('POST', '/api/voice/recap', ({ user, body }) => {
     const channel = myFire(user.id);
-    if (!moves.take(user.id)) throw fail(429, 'Slow down a little.');
+    if (!moves.take(user.id)) throw new HttpError(429, 'Slow down a little.');
     if (body.stop) {
       if (shows.delete(channel.id)) ctx.broadcastToChannel(channel as never, { type: 'recap', channelId: channel.id, stop: true, by: user.id });
       return { show: null };
     }
     const year = Number(body.year), card = String(body.card ?? '');
-    if (!(year >= 2000 && year <= 2100)) throw fail(400, 'Pick a year');
-    if (!/^[a-z-]+$/.test(card) || card.length > MAX_CARD) throw fail(400, 'No such card');
+    if (!(year >= 2000 && year <= 2100)) throw new HttpError(400, 'Pick a year');
+    if (!/^[a-z-]+$/.test(card) || card.length > MAX_CARD) throw new HttpError(400, 'No such card');
     const s = db.prepare('SELECT kind FROM servers WHERE id = ?').get(channel.serverId) as { kind: string } | undefined;
-    if (s?.kind !== 'burrow') throw fail(400, 'Only a hearth has a year to look back on.');
+    if (s?.kind !== 'burrow') throw new HttpError(400, 'Only a hearth has a year to look back on.');
     const show: Show = { serverId: channel.serverId, year, card, by: user.id, at: clock() };
     shows.set(channel.id, show);
     ctx.broadcastToChannel(channel as never, { type: 'recap', channelId: channel.id, ...show });

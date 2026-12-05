@@ -6,8 +6,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync,
 import { statfs } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Db } from './db.ts';
+import { HttpError } from './http.ts';
 import { RESET_LINK_MS } from './limits.ts';
-import { backupNow, copyOffsite, localBackups, offsiteBackups, offsiteStatus, queueRestore } from './backup.ts';
+import { backupNow, copyOffsite, localBackups, offsiteStatus, queueRestore } from './backup.ts';
 import type { S3Config } from './s3.ts';
 
 export interface HostingOptions {
@@ -35,7 +36,6 @@ export interface HostingContext {
   uploadDir?: string;
   publicUrl?: string;
   route: (method: string, path: string, handler: Handler, auth?: boolean) => void;
-  fail: (status: number, message: string) => Error;
   online: Set<number>;
   inVoice: Map<number, number>;
   /** Logs someone out everywhere, closing their open connections. */
@@ -52,7 +52,7 @@ const MAX_ANON_ERRORS = 50;
 const UPDATER_FRESH_MS = 3 * 60_000; // the updater says it's there at least this often
 
 export function hosting(ctx: HostingContext) {
-  const { db, route, fail } = ctx;
+  const { db, route } = ctx;
   const now = () => Date.now();
   const startedAt = now();
 
@@ -79,7 +79,7 @@ export function hosting(ctx: HostingContext) {
     return pinned === undefined || pinned === String(userId);
   };
   const admin = (handler: Handler): Handler => (c) => {
-    if (!isAdmin(c.user.id)) throw fail(403, 'Only whoever runs this Peiskos can do that');
+    if (!isAdmin(c.user.id)) throw new HttpError(403, 'Only whoever runs this Peiskos can do that');
     return handler(c);
   };
 
@@ -115,11 +115,11 @@ export function hosting(ctx: HostingContext) {
   const checkSignup = (body: Json): string | null | 'code' => {
     if (body.signupLink) {
       const l = linkRow(body.signupLink);
-      if (!linkWorks(l)) throw fail(403, 'That signup link has run out. Ask for a new one.');
+      if (!linkWorks(l)) throw new HttpError(403, 'That signup link has run out. Ask for a new one.');
       return l!.code;
     }
     const mode = signupMode();
-    if (mode === 'links') throw fail(403, 'Signing up here needs a signup link from whoever runs this Peiskos.');
+    if (mode === 'links') throw new HttpError(403, 'Signing up here needs a signup link from whoever runs this Peiskos.');
     return mode === 'code' ? 'code' : null;
   };
   const useSignupLink = (code: string) => db.prepare('UPDATE signup_links SET uses = uses + 1 WHERE code = ?').run(code);
@@ -138,8 +138,8 @@ export function hosting(ctx: HostingContext) {
   route('POST', '/api/admin/signup-links', admin(({ user, body }) => {
     const days = Number(body.days);
     const uses = Math.round(Number(body.uses ?? 1));
-    if (body.days != null && !SIGNUP_LINK_DAYS.includes(days)) throw fail(400, 'Links last a day, a week or a month');
-    if (!(uses >= 1 && uses <= 50)) throw fail(400, 'A link can be used 1 to 50 times');
+    if (body.days != null && !SIGNUP_LINK_DAYS.includes(days)) throw new HttpError(400, 'Links last a day, a week or a month');
+    if (!(uses >= 1 && uses <= 50)) throw new HttpError(400, 'A link can be used 1 to 50 times');
     const code = randomBytes(12).toString('base64url');
     db.prepare('INSERT INTO signup_links (code, note, created_by, created_at, expires_at, max_uses) VALUES (?, ?, ?, ?, ?, ?)').run(
       code, String(body.note ?? '').trim().slice(0, 60), user.id, now(), body.days == null ? null : now() + days * 864e5, uses,
@@ -152,8 +152,8 @@ export function hosting(ctx: HostingContext) {
   }));
   route('PATCH', '/api/admin/settings', admin(({ body }) => {
     if (body.signupMode !== undefined) {
-      if (!['open', 'code', 'links'].includes(body.signupMode as string)) throw fail(400, 'Pick who can sign up');
-      if (body.signupMode === 'code' && !ctx.registrationCode) throw fail(400, 'Set REGISTRATION_CODE in .env first');
+      if (!['open', 'code', 'links'].includes(body.signupMode as string)) throw new HttpError(400, 'Pick who can sign up');
+      if (body.signupMode === 'code' && !ctx.registrationCode) throw new HttpError(400, 'Set REGISTRATION_CODE in .env first');
       setSetting('signup_mode', body.signupMode as string);
     }
     return { signupMode: signupMode() };
@@ -241,21 +241,16 @@ export function hosting(ctx: HostingContext) {
   };
   route('POST', '/api/admin/backups', admin(async () => {
     const h = ctx.hosting;
-    if (!h || h.backupKeep <= 0) throw fail(400, 'Backups are off (BACKUP_KEEP is 0)');
+    if (!h || h.backupKeep <= 0) throw new HttpError(400, 'Backups are off (BACKUP_KEEP is 0)');
     const file = await backupNow(ctx.rawDb, h.backupDir, h.backupKeep, new Date(), true);
     if (h.offsite) await copyOffsite(h.offsite, h.backupDir, ctx.uploadDir, file).catch(() => {});
     return backupInfo();
-  }));
-  route('GET', '/api/admin/backups/offsite', admin(async () => {
-    const h = ctx.hosting;
-    if (!h?.offsite) return { backups: [] };
-    return { backups: await offsiteBackups(h.offsite) };
   }));
   // Restoring swaps the database when Peiskos next starts, so it stops itself here; Docker starts it again.
   route('POST', '/api/admin/backups/restore', admin(({ body }) => {
     const h = ctx.hosting;
     const name = String(body.name ?? '');
-    if (!h || !/^burrow-\d{4}-\d{2}-\d{2}\.db$/.test(name) || !existsSync(join(h.backupDir, name))) throw fail(404, 'That backup is gone');
+    if (!h || !/^burrow-\d{4}-\d{2}-\d{2}\.db$/.test(name) || !existsSync(join(h.backupDir, name))) throw new HttpError(404, 'That backup is gone');
     queueRestore(h.dbFile, join(h.backupDir, name));
     console.log(`Restoring ${name}: restarting.`);
     setTimeout(() => process.exit(0), 500).unref();
@@ -278,7 +273,7 @@ export function hosting(ctx: HostingContext) {
   route('GET', '/api/admin/update', admin(() => ({ updater: updaterStatus() })));
   route('POST', '/api/admin/update', admin(() => {
     const status = updaterStatus();
-    if (!status?.running) throw fail(503, "The updater isn't running. See \"Updating from the admin page\" in the README.");
+    if (!status?.running) throw new HttpError(503, "The updater isn't running. See \"Updating from the admin page\" in the README.");
     mkdirSync(updaterDir()!, { recursive: true });
     writeFileSync(join(updaterDir()!, 'request'), String(now()));
     return { updater: updaterStatus() };
@@ -317,17 +312,17 @@ export function hosting(ctx: HostingContext) {
   const sentFeedback = new Map<number, number[]>();
   route('POST', '/api/feedback', ({ body, user }) => {
     const text = typeof body.text === 'string' ? body.text.trim() : '';
-    if (!text) throw fail(400, 'Write what you want to say first');
-    if (text.length > 4000) throw fail(400, 'Feedback can be at most 4000 characters. Shorten it, or send it in two parts.');
+    if (!text) throw new HttpError(400, 'Write what you want to say first');
+    if (text.length > 4000) throw new HttpError(400, 'Feedback can be at most 4000 characters. Shorten it, or send it in two parts.');
     const t = now();
     const recent = (sentFeedback.get(user.id) ?? []).filter((at) => at > t - 3600_000);
-    if (recent.length >= 10) throw fail(429, "You've sent 10 in the last hour. Try again later.");
+    if (recent.length >= 10) throw new HttpError(429, "You've sent 10 in the last hour. Try again later.");
     let picture: Buffer | null = null;
     if (typeof body.picture === 'string' && body.picture) {
       const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(body.picture);
-      if (!m) throw fail(400, 'The screenshot has to be a JPEG, PNG or WebP picture');
+      if (!m) throw new HttpError(400, 'The screenshot has to be a JPEG, PNG or WebP picture');
       picture = Buffer.from(m[2], 'base64');
-      if (picture.length > MAX_FEEDBACK_PICTURE) throw fail(413, 'That screenshot is too big. Try a smaller one.');
+      if (picture.length > MAX_FEEDBACK_PICTURE) throw new HttpError(413, 'That screenshot is too big. Try a smaller one.');
     }
     recent.push(t);
     sentFeedback.set(user.id, recent);
@@ -344,7 +339,7 @@ export function hosting(ctx: HostingContext) {
   route('GET', '/api/admin/feedback', admin(() => ({ feedback: feedbackList() })));
   route('GET', '/api/admin/feedback/:id/picture', admin(({ params }) => {
     const r = db.prepare('SELECT picture FROM feedback WHERE id = ?').get(Number(params[0])) as { picture: Uint8Array | null } | undefined;
-    if (!r?.picture) throw fail(404, "That screenshot isn't there any more");
+    if (!r?.picture) throw new HttpError(404, "That screenshot isn't there any more");
     const b = Buffer.from(r.picture);
     const type = b[0] === 0x89 ? 'png' : b[0] === 0xff ? 'jpeg' : 'webp';
     return { picture: `data:image/${type};base64,${b.toString('base64')}` };
@@ -372,7 +367,7 @@ export function hosting(ctx: HostingContext) {
 
   route('POST', '/api/admin/users/:id/reset-link', admin(({ params, host, secure }) => {
     const u = db.prepare('SELECT id, username FROM users WHERE id = ? AND deleted_at IS NULL AND bot = 0').get(Number(params[0])) as { id: number; username: string } | undefined;
-    if (!u) throw fail(404, 'Nobody by that name');
+    if (!u) throw new HttpError(404, 'Nobody by that name');
     const token = randomBytes(24).toString('base64url');
     db.prepare('UPDATE users SET reset_link = ?, reset_link_expires = ? WHERE id = ?').run(createHash('sha256').update(token).digest('hex'), now() + RESET_LINK_MS, u.id);
     const base = (ctx.publicUrl || `${secure ? 'https' : 'http'}://${host}`).replace(/\/$/, '');
@@ -380,15 +375,15 @@ export function hosting(ctx: HostingContext) {
   }));
   route('POST', '/api/admin/users/:id/sign-out', admin(({ params, user }) => {
     const id = Number(params[0]);
-    if (id === user.id) throw fail(400, "That's you. Use Your devices in your account instead.");
+    if (id === user.id) throw new HttpError(400, "That's you. Use Your devices in your account instead.");
     ctx.signOut(id);
     return { ok: true };
   }));
 
   route('POST', '/api/admin/users/:id/delete', admin(({ params, user, body }) => {
     const id = Number(params[0]);
-    if (id === user.id) throw fail(400, "That's you. Delete your own account from Your data in your account instead.");
-    if (!db.prepare('SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL AND bot = 0').get(id)) throw fail(404, 'Nobody by that name');
+    if (id === user.id) throw new HttpError(400, "That's you. Delete your own account from Your data in your account instead.");
+    if (!db.prepare('SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL AND bot = 0').get(id)) throw new HttpError(404, 'Nobody by that name');
     ctx.deleteAccount(id, body.deleteMessages === true);
     return { ok: true };
   }));

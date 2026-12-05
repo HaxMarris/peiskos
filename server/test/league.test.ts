@@ -122,7 +122,7 @@ test('casino wins and derby places count, up to a cap a day, and double on champ
   const { id } = await hearth(host, bob);
   let t = Date.parse('2026-11-12T18:00:00Z');
   const lg = league({
-    db, route: () => {}, fail: (_s, m) => new Error(m), sendServerUpdate: () => {},
+    db, route: () => {}, sendServerUpdate: () => {},
     isMember: () => true, isBurrow: () => true, can: () => true, channelById: () => ({ serverId: id }), now: () => t,
   });
   for (let i = 0; i < 14; i++) lg.casinoWin(id, bob.user.id, 'slots');
@@ -146,7 +146,7 @@ test("once the month is over its champion gets a trophy and the hearth's banner,
   const { id, fire } = await hearth(host, bob);
   clock = Date.parse('2026-11-20T18:00:00Z');
   const lg = league({
-    db, route: () => {}, fail: (_s, m) => new Error(m), sendServerUpdate: () => {},
+    db, route: () => {}, sendServerUpdate: () => {},
     isMember: () => true, isBurrow: () => true, can: () => true, channelById: () => ({ serverId: id }), now: () => clock,
   });
   lg.gameResult(fire, 'trivia', new Set([host.user.id, bob.user.id]), [{ id: host.user.id, score: 1 }, { id: bob.user.id, score: 9 }]);

@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import type { Db } from './db.ts';
-import { allowance, type Json } from './http.ts';
+import { HttpError, allowance, type Json } from './http.ts';
 
 /** A save is the game's whole state as JSON; 264 fish, 30 hats and six nets of 20 fit in far less. */
 export const MAX_SAVE_BYTES = 256 * 1024;
@@ -118,7 +118,6 @@ type Handler = (ctx: { user: User; params: string[]; body: Json; url: URL }) => 
 export interface FishingContext {
   db: Db;
   route: (method: string, path: string, handler: Handler) => void;
-  fail: (status: number, message: string) => Error;
   isMember: (serverId: number, userId: number) => boolean;
   now?: () => number;
   /** A derby week is settled: everyone's place in it (the league's points). */
@@ -130,7 +129,7 @@ export interface FishingContext {
 type Row = { data: string; rev: number; savedAt: number };
 
 export function fishing(ctx: FishingContext) {
-  const { db, route, fail } = ctx;
+  const { db, route } = ctx;
   const saves = allowance(30, 2); // the game saves a second or so after you do something
   const catches = allowance(20, 1); // only a catch that beats your best of the day is sent
   const data = loadFishingData();
@@ -150,22 +149,22 @@ export function fishing(ctx: FishingContext) {
     const fish = String(body.f ?? '');
     const sp = species.get(fish);
     const size = Number(body.s), score = Number(body.t), stars = Number(body.q);
-    if (!sp) throw fail(400, 'No such fish');
+    if (!sp) throw new HttpError(400, 'No such fish');
     // Only from a water this angler has reached (the game saves an unlock before anyone can cast there).
     const saved = current(userId, h);
     const reachedPonds = saved ? (JSON.parse(saved.data) as { ponds?: unknown }).ponds : null;
     const reached = Array.isArray(reachedPonds) ? reachedPonds : [firstPond];
-    if (!reached.includes(sp.pond)) throw fail(400, "You haven't reached that water yet");
-    if (!Number.isInteger(score) || score < 0 || score > 100 || !Number.isInteger(stars) || stars < 1 || stars > 5) throw fail(400, "That catch doesn't add up");
+    if (!reached.includes(sp.pond)) throw new HttpError(400, "You haven't reached that water yet");
+    if (!Number.isInteger(score) || score < 0 || score > 100 || !Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, "That catch doesn't add up");
     // The game rounds the size to a tenth and the score to a whole number, so allow for both.
     const expected = sp.min + (score / 100) * (sp.max - sp.min);
-    if (!Number.isFinite(size) || Math.abs(size - expected) > (sp.max - sp.min) * 0.006 + 0.1) throw fail(400, "That catch doesn't add up");
+    if (!Number.isFinite(size) || Math.abs(size - expected) > (sp.max - sp.min) * 0.006 + 0.1) throw new HttpError(400, "That catch doesn't add up");
     return { fish, sp, size, score, stars, giant: body.g === true && score >= 98 };
   };
 
   const hearth = (id: string, userId: number) => {
     const h = Number(id);
-    if (!ctx.isMember(h, userId)) throw fail(404, "That hearth is gone, or you're not in it.");
+    if (!ctx.isMember(h, userId)) throw new HttpError(404, "That hearth is gone, or you're not in it.");
     return h;
   };
   const current = (userId: number, h: number) =>
@@ -177,13 +176,13 @@ export function fishing(ctx: FishingContext) {
 
   route('POST', '/api/servers/:id/fishing', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
-    if (!saves.take(user.id)) throw fail(429, 'Saving too often');
+    if (!saves.take(user.id)) throw new HttpError(429, 'Saving too often');
     const data = body.save;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw fail(400, 'Nothing to save');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'Nothing to save');
     const json = JSON.stringify(data);
-    if (Buffer.byteLength(json) > MAX_SAVE_BYTES) throw fail(413, 'That save is too big');
+    if (Buffer.byteLength(json) > MAX_SAVE_BYTES) throw new HttpError(413, 'That save is too big');
     const rev = Number(body.rev);
-    if (!Number.isInteger(rev) || rev < 0) throw fail(400, 'Which version is this save from?');
+    if (!Number.isInteger(rev) || rev < 0) throw new HttpError(400, 'Which version is this save from?');
     const row = current(user.id, h);
     if ((row?.rev ?? 0) !== rev) return { conflict: true, ...view(row) };
     const now = Date.now();
@@ -234,7 +233,7 @@ export function fishing(ctx: FishingContext) {
 
   route('POST', '/api/servers/:id/fishing/catch', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
-    if (!catches.take(user.id)) throw fail(429, 'Catching too fast');
+    if (!catches.take(user.id)) throw new HttpError(429, 'Catching too fast');
     const { fish, sp, size, score, stars, giant } = checkCatch(body, user.id, h);
     const day = boardDay();
     const best = db.prepare('SELECT fish, score, stars, giant FROM fishing_best WHERE server_id = ? AND day = ? AND user_id = ?').get(h, day, user.id) as
@@ -312,12 +311,12 @@ export function fishing(ctx: FishingContext) {
 
   route('POST', '/api/servers/:id/fishing/derby', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
-    if (!derbyEntries.take(user.id)) throw fail(429, 'Catching too fast');
+    if (!derbyEntries.take(user.id)) throw new HttpError(429, 'Catching too fast');
     const now = clock(), week = derbyWeek(now);
     const d = derbyAt(h, week);
     const { fish, size, score, stars } = checkCatch(body, user.id, h);
-    if (!d || d.fish !== fish) throw fail(400, "That isn't this week's derby fish");
-    if (body.idle === true) throw fail(400, "Idle rods don't count in the derby");
+    if (!d || d.fish !== fish) throw new HttpError(400, "That isn't this week's derby fish");
+    if (body.idle === true) throw new HttpError(400, "Idle rods don't count in the derby");
     const before = entriesOf(h, week);
     const had = before.find((e) => e.userId === user.id);
     // Every perfect one adds to your count; any catch longer than your longest replaces it.

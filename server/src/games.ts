@@ -3,7 +3,7 @@
 // moving where, and the board as the host's app sees it), so nothing goes peer to peer. Like the
 // fireside chat it's only kept in memory, and it ends when its host leaves.
 import { WebSocket } from 'ws';
-import type { Json } from './http.ts';
+import { HttpError, type Json } from './http.ts';
 
 /** The games, and how many can play each. */
 export const GAMES = { melonbomber: 4, stockpile: 8, sketchguess: 12, trivia: 12, oddoneout: 12, samepage: 12, smokesignals: 12, sketchpad: 16 } as const;
@@ -18,7 +18,6 @@ export interface GamesContext {
   inVoice: Map<number, number>;
   usersInVoice: (channelId: number) => number[];
   sendTo: (userIds: Iterable<number>, event: Json) => void;
-  fail: (status: number, message: string) => Error;
   /** The host says how a game went (the league's points). */
   result?: (channelId: number, game: GameName, players: Set<number>, standings: unknown) => void;
   /** A game is over: how many played it, and for how long (the camp counts games played together). */
@@ -49,7 +48,7 @@ export function fireGames(ctx: GamesContext) {
   /** What someone at a fire asks for: start (or join) a game, leave it, or pass a message on in it. */
   const handle = (user: { id: number }, ws: WebSocket, msg: Json) => {
     const channelId = ctx.inVoice.get(user.id);
-    if (channelId === undefined) throw ctx.fail(400, 'Join a fire to play');
+    if (channelId === undefined) throw new HttpError(400, 'Join a fire to play');
     const g = games.get(channelId);
     if (msg.action === 'send') {
       // Only from the device they play on, to the host or (from the host) to the others.
@@ -71,7 +70,7 @@ export function fireGames(ctx: GamesContext) {
     }
     if (msg.action === 'start') {
       const name = (Object.keys(GAMES) as GameName[]).find((n) => n === msg.game);
-      if (!name) throw ctx.fail(400, "That game isn't here");
+      if (!name) throw new HttpError(400, "That game isn't here");
       if (!g) {
         games.set(channelId, { name, hostId: user.id, players: new Map([[user.id, ws]]), played: new Set([user.id]), since: Date.now() });
       } else if (g.players.has(user.id)) {
@@ -80,8 +79,8 @@ export function fireGames(ctx: GamesContext) {
         if (old && old !== ws && old.readyState === WebSocket.OPEN) old.send(JSON.stringify({ type: 'game_moved', channelId }));
         g.players.set(user.id, ws);
       } else {
-        if (g.name !== name) throw ctx.fail(409, 'Another game is going at this fire');
-        if (g.players.size >= GAMES[name]) throw ctx.fail(409, `The game is full (${GAMES[name]} players)`);
+        if (g.name !== name) throw new HttpError(409, 'Another game is going at this fire');
+        if (g.players.size >= GAMES[name]) throw new HttpError(409, `The game is full (${GAMES[name]} players)`);
         g.players.set(user.id, ws);
         g.played.add(user.id);
       }
