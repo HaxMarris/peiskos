@@ -2075,6 +2075,8 @@ export function createApp(opts: AppOptions): Server {
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('access-control-allow-headers', 'authorization, content-type, x-filename, x-voice-seconds, x-width, x-height');
     res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    // Without this the apps ask again before every upload, which is one more request that can fail.
+    res.setHeader('access-control-max-age', '600');
     if (req.method === 'OPTIONS') return res.writeHead(204).end();
 
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -2164,6 +2166,10 @@ export function createApp(opts: AppOptions): Server {
       send(res, 500, { error: 'Internal server error' });
     }
   });
+  // Caddy keeps its connections to Peiskos open for up to 2 minutes between requests, but Node
+  // closes them after 5 seconds. An upload Caddy sends just as Node closes one fails with a 502
+  // (Caddy can't send a request body twice), so Node waits longer than Caddy does.
+  server.keepAliveTimeout = 125_000;
 
   // ---- WebSocket ----------------------------------------------------------
 
