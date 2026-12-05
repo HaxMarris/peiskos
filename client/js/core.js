@@ -971,12 +971,14 @@ function handleEvent(ev) {
       state.favorites = ev.serverIds;
       renderServers();
       break;
-    case 'voice_state':
+    case 'voice_state': {
       if (state.voice?.channelId === ev.channelId) voiceSounds(ev.channelId, ev.userIds);
+      const listenedBefore = roomById(ev.channelId)?.c?.voiceListeners ?? [];
       for (const s of state.servers.values())
         for (const c of s.channels)
           if (c.id === ev.channelId)
-            Object.assign(c, { voiceUsers: ev.userIds, voiceMuted: ev.muted, voiceDeafened: ev.deafened, voiceServerMuted: ev.serverMuted ?? [], voiceJoint: ev.joint });
+            Object.assign(c, { voiceUsers: ev.userIds, voiceMuted: ev.muted, voiceDeafened: ev.deafened, voiceServerMuted: ev.serverMuted ?? [], voiceJoint: ev.joint, voiceListeners: ev.listeners ?? [] });
+      nearbyStateChanged(ev, listenedBefore);
       checkRinging(ev.channelId, ev.userIds);
       recapVoiceState(ev);
       if (state.voice?.channelId === ev.channelId) updateSpatial();
@@ -984,6 +986,7 @@ function handleEvent(ev) {
       renderCallButton();
       syncPhoneCall(); // the call's Live Activity counts who's at the fire
       break;
+    }
     case 'voice_move': {
       if (!state.voice) break;
       const to = roomById(ev.channelId)?.c;

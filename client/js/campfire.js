@@ -721,6 +721,7 @@ function clearSeats() {
   for (const seat of seats.values()) if (seat.track && seat.face) seat.track.detach(seat.face);
   seats.clear();
   $('#fire-ring').querySelectorAll('.seat, .fire-event').forEach((el) => el.remove());
+  renderNearbyAtFire(null);
 }
 
 /**
@@ -904,6 +905,7 @@ function renderFire() {
   fireEventScene(ring, s, ch, ids);
   capsuleScene(ring, s, ch);
   leagueBannerScene(ring, s);
+  renderNearbyAtFire(ch);
 }
 
 // The fireside chat is in view: docked beside the fire on a wide screen, or opened over it.
@@ -924,15 +926,22 @@ function renderFireside({ added } = {}) {
   }
   $('#campfire-chip').classList.toggle('unread', unread > 0);
   const last = messages.at(-1);
-  $('#fire-chat-last').textContent = last ? `${last.author}: ${last.content}` : 'Only people at the fire see it';
+  $('#fire-chat-last').textContent = last ? (last.note ? last.content : `${last.author}: ${last.content}`) : 'Only people at the fire see it';
 
   const list = $('#fire-chat-list');
   const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60 || added?.userId === state.me?.id;
   const line = (m, prev) => {
     const el = document.createElement('div');
+    // Your app's own note: someone started or stopped listening from nearby (listen-nearby.js).
+    if (m.note) {
+      el.className = 'fire-msg fire-heard';
+      el.innerHTML = EAR_ICON;
+      el.append(m.content);
+      return el;
+    }
     el.className = 'fire-msg' + (m.userId === state.me?.id ? ' mine' : '');
     // Messages from the same person close together share one name.
-    if (!prev || prev.userId !== m.userId || m.createdAt - prev.createdAt > 5 * 60_000) {
+    if (!prev || prev.note || prev.userId !== m.userId || m.createdAt - prev.createdAt > 5 * 60_000) {
       const who = document.createElement('b');
       who.textContent = nameOf(m.userId, m.author);
       const srv = fireServer();
@@ -1099,7 +1108,17 @@ window.burrowDesktop?.onPickScreen((sources) => {
 // The key keeper only hands keys to people still in the burrow, so someone who's removed can't
 // decode anything new even if they stay connected to the voice server.
 
+// Someone listening from nearby on the hearth's map (listen-nearby.js) is in the room as
+// `listen-<id>`. They never keep the key, and only get it once Peiskos lists them as listening to
+// this fire, so everyone who can see the fire sees them before they can hear anything.
+
 const E2EE_TOPIC = 'burrow-e2ee';
+/** A LiveKit identity of someone listening from nearby. */
+const isListenIdentity = (identity) => /^listen-\d{1,15}$/.test(identity);
+/** Whether a listener is on this fire's list of people listening, and so may have its key. */
+const listenKeyOk = (voice, identity) => !!roomById(voice.channelId)?.c?.voiceListeners?.includes(Number(identity.slice(7)));
+/** The call you're in, or the fire you're listening to from nearby: the rooms whose keys are being kept. */
+const voiceLive = (voice) => !!voice && (voice === state.voice || voice === state.nearby);
 const KEYRING_SIZE = 16; // LiveKit keeps this many room keys, so audio sealed with the last one still plays
 const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const fromB64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -1172,7 +1191,8 @@ function sendCrypto(voice, message, to) {
 function isKeyKeeper(voice) {
   const room = voice.room;
   const joined = (identity) => (identity === room.localParticipant.identity ? room.localParticipant : room.remoteParticipants.get(identity))?.joinedAt?.getTime() ?? Infinity;
-  const keeper = [room.localParticipant.identity, ...voice.crypto.pubs.keys()]
+  if (voice === state.nearby || isListenIdentity(room.localParticipant.identity)) return false;
+  const keeper = [room.localParticipant.identity, ...[...voice.crypto.pubs.keys()].filter((id) => !isListenIdentity(id))]
     .sort((a, b) => joined(a) - joined(b) || Number(a) - Number(b))[0];
   return keeper === room.localParticipant.identity;
 }
@@ -1185,7 +1205,7 @@ function startKeyExchange(voice) {
   // become the keeper. Until then keep asking, in case a message went missing.
   vc.grace = setTimeout(() => { if (vc.index < 0) keysChanged(voice); }, 1500);
   const retry = () => {
-    if (state.voice !== voice || vc.index >= 0) return;
+    if (!voiceLive(voice) || vc.index >= 0) return;
     sendCrypto(voice, { t: 'hello', pub: vc.pub });
     vc.retry = setTimeout(retry, 1500);
   };
@@ -1202,13 +1222,13 @@ function keysChanged(voice) {
   clearTimeout(vc.rotateTimer);
   // A short wait gathers people joining at the same time into one new key.
   vc.rotateTimer = setTimeout(async () => {
-    if (state.voice !== voice) return;
+    if (!voiceLive(voice)) return;
     const raw = crypto.getRandomValues(new Uint8Array(32));
     const index = (vc.index + 1) % KEYRING_SIZE;
     const members = new Set(voiceServer()?.members.map((m) => String(m.id)) ?? []);
     for (const [identity, pub] of vc.pubs) {
       // Removed from the burrow: no more keys, even if still connected. (Guests at a joint fire aren't members.)
-      if (!members.has(identity) && !jointKeyOk(voice, identity)) continue;
+      if (isListenIdentity(identity) ? !members.has(identity.slice(7)) || !listenKeyOk(voice, identity) : !members.has(identity) && !jointKeyOk(voice, identity)) continue;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = await crypto.subtle.encrypt(
         { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`${index}:${identity}`) },
@@ -1227,7 +1247,7 @@ function keysChanged(voice) {
 
 async function onCryptoMessage(voice, payload, participant, topic) {
   const vc = voice.crypto;
-  if (topic !== E2EE_TOPIC || state.voice !== voice) return;
+  if (topic !== E2EE_TOPIC || !voiceLive(voice)) return;
   let msg;
   try { msg = JSON.parse(new TextDecoder().decode(payload)); } catch { return; }
   const from = participant?.identity ?? msg.from;

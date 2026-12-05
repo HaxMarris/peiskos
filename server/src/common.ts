@@ -9,7 +9,7 @@ export const parsePerms = (text: string) => text.split(',').filter((p): p is Per
 /** A room's columns, named as the Channel type in app.ts has them. */
 export const CHANNEL_COLS = `id, server_id AS serverId, name, kind, private, parent_id AS parentId,
   slow_seconds AS slow, announce, archived_at AS archivedAt, user_limit AS userLimit, keep_chat AS keepChat,
-  spatial_sound AS spatialSound`;
+  spatial_sound AS spatialSound, listen_nearby AS listenNearby`;
 // A user's picture link, from their users.avatar file name (or null).
 // Any new password ends every way of resetting it that hasn't been used yet: an emailed code or a
 // reset link left lying around would otherwise still work until it ran out.

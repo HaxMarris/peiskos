@@ -598,7 +598,9 @@ function voiceRoomSettings(c) {
       <span class="small muted">When it's full, only people who manage voice can sit down, or move others in.</span></label>
     <label class="check"><input type="checkbox" id="room-keep-chat" ${c.keepChat ? 'checked' : ''} /> Keep the fireside chat after everyone leaves</label>
     <label class="check"><input type="checkbox" id="room-spatial" aria-describedby="room-spatial-note" ${c.spatialSound ? 'checked' : ''} /> Spatial sound</label>
-    <span class="small muted" id="room-spatial-note">Voices come from where people sit: to your left or right, and quieter across the fire. Anyone can turn it off for themselves in voice settings.</span>`;
+    <span class="small muted" id="room-spatial-note">Voices come from where people sit: to your left or right, and quieter across the fire. Anyone can turn it off for themselves in voice settings.</span>
+    <label class="check"><input type="checkbox" id="room-listen-nearby" aria-describedby="room-listen-nearby-note" ${c.listenNearby !== false ? 'checked' : ''} /> Let people nearby listen</label>
+    <span class="small muted" id="room-listen-nearby-note">On the hearth map, people walking near this fire hear it faintly without joining. Everyone at the fire sees who can hear.</span>`;
 }
 
 function afkSettings(s) {

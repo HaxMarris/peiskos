@@ -51,9 +51,13 @@
   --font-body: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-head: 'Fraunces', Georgia, 'Times New Roman', serif;
   color-scheme: light;
+  --heard-ink: #7e430e;      /* someone listening from nearby: amber text, 4.5:1 on its tint */
+  --heard-tint: rgba(224, 150, 47, .2);
 }
 
 :root[data-theme="dark"] {
+  --heard-ink: #f2bd78;
+  --heard-tint: rgba(224, 150, 47, .16);
   --bg: #1c1612;            /* char */
   --sidebar: #15100d;
   --topbar: #110d0a;
@@ -89,6 +93,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --heard-ink: #f2bd78;
+    --heard-tint: rgba(224, 150, 47, .16);
     --bg: #1c1612; --sidebar: #15100d; --topbar: #110d0a; --sidebar-ink: #eadfd3; --surface: #241c17; --surface-2: #2e241d;
     --hover: rgba(240, 138, 75, .07); --line: #33281f; --field-line: #86715f; --text: #eadfd3; --text-strong: #fbf4ec; --muted: #a1907f;
     --accent: #f08a4b; --accent-text: #f08a4b; --name-l: max(l, 0.74); --banner-a: 34%; --banner-b: 15%; --accent-hover: #f6a06a; --accent-ink: #1f1813; --accent-soft: rgba(240, 138, 75, .16);
@@ -2832,3 +2838,36 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .camp-builds li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: var(--radius-md); color: var(--muted); }
 .camp-builds li.built { color: var(--text); background: var(--hover); }
 .camp-builds li.built > span:first-child::before { content: '✓'; color: var(--moss); margin-right: 8px; font-weight: 800; }
+
+/* ---- listening nearby (listen-nearby.js): who can hear a fire from the hearth map */
+.ear-icon { width: 15px; height: 15px; flex: none; }
+.fire-title > .fire-sub { flex: none; }
+#stage-close { white-space: nowrap; }
+.fire-heard { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border: 0; border-radius: var(--radius-pill); background: var(--heard-tint); color: var(--heard-ink); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.fire-heard svg { width: 14px; height: 14px; }
+.fire-heard:hover { filter: brightness(.97); }
+.fire-heard:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
+/* Standing back from the seats, in the dark at the edge of the firelight. */
+.heard-person { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -50%); pointer-events: none; --heard-face: 44px; }
+.heard-face { position: relative; width: var(--heard-face); height: var(--heard-face); border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--heard-tint), 0 0 0 4px rgba(224, 150, 47, .55); }
+.heard-face .avatar { width: 100%; height: 100%; font-size: calc(var(--heard-face) * .42); opacity: .8; filter: saturate(.7); }
+.heard-face::after { content: ''; position: absolute; left: 50%; bottom: -12px; width: 110%; height: 9px; transform: translateX(-50%); border-radius: 50%; background: rgba(60, 30, 10, .12); z-index: -1; }
+.heard-ear { position: absolute; right: -6px; bottom: -4px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--cloudberry); color: #fff; box-shadow: 0 0 0 2px var(--bg); }
+.heard-ear .ear-icon { width: 13px; height: 13px; }
+.heard-name { margin-top: 10px; max-width: 120px; font-size: 13px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heard-sub { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+@media (max-width: 760px) {
+  .heard-person { --heard-face: 32px; }
+  .heard-name { font-size: 12px; max-width: 90px; }
+}
+.heard-pop { position: fixed; z-index: 20; width: 270px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .2); font-size: 14px; }
+.heard-pop h3 { margin: 0 0 8px; font-family: var(--font-head); font-size: 16px; font-weight: 600; }
+.heard-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.heard-list li { display: flex; align-items: center; gap: 9px; }
+.heard-pop p { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.heard-switch { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; }
+.fire-heard-line { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 2px 24px; font-size: 13px; color: var(--muted); }
+.fire-card .fire-heard-line { margin-left: 0; padding-top: 8px; border-top: 1px dashed var(--line); }
+.fire-heard-line .ear-icon { margin-top: 2px; color: var(--heard-ink); }
+.fire-msg.fire-heard { display: flex; align-items: center; justify-content: center; gap: 6px; background: none; padding: 2px 8px; font-size: 12.5px; color: var(--muted); }
+.fire-msg.fire-heard .ear-icon { width: 14px; height: 14px; color: var(--heard-ink); }

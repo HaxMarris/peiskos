@@ -1,10 +1,11 @@
 // ---------------------------------------------------------------- Hearthland: the hearth as a map
 //
 // A hearth whose managers turned the map on can be walked around: its fires, the dock and the
-// casino are places on one map. Walking into a fire's ring joins that fire's call and walking out
-// leaves it; "Sit down" opens the fire view. People who join from the list are drawn sitting at
-// their fire. With "Hear by distance", the voices in your call come from where people stand
-// (mixed by spatial.js, the same as spatial sound at the fire).
+// casino are places on one map. Walking into a fire's ring joins that fire's call, and you stay in
+// it wherever you walk until you walk into another fire's ring (or leave); "Sit down" opens the fire
+// view. People who join from the list are drawn sitting at their fire. With "Hear by distance", the
+// voices in your call come from where people stand (mixed by spatial.js, the same as spatial sound
+// at the fire). Walking near another fire lets you hear it faintly (listen-nearby.js).
 //
 // The map is drawn on a canvas in pixel art. The server only keeps where people stand (in memory)
 // and each person's look (server/src/hearthland.ts). The map is the same for every hearth: its
@@ -424,7 +425,8 @@ function mapHearing() {
   for (const p of hlSeated(f)) spots.set(p.id, { x: p.x / HL_T, y: p.y / HL_T });
   // Left and right are the screen's, as you see the map.
   const ear = { x: hl.me.x / HL_T, y: hl.me.y / HL_T, fx: 0, fy: -1 };
-  // Anyone in the ring is heard fully; outside it they fade, but never out: they're still in your call.
+  // Anyone in the ring is heard fully; outside it they fade, but never out: they're still in your call
+  // (you stay in it wherever you walk, until you walk into another fire's ring).
   return { spots, ear, hearing: { near: f.spot.r * 1.2, far: f.spot.r + 10, floor: 0.25, width: 0.6 } };
 }
 
@@ -472,6 +474,7 @@ function closeMap(keepReturn = false) {
   if (!keepReturn) hl.returnToMap = false;
   clearTimeout(hl.pendingJoin?.timer);
   hl.pendingJoin = null;
+  stopNearby();
   if (!hl.open) return;
   hl.open = false;
   hl.keys.clear();
@@ -511,6 +514,8 @@ function mapOnArrival(s) {
 /** The ws came back: the server forgot where you stand. */
 function mapReconnected() {
   if (hl.open) hlSend(true);
+  // It forgot who was listening too: start again from here.
+  stopNearby();
 }
 
 function hlSend(force = false) {
@@ -670,7 +675,11 @@ function hlContext() {
   const site = campContext(campState.get(hl.serverId), hl.me.x / HL_T, hl.me.y / HL_T);
   if (site) return site;
   const more = (s?.channels ?? []).filter((c) => c.kind === 'voice').length - fires.length;
-  return { key: `path${more}`, html: `Walk into a fire's ring to join its call.${more > 0 ? ` ${more === 1 ? 'One more fire is' : `${more} more fires are`} in the list.` : ''}` };
+  const heard = state.nearby && fires.find((f) => f.c.id === state.nearby.channelId);
+  const heardNote = heard ? `You can hear <b>${escapeHtml(heard.c.name)}</b> from here. ` : '';
+  const key = `path${more}:${here?.c.id ?? ''}:${heard?.c.id ?? ''}`;
+  if (here) return { key, html: `${heardNote}You're still in the call at <b>${escapeHtml(here.c.name)}</b>. Walk into another fire's ring to move there.` };
+  return { key, html: `${heardNote}Walk into a fire's ring to join its call.${more > 0 ? ` ${more === 1 ? 'One more fire is' : `${more} more fires are`} in the list.` : ''}` };
 }
 
 $('#map-act').onclick = () => hl.current?.run?.();
@@ -734,17 +743,15 @@ function hlFrame(now) {
   // Everyone else glides to where they last said they were.
   for (const p of hl.walkers.values()) { const k = Math.min(1, dt * 10); p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; }
 
-  // Into a ring joins its call (after a moment, so walking past doesn't); out of it leaves.
+  // Into a ring joins its call (after a moment, so walking past doesn't). Walking out keeps you in
+  // it: to the casino, the dock or anywhere else, until you walk into another fire's ring.
   const zone = hlZoneAt(me.x, me.y, hl.zone);
   if (zone !== hl.zone) {
     const was = hl.zone;
     hl.zone = zone;
     clearTimeout(hl.pendingJoin?.timer);
     hl.pendingJoin = null;
-    if (was !== null) {
-      if (hl.failed === was) hl.failed = null;
-      if (state.voice?.channelId === was) leaveVoice();
-    }
+    if (was !== null && hl.failed === was) hl.failed = null;
     if (zone !== null && state.voice?.channelId !== zone && state.voiceEnabled) {
       hl.pendingJoin = {
         id: zone,
@@ -756,7 +763,11 @@ function hlFrame(now) {
       };
     }
   }
-  if (state.voice && now - hl.spatialAt > 150) { hl.spatialAt = now; updateSpatial(); }
+  if (now - hl.spatialAt > 150) {
+    hl.spatialAt = now;
+    if (state.voice) updateSpatial();
+    nearbyTick(now);
+  }
 
   // The world.
   const wg = w.view.getContext('2d');

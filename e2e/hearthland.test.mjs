@@ -1,4 +1,4 @@
-// Hearthland, the hearth map: walking into a fire's ring joins its call and walking out leaves it,
+// Hearthland, the hearth map: walking into a fire's ring joins its call and walking out keeps you in it,
 // someone who joined from the list sits at the fire, "Sit down" opens the fire view and comes back,
 // a new look shows for everyone, and someone away is drawn asleep.
 import { after, before, test } from 'node:test';
@@ -20,7 +20,7 @@ async function walk(page, key, done, arg) {
   }
 }
 
-test('walking into a fire on the map joins it, and walking out leaves', async (t) => {
+test('walking into a fire on the map joins it, and walking away keeps you in it', async (t) => {
   const hearth = await makeHearth(server.base, ['Maya', 'Theo']);
   const [maya, theo] = hearth.people;
   await call(server.base, `/api/servers/${hearth.id}`, { method: 'PATCH', body: { hearthland: true }, token: maya.token });
@@ -55,10 +55,56 @@ test('walking into a fire on the map joins it, and walking out leaves', async (t
   await seats[0].page.evaluate(() => { closeStage(); openMap(state.serverId); });
   await until(() => seats[0].page.evaluate((id) => hl.walkers.has(id), maya.id), 'Theo to see Maya on the map');
 
-  // Back down the path and out of the ring: out of the call.
-  await walk(page, 'ArrowDown', () => !state.voice);
-  await sees(page.locator('#map-banner-text'), /Walk into a fire's ring/);
+  // Back down the path and out of the ring: still in the call, wherever you walk.
+  await walk(page, 'ArrowDown', () => hl.zone === null && hl.me.y > 23 * HL_T);
+  await sees(page.locator('#map-banner-text'), /still in the call at Campfire/);
+  assert.equal(await page.evaluate((id) => state.voice?.channelId === id, hearth.fireId), true);
   await until(() => seats[0].page.evaluate((id) => !hl.walkers.get(id) || hl.walkers.get(id).ty > 20 * HL_T, maya.id), "Theo to see Maya walk away");
+  noErrors(seats);
+});
+
+test('walking near a fire hears it without joining, and the people there see who can hear', async (t) => {
+  const hearth = await makeHearth(server.base, ['Rune', 'Ada']);
+  const [rune, ada] = hearth.people;
+  await call(server.base, `/api/servers/${hearth.id}`, { method: 'PATCH', body: { hearthland: true }, token: rune.token });
+  const seats = [];
+  closeWhenDone(t, seats);
+  const at = await sitDown(server.base, hearth, rune);
+  seats.push(at);
+  await at.page.evaluate(() => openStage());
+  const walker = await openApp(server.base, ada);
+  seats.push(walker);
+  const page = walker.page;
+
+  // On the path below the Campfire, outside its ring: listening, not in the call.
+  await page.locator('#map-row').click();
+  await page.waitForFunction((id) => state.nearby?.channelId === id && state.nearby.connected, hearth.fireId);
+  assert.equal(await page.evaluate(() => state.voice), null);
+  await sees(page.locator('#map-banner-text'), /You can hear Campfire from here/);
+
+  // Rune, at the fire, sees Ada can hear: the chip, Ada standing back from the seats, the card and a chat note.
+  await sees(at.page.locator('#fire-heard'), '1 can hear');
+  await sees(at.page.locator('.heard-person .heard-name'), 'Ada');
+  await sees(at.page.locator('#fire-main .fire-heard-line'), 'Ada can hear from nearby');
+  await sees(at.page.locator('#fire-chat-list'), /Ada is listening from nearby/);
+  await at.page.locator('#fire-heard').click();
+  await sees(at.page.locator('#heard-pop'), /Can hear this fire.*Ada/);
+  // Rune manages the hearth's rooms, so the switch is there.
+  assert.equal(await at.page.locator('#heard-pop input[type="checkbox"]').isChecked(), true);
+  await at.page.keyboard.press('Escape');
+
+  // Into the ring: in the call, and listening ends.
+  await walk(page, 'ArrowUp', (id) => state.voice?.channelId === id && state.voice.connected, hearth.fireId);
+  await page.waitForFunction(() => !state.nearby);
+  await until(() => at.page.locator('#fire-heard').isHidden(), 'the chip to go');
+  await sees(at.page.locator('#fire-chat-list'), /Ada stopped listening/);
+
+  // Turned off in the fire's settings: nobody can listen from nearby.
+  await call(server.base, `/api/channels/${hearth.fireId}`, { method: 'PATCH', body: { listenNearby: false }, token: rune.token });
+  await page.evaluate(() => leaveVoice());
+  await page.waitForFunction(() => roomById(hlMapFires()[0].c.id).c.listenNearby === false);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => state.nearby), null);
   noErrors(seats);
 });
 
