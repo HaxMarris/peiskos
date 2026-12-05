@@ -22,9 +22,6 @@ export type Case = { id: string; name: string; price: number; colors: [string, s
 
 /** How likely each rarity is from a case, out of 10,000 (the odds CS cases use). */
 export const RARITY_ODDS: Record<Rarity, number> = { milspec: 7992, restricted: 1598, classified: 320, covert: 64, rare: 26 };
-export const RARITY_NAMES: Record<Rarity, string> = {
-  milspec: 'Mil-Spec', restricted: 'Restricted', classified: 'Classified', covert: 'Covert', rare: 'Rare Special',
-};
 /** A skin's value as a share of its case's price, before its own place in the list. */
 const RARITY_VALUE: Record<Rarity, number> = { milspec: 0.25, restricted: 1, classified: 4, covert: 16, rare: 65 };
 

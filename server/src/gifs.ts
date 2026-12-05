@@ -84,8 +84,6 @@ export function gifSearch(opts: GifOptions) {
   };
 }
 
-export type GifSearch = ReturnType<typeof gifSearch>;
-
 /** Downloads a GIF from KLIPY, refusing anything that isn't an image or is bigger than `max`. */
 export async function download(url: string, max: number) {
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });

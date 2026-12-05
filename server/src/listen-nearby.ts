@@ -40,6 +40,8 @@ export interface ListenContext {
   dmBlockCheck: (serverId: number, userId: number) => void;
   /** A fire shared with another Peiskos server: listening isn't offered there. */
   isJoint: (channelId: number) => boolean;
+  /** Whether a hearth has its map turned on. */
+  mapOn: (serverId: number) => boolean;
   /** Where someone stands on a hearth's map, in tiles, if they're on it. */
   standsAt: (serverId: number, userId: number) => { x: number; y: number } | undefined;
   /** The fire's list changed: tell everyone who can see it. */
@@ -68,13 +70,11 @@ export function listenNearby(ctx: ListenContext) {
     const i = fires.findIndex((c) => c.id === channel.id);
     return i >= 0 && i < FIRE_SPOTS.length ? FIRE_SPOTS[i] : undefined;
   };
-  const mapOn = (serverId: number) =>
-    !!(db.prepare("SELECT hearthland FROM servers WHERE id = ? AND kind = 'burrow'").get(serverId) as { hearthland: number } | undefined)?.hearthland;
 
   /** Why someone can't listen to this fire right now, or null if they can. */
   const problem = (channel: Channel, userId: number) => {
     if (channel.kind !== 'voice' || !canSee(channel, userId)) return "That fire is gone, or you can't see it.";
-    if (!mapOn(channel.serverId)) return 'This hearth has no map.';
+    if (!ctx.mapOn(channel.serverId)) return 'This hearth has no map.';
     if (!channel.listenNearby) return "This fire's people turned off listening nearby.";
     if (ctx.isJoint(channel.id)) return "Fires shared with other groups can't be listened to from nearby.";
     if (inVoice.get(userId) === channel.id) return "You're already at this fire.";

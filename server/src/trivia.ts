@@ -8,7 +8,7 @@ import { randomInt } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Db } from './db.ts';
-import type { Json } from './http.ts';
+import { HttpError, type Json } from './http.ts';
 
 export type TriviaQuestion = { id: string; c: string; d: 'easy' | 'medium' | 'hard'; q: string; a: string; w: string[]; tf?: boolean; pack: string };
 type Pack = { name: string; credit: string; questions: TriviaQuestion[] };
@@ -41,7 +41,6 @@ export function loadPacks(dir: string): Pack[] {
 export interface TriviaContext {
   db: Db;
   route: (method: string, path: string, handler: (c: { user: { id: number }; params: string[]; body: Json; url: URL }) => unknown) => void;
-  fail: (status: number, message: string) => Error;
   isMember: (serverId: number, userId: number) => boolean;
   isBurrow: (serverId: number) => boolean;
   can: (serverId: number, userId: number, perm: 'messages') => boolean;
@@ -49,7 +48,7 @@ export interface TriviaContext {
 }
 
 export function trivia(ctx: TriviaContext) {
-  const { db, route, fail } = ctx;
+  const { db, route } = ctx;
   const now = () => Date.now();
   const packs = loadPacks(ctx.packDir);
   const all = packs.flatMap((p) => p.questions);
@@ -59,7 +58,7 @@ export function trivia(ctx: TriviaContext) {
   /** A hearth you're in. */
   const hearth = (userId: number, raw: unknown) => {
     const serverId = Number(raw);
-    if (!ctx.isBurrow(serverId) || !ctx.isMember(serverId, userId)) throw fail(404, "That hearth is gone, or you're not in it.");
+    if (!ctx.isBurrow(serverId) || !ctx.isMember(serverId, userId)) throw new HttpError(404, "That hearth is gone, or you're not in it.");
     return serverId;
   };
   const ownQuestions = (serverId: number) =>
@@ -88,7 +87,7 @@ export function trivia(ctx: TriviaContext) {
     const difficulty = DIFFICULTIES.includes(body.difficulty as string) ? (body.difficulty as string) : null;
     const pool = [...all, ...ownQuestions(serverId).map(asQuestion)]
       .filter((q) => (!wanted || !wanted.size || wanted.has(q.c)) && (!difficulty || q.d === difficulty || q.c === OWN));
-    if (!pool.length) throw fail(400, 'No questions match that. Pick more categories.');
+    if (!pool.length) throw new HttpError(400, 'No questions match that. Pick more categories.');
     const seen = new Set((db.prepare('SELECT question_id FROM trivia_seen WHERE server_id = ?').all(serverId) as { question_id: string }[]).map((r) => r.question_id));
     let fresh = pool.filter((q) => !seen.has(q.id));
     if (fresh.length < count) {
@@ -122,8 +121,8 @@ export function trivia(ctx: TriviaContext) {
 
   const cleanText = (v: unknown, what: string, max: number) => {
     const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
-    if (!s) throw fail(400, `Write the ${what}`);
-    if (s.length > max) throw fail(400, `Keep the ${what} to ${max} characters`);
+    if (!s) throw new HttpError(400, `Write the ${what}`);
+    if (s.length > max) throw new HttpError(400, `Keep the ${what} to ${max} characters`);
     return s;
   };
   const ownList = (serverId: number, userId: number) => ({
@@ -135,9 +134,9 @@ export function trivia(ctx: TriviaContext) {
     const question = cleanText(body.question, 'question', 300);
     const answer = cleanText(body.answer, 'right answer', 100);
     const wrong = (Array.isArray(body.wrong) ? body.wrong : []).filter((w) => typeof w === 'string' && w.trim()).map((w) => cleanText(w, 'wrong answer', 100));
-    if (wrong.length < 1 || wrong.length > 3) throw fail(400, 'Give one to three wrong answers');
-    if (new Set([answer, ...wrong].map((x) => x.toLowerCase())).size !== wrong.length + 1) throw fail(400, 'Each answer must be different');
-    if (ownQuestions(serverId).length >= MAX_OWN_QUESTIONS) throw fail(400, `A hearth can have up to ${MAX_OWN_QUESTIONS} of its own questions`);
+    if (wrong.length < 1 || wrong.length > 3) throw new HttpError(400, 'Give one to three wrong answers');
+    if (new Set([answer, ...wrong].map((x) => x.toLowerCase())).size !== wrong.length + 1) throw new HttpError(400, 'Each answer must be different');
+    if (ownQuestions(serverId).length >= MAX_OWN_QUESTIONS) throw new HttpError(400, `A hearth can have up to ${MAX_OWN_QUESTIONS} of its own questions`);
     db.prepare('INSERT INTO trivia_own (server_id, author_id, question, answer, wrong, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(serverId, user.id, question, answer, JSON.stringify(wrong), now());
     return ownList(serverId, user.id);
@@ -145,8 +144,8 @@ export function trivia(ctx: TriviaContext) {
   route('DELETE', '/api/servers/:id/trivia/:q', ({ user, params }) => {
     const serverId = hearth(user.id, params[0]);
     const row = db.prepare('SELECT author_id FROM trivia_own WHERE id = ? AND server_id = ?').get(Number(params[1]), serverId) as { author_id: number | null } | undefined;
-    if (!row) throw fail(404, "That question isn't there any more");
-    if (row.author_id !== user.id && !ctx.can(serverId, user.id, 'messages')) throw fail(403, 'Only whoever wrote it can take it out');
+    if (!row) throw new HttpError(404, "That question isn't there any more");
+    if (row.author_id !== user.id && !ctx.can(serverId, user.id, 'messages')) throw new HttpError(403, 'Only whoever wrote it can take it out');
     db.prepare('DELETE FROM trivia_own WHERE id = ?').run(Number(params[1]));
     return ownList(serverId, user.id);
   });
@@ -163,7 +162,7 @@ export function trivia(ctx: TriviaContext) {
       .map((w) => (typeof w === 'string' ? w.replace(/\s+/g, ' ').trim().toLowerCase() : ''))
       // A word needs a letter or number to guess (an emoji alone can't be hidden or typed).
       .filter((w) => w && w.length <= 30 && /[\p{L}\p{N}]/u.test(w)))];
-    if (words.length > MAX_WORDS) throw fail(400, `A hearth can have up to ${MAX_WORDS} words`);
+    if (words.length > MAX_WORDS) throw new HttpError(400, `A hearth can have up to ${MAX_WORDS} words`);
     db.prepare('DELETE FROM game_words WHERE server_id = ?').run(serverId);
     const add = db.prepare('INSERT INTO game_words (server_id, word) VALUES (?, ?)');
     for (const w of words) add.run(serverId, w);

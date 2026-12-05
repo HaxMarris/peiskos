@@ -1,6 +1,6 @@
 // Listen together: one YouTube video per fire, played in step for everyone there, with a queue
 // of what's next. Like the fireside chat, it's only kept while someone is at the fire.
-import type { Json } from './http.ts';
+import { HttpError, type Json } from './http.ts';
 
 type Queued = { id: number; videoId: string; title: string; by: number };
 type Listening = {
@@ -21,7 +21,6 @@ export interface ListenContext {
   videoTitle: (videoId: string) => Promise<string | undefined>;
   /** They did something, so they aren't away. */
   active: (userId: number, t: number) => void;
-  fail: (status: number, message: string) => Error;
 }
 
 export function listenTogether(ctx: ListenContext) {
@@ -83,14 +82,14 @@ export function listenTogether(ctx: ListenContext) {
   /** What someone at a fire asks for: start, queue, title, pause, play, seek, ended, skip, unqueue or stop. */
   const handle = (user: { id: number }, msg: Json) => {
     const channelId = ctx.inVoice.get(user.id);
-    if (channelId === undefined) throw ctx.fail(400, 'Join a fire to listen together');
+    if (channelId === undefined) throw new HttpError(400, 'Join a fire to listen together');
     const t = Date.now();
     const l = listening.get(channelId);
     const here = (l: Listening) => l.position + (l.playing ? (t - l.since) / 1000 : 0);
     const position = (value: unknown) => Math.max(0, Math.min(Number(value) || 0, 24 * 3600));
     if (msg.action === 'start' || msg.action === 'queue') {
       const videoId = typeof msg.videoId === 'string' && /^[\w-]{11}$/.test(msg.videoId) ? msg.videoId : null;
-      if (!videoId) throw ctx.fail(400, "That isn't a YouTube video");
+      if (!videoId) throw new HttpError(400, "That isn't a YouTube video");
       if (!l) {
         listening.set(channelId, { videoId, title: '', playing: true, position: position(msg.position), since: t, by: user.id, queue: [], skips: new Set(), ended: false, startedAt: t });
       } else if (l.ended && !l.queue.length) {
@@ -99,7 +98,7 @@ export function listenTogether(ctx: ListenContext) {
         l.skips.clear();
       } else {
         // Something's already on: it goes to the back of the queue, rather than cutting in.
-        if (l.queue.length >= LISTEN_QUEUE_MAX) throw ctx.fail(400, 'The queue is full');
+        if (l.queue.length >= LISTEN_QUEUE_MAX) throw new HttpError(400, 'The queue is full');
         const item = { id: ++queuedId, videoId, title: '', by: user.id };
         l.queue.push(item);
         nameQueued(channelId, item);
@@ -135,11 +134,11 @@ export function listenTogether(ctx: ListenContext) {
       // Taking something out of the queue: whoever added it, or a host or mod.
       const i = l.queue.findIndex((q) => q.id === Number(msg.id));
       if (i < 0) return;
-      if (l.queue[i].by !== user.id && !ctx.isBoss(channelId, user.id)) throw ctx.fail(403, 'Only whoever added it can take it out');
+      if (l.queue[i].by !== user.id && !ctx.isBoss(channelId, user.id)) throw new HttpError(403, 'Only whoever added it can take it out');
       l.queue.splice(i, 1);
     } else if (msg.action === 'stop') {
       // Stopping ends the queue too, so it's for the same people who can skip right away.
-      if (l.by !== user.id && !ctx.isBoss(channelId, user.id)) throw ctx.fail(403, 'Vote to skip instead');
+      if (l.by !== user.id && !ctx.isBoss(channelId, user.id)) throw new HttpError(403, 'Vote to skip instead');
       listening.delete(channelId);
     } else return;
     ctx.active(user.id, t);

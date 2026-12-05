@@ -120,11 +120,8 @@ function openGetApp() {
       <p class="muted small">On an Android phone? <a data-os="android" href="${releases}" target="_blank" rel="noopener">Get the Android app</a></p>`}
     </div>`, 'get-app');
   const card = $('#modal-card');
-  fetch('https://api.github.com/repos/HaxMarris/peiskos/releases/latest')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((release) => {
-      const ends = { win: '.exe', mac: '-arm64.dmg', intel: '-x64.dmg', linux: '.AppImage', android: '.apk' };
-      const find = (os) => release?.assets?.find((f) => f.name.endsWith(ends[os])) ?? (os === 'mac' ? release?.assets?.find((f) => f.name.endsWith('.dmg')) : null);
+  latestDownloads()
+    .then((find) => {
       for (const a of card.querySelectorAll('a[data-os]')) {
         const file = find(a.dataset.os);
         if (file) a.href = file.browser_download_url;

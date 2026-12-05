@@ -143,6 +143,7 @@ export function hearthland(ctx: HearthlandContext) {
       sendTo(others(serverId, user.id), { type: 'map_move', serverId, userId: user.id, ...spot });
       ctx.moved?.(user.id);
     },
+    mapOn,
     /** Where someone stands on a hearth's map, in tiles, if they're on it. */
     standsAt(serverId: number, userId: number) {
       const w = maps.get(serverId)?.get(userId);

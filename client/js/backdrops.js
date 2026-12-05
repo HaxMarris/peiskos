@@ -100,13 +100,6 @@ function bdStars(seed, n, h, color = '#fff8e8') {
   }
   return out;
 }
-/** Scattered round bits over an area (snow, petals, embers). */
-function bdBits(seed, n, x0, y0, w, h, r0, r1, fill, a0 = 0.4, a1 = 1) {
-  const rnd = bdRandom(seed);
-  let out = '';
-  for (let i = 0; i < n; i++) out += `<circle cx="${(x0 + rnd() * w).toFixed(0)}" cy="${(y0 + rnd() * h).toFixed(0)}" r="${(r0 + rnd() * (r1 - r0)).toFixed(1)}" fill="${fill}" opacity="${(a0 + rnd() * (a1 - a0)).toFixed(2)}"/>`;
-  return out;
-}
 /** Darker corners, so the middle reads as lit by the fire. */
 const bdVignette = (a = 0.55) => `<radialGradient id="v" cx=".5" cy=".55" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${a}"/></radialGradient>`;
 const bdVignetteRect = '<rect width="1600" height="900" fill="url(#v)"/>';

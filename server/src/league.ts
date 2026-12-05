@@ -10,7 +10,7 @@
 // result a minute at most, and each source has a daily cap.
 import type { Db } from './db.ts';
 import { boardDay, easternMidnight } from './fishing.ts';
-import type { Json } from './http.ts';
+import { HttpError, type Json } from './http.ts';
 
 export type LeagueSource = 'games' | 'fishing' | 'casino';
 
@@ -36,7 +36,6 @@ export const isFinalNight = (t: number) => monthOf(t) !== monthOf(easternMidnigh
 export interface LeagueContext {
   db: Db;
   route: (method: string, path: string, handler: (c: { user: { id: number }; params: string[]; body: Json }) => unknown) => void;
-  fail: (status: number, message: string) => Error;
   isMember: (serverId: number, userId: number) => boolean;
   isBurrow: (serverId: number) => boolean;
   can: (serverId: number, userId: number, perm: 'burrow') => boolean;
@@ -48,7 +47,7 @@ export interface LeagueContext {
 type Season = { month: string; number: number; championId: number | null; championPoints: number | null; settled: number };
 
 export function league(ctx: LeagueContext) {
-  const { db, route, fail } = ctx;
+  const { db, route } = ctx;
   const now = ctx.now ?? Date.now;
   const lastResult = new Map<number, number>(); // fire -> when its last game result came in
 
@@ -116,7 +115,7 @@ export function league(ctx: LeagueContext) {
 
   const hearth = (raw: string, userId: number) => {
     const h = Number(raw);
-    if (!ctx.isBurrow(h) || !ctx.isMember(h, userId)) throw fail(404, "That hearth is gone, or you're not in it.");
+    if (!ctx.isBurrow(h) || !ctx.isMember(h, userId)) throw new HttpError(404, "That hearth is gone, or you're not in it.");
     return h;
   };
 
@@ -140,7 +139,7 @@ export function league(ctx: LeagueContext) {
 
   route('PUT', '/api/servers/:id/league', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
-    if (!ctx.can(h, user.id, 'burrow')) throw fail(403, 'Only people who can change the hearth can turn the league on or off.');
+    if (!ctx.can(h, user.id, 'burrow')) throw new HttpError(403, 'Only people who can change the hearth can turn the league on or off.');
     db.prepare('UPDATE servers SET league_off = ? WHERE id = ?').run(body.on === false ? 1 : 0, h);
     ctx.sendServerUpdate(h);
     return { on: isOn(h) };

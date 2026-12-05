@@ -52,7 +52,6 @@ const SLOT_ART = {
     <rect x="22" y="70" width="56" height="18" rx="5" fill="#1f1813" stroke="#ffd36b" stroke-width="2"/>
     <text x="50" y="84" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-weight="900" font-size="14" fill="#ffd36b" letter-spacing="1.5">WILD</text>`),
 };
-const SLOT_NAMES = { cherry: 'Cherry', lemon: 'Lemon', bell: 'Bell', star: 'Star', diamond: 'Diamond', seven: 'Seven', flame: 'Flame' };
 
 const RARITY = {
   milspec: { name: 'Mil-Spec', color: '#4b69ff' },

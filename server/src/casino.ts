@@ -6,7 +6,7 @@
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { inTransaction, type Db } from './db.ts';
-import { allowance, type Json } from './http.ts';
+import { HttpError, allowance, type Json } from './http.ts';
 import { PokerTable, MAX_SEATS, shuffledDeck, type Action, type Card } from './poker.ts';
 import {
   BACKDROPS, CASES, PETS, SEATS, RARITY_ODDS, SLOT_BETS, SLOT_LINES, SLOT_PAYS, SLOT_STRIPS, SLOT_TWO_CHERRIES, STATTRAK_CHANCE, STATTRAK_VALUE, WEARS,
@@ -48,7 +48,6 @@ type Handler = (ctx: { user: User; params: string[]; body: Json; url: URL }) => 
 export interface CasinoContext {
   db: Db;
   route: (method: string, path: string, handler: Handler) => void;
-  fail: (status: number, message: string) => Error;
   channelById: (id: number) => Channel | undefined;
   /** Which fire (voice room) each person is at. */
   inVoice: Map<number, number>;
@@ -71,7 +70,7 @@ type BjHand = { cards: Card[]; bet: number; done: boolean; doubled: boolean; spl
 type Blackjack = { deck: Card[]; dealer: Card[]; hands: BjHand[]; active: number; over: boolean; natural: boolean };
 
 export function casino(ctx: CasinoContext) {
-  const { db, route, fail } = ctx;
+  const { db, route } = ctx;
   const timing = ctx.timing ?? { turnMs: 30_000, awayTurnMs: 6_000, pauseMs: 5_000, dealMs: 1_200 };
 
   // Chips left at a table when the server stopped go back to their wallets.
@@ -109,24 +108,24 @@ export function casino(ctx: CasinoContext) {
   const take = (userId: number, h: number, chips: number) => {
     wallet(userId, h);
     const r = db.prepare('UPDATE casino_wallets SET chips = chips - ? WHERE user_id = ? AND server_id = ? AND chips >= ?').run(chips, userId, h, chips);
-    if (!r.changes) throw fail(400, "You don't have enough chips");
+    if (!r.changes) throw new HttpError(400, "You don't have enough chips");
   };
   const give = (userId: number, h: number, chips: number) => {
     if (chips > 0) db.prepare('UPDATE casino_wallets SET chips = chips + ? WHERE user_id = ? AND server_id = ?').run(chips, userId, h);
   };
   const plays = allowance(30, 10);
   const play = (user: User) => {
-    if (!plays.take(user.id)) throw fail(429, 'Slow down a little, then try again');
+    if (!plays.take(user.id)) throw new HttpError(429, 'Slow down a little, then try again');
   };
   /** The hearth whose casino this is: you have to be in it. */
   const hearth = (id: string, userId: number) => {
     const h = Number(id);
-    if (!ctx.isMember(h, userId)) throw fail(404, "That hearth is gone, or you're not in it.");
+    if (!ctx.isMember(h, userId)) throw new HttpError(404, "That hearth is gone, or you're not in it.");
     return h;
   };
   const wholeChips = (value: unknown, what: string) => {
     const n = Number(value);
-    if (!Number.isInteger(n) || n <= 0) throw fail(400, `${what} has to be a whole number of chips`);
+    if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `${what} has to be a whole number of chips`);
     return n;
   };
 
@@ -154,7 +153,7 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     const w = wallet(user.id, h);
     const free = freeChips(w, user.id, h);
-    if (free.at > Date.now()) throw fail(400, 'Your free chips aren\'t ready yet');
+    if (free.at > Date.now()) throw new HttpError(400, 'Your free chips aren\'t ready yet');
     db.prepare('UPDATE casino_wallets SET chips = chips + ?, free_at = ? WHERE user_id = ? AND server_id = ?').run(free.amount, Date.now(), user.id, h);
     walletChanged(user.id, h);
     return { wallet: walletView(user.id, h), got: free.amount };
@@ -194,7 +193,7 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const bet = Number(body.bet);
-    if (!SLOT_BETS.includes(bet)) throw fail(400, 'Pick one of the bets on the machine');
+    if (!SLOT_BETS.includes(bet)) throw new HttpError(400, 'Pick one of the bets on the machine');
     take(user.id, h, bet);
     const stops = SLOT_STRIPS.map((strip) => randomInt(strip.length));
     const grid = stops.map((stop, r) => [0, 1, 2].map((row) => SLOT_STRIPS[r][(stop + row) % SLOT_STRIPS[r].length]));
@@ -244,9 +243,9 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const box = CASES.find((c) => c.id === params[1]);
-    if (!box) throw fail(404, 'That case isn\'t here');
+    if (!box) throw new HttpError(404, 'That case isn\'t here');
     const n = body.count === undefined ? 1 : Number(body.count);
-    if (!CASE_COUNTS.includes(n)) throw fail(400, `Open ${CASE_COUNTS.join(', ')} at a time`);
+    if (!CASE_COUNTS.includes(n)) throw new HttpError(400, `Open ${CASE_COUNTS.join(', ')} at a time`);
     roomFor(user.id, h, n);
     const items = inTransaction(db, () => {
       take(user.id, h, box.price * n);
@@ -259,7 +258,7 @@ export function casino(ctx: CasinoContext) {
   /** Says so when n more skins wouldn't fit in someone's inventory. */
   const roomFor = (userId: number, h: number, n: number) => {
     const count = (db.prepare('SELECT COUNT(*) AS n FROM casino_items WHERE user_id = ? AND server_id = ?').get(userId, h) as { n: number }).n;
-    if (count + n > MAX_ITEMS) throw fail(400, count >= MAX_ITEMS ? `Your inventory is full (${MAX_ITEMS} items). Sell some first.` : `That won't fit: your inventory holds ${MAX_ITEMS} items. Sell some first.`);
+    if (count + n > MAX_ITEMS) throw new HttpError(400, count >= MAX_ITEMS ? `Your inventory is full (${MAX_ITEMS} items). Sell some first.` : `That won't fit: your inventory holds ${MAX_ITEMS} items. Sell some first.`);
   };
   /** One skin out of a case, into the inventory and the collection book. */
   const unbox = (userId: number, h: number, box: Box) => {
@@ -322,7 +321,7 @@ export function casino(ctx: CasinoContext) {
   route('POST', '/api/servers/:id/casino/items/sell', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
     const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger).slice(0, MAX_ITEMS) : [];
-    if (!ids.length) throw fail(400, 'Pick something to sell');
+    if (!ids.length) throw new HttpError(400, 'Pick something to sell');
     let got = 0;
     for (const id of ids) {
       const item = db
@@ -339,7 +338,7 @@ export function casino(ctx: CasinoContext) {
   route('POST', '/api/servers/:id/casino/items/lock', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
     const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger).slice(0, MAX_ITEMS) : [];
-    if (!ids.length) throw fail(400, 'Pick something to lock');
+    if (!ids.length) throw new HttpError(400, 'Pick something to lock');
     const locked = body.locked === false ? 0 : 1;
     const set = db.prepare('UPDATE casino_items SET locked = ? WHERE id = ? AND user_id = ? AND server_id = ?');
     inTransaction(db, () => { for (const id of ids) set.run(locked, id, user.id, h); });
@@ -351,14 +350,14 @@ export function casino(ctx: CasinoContext) {
     const rows = ids.map((id) => db
       .prepare('SELECT id, skin_id AS skinId, float, stattrak, value, created_at AS createdAt, locked FROM casino_items WHERE id = ? AND user_id = ? AND server_id = ?')
       .get(id, userId, h) as ItemRow | undefined);
-    if (rows.some((r) => !r)) throw fail(400, "Some of those skins aren't in your inventory any more");
-    if (rows.some((r) => r!.locked)) throw fail(400, 'Unlock those skins first');
+    if (rows.some((r) => !r)) throw new HttpError(400, "Some of those skins aren't in your inventory any more");
+    if (rows.some((r) => r!.locked)) throw new HttpError(400, 'Unlock those skins first');
     for (const id of ids) db.prepare('DELETE FROM casino_items WHERE id = ?').run(id);
     return rows as ItemRow[];
   };
   const pickIds = (value: unknown, max: number) => {
     const ids = Array.isArray(value) ? [...new Set(value.map(Number).filter(Number.isInteger))] : [];
-    if (ids.length > max) throw fail(400, `At most ${max} skins`);
+    if (ids.length > max) throw new HttpError(400, `At most ${max} skins`);
     return ids;
   };
   const wearValue = (float: number) => (WEARS.find((w) => float < w.max) ?? WEARS[WEARS.length - 1]).value;
@@ -373,15 +372,15 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const ids = pickIds(body.ids, TRADE_UP_COUNT);
-    if (ids.length !== TRADE_UP_COUNT) throw fail(400, `A trade up takes ${TRADE_UP_COUNT} skins`);
+    if (ids.length !== TRADE_UP_COUNT) throw new HttpError(400, `A trade up takes ${TRADE_UP_COUNT} skins`);
     const item = inTransaction(db, () => {
       const given = spend(user.id, h, ids);
       const rarities = new Set(given.map((g) => skins.get(g.skinId)?.rarity));
-      if (rarities.size !== 1) throw fail(400, 'The skins in a trade up have to be the same rarity');
+      if (rarities.size !== 1) throw new HttpError(400, 'The skins in a trade up have to be the same rarity');
       const next = TRADE_UP_NEXT[[...rarities][0]!];
-      if (!next) throw fail(400, "Knives and gloves can't be traded up");
+      if (!next) throw new HttpError(400, "Knives and gloves can't be traded up");
       const stattraks = new Set(given.map((g) => !!g.stattrak));
-      if (stattraks.size !== 1) throw fail(400, "StatTrak™ and normal skins can't go in the same trade up");
+      if (stattraks.size !== 1) throw new HttpError(400, "StatTrak™ and normal skins can't go in the same trade up");
       const from = given[randomInt(given.length)];
       const box = CASES.find((c) => c.skins.some((x) => x.id === from.skinId))!;
       const pool = box.skins.filter((x) => x.rarity === next);
@@ -402,17 +401,17 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const ids = pickIds(body.ids, UPGRADE_MAX_ITEMS);
-    if (!ids.length) throw fail(400, 'Pick skins to put on it');
+    if (!ids.length) throw new HttpError(400, 'Pick skins to put on it');
     const skin = skins.get(String(body.skinId));
     const wear = WEARS.find((w) => w.short === body.wear);
-    if (!skin || !wear) throw fail(400, 'Pick a skin to go for');
+    if (!skin || !wear) throw new HttpError(400, 'Pick a skin to go for');
     const stattrak = body.stattrak === true;
-    if (stattrak && skin.kind === 'gloves') throw fail(400, "Gloves don't come in StatTrak™");
+    if (stattrak && skin.kind === 'gloves') throw new HttpError(400, "Gloves don't come in StatTrak™");
     const target = Math.max(1, Math.round(skin.value * wear.value * (stattrak ? STATTRAK_VALUE : 1)));
     const result = inTransaction(db, () => {
       const given = spend(user.id, h, ids);
       const put = given.reduce((n, g) => n + g.value, 0);
-      if (put >= target) throw fail(400, 'Go for something worth more than what you put on');
+      if (put >= target) throw new HttpError(400, 'Go for something worth more than what you put on');
       const chance = Math.min(UPGRADE_MAX_CHANCE, (put / target) * UPGRADE_EDGE);
       const roll = randomInt(1_000_000) / 1_000_000;
       const won = roll < chance;
@@ -450,9 +449,9 @@ export function casino(ctx: CasinoContext) {
   route('POST', '/api/servers/:id/casino/backdrops/:code', ({ user, params }) => {
     const h = hearth(params[0], user.id);
     const bd = BACKDROPS.find((b) => b.id === params[1]);
-    if (!bd) throw fail(404, 'No such backdrop');
+    if (!bd) throw new HttpError(404, 'No such backdrop');
     inTransaction(db, () => {
-      if (ownsBackdrop(user.id, h, bd.id)) throw fail(400, 'You already have that one');
+      if (ownsBackdrop(user.id, h, bd.id)) throw new HttpError(400, 'You already have that one');
       take(user.id, h, bd.price);
       db.prepare('INSERT INTO casino_backdrops (user_id, server_id, backdrop_id, bought_at) VALUES (?, ?, ?, ?)').run(user.id, h, bd.id, Date.now());
       db.prepare('UPDATE casino_wallets SET backdrop = ? WHERE user_id = ? AND server_id = ?').run(bd.id, user.id, h);
@@ -465,9 +464,9 @@ export function casino(ctx: CasinoContext) {
   route('PUT', '/api/servers/:id/casino/backdrop', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
     const id = typeof body.backdrop === 'string' ? body.backdrop : null;
-    if (id !== null && !ownsBackdrop(user.id, h, id)) throw fail(400, "That backdrop isn't yours");
+    if (id !== null && !ownsBackdrop(user.id, h, id)) throw new HttpError(400, "That backdrop isn't yours");
     if (body.hearth === true) {
-      if (!ctx.can(h, user.id, 'burrow')) throw fail(403, 'Only people who can edit the hearth can put one up for everyone');
+      if (!ctx.can(h, user.id, 'burrow')) throw new HttpError(403, 'Only people who can edit the hearth can put one up for everyone');
       db.prepare('UPDATE servers SET backdrop = ? WHERE id = ?').run(id, h);
       ctx.sendServerUpdate(h);
     } else {
@@ -497,9 +496,9 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const seat = SEATS.find((x) => x.id === params[1]);
-    if (!seat) throw fail(404, 'No such seat');
+    if (!seat) throw new HttpError(404, 'No such seat');
     inTransaction(db, () => {
-      if (ownsSeat(user.id, h, seat.id)) throw fail(400, 'You already have that one');
+      if (ownsSeat(user.id, h, seat.id)) throw new HttpError(400, 'You already have that one');
       take(user.id, h, seat.price);
       db.prepare('INSERT INTO casino_seats (user_id, server_id, seat_id, bought_at) VALUES (?, ?, ?, ?)').run(user.id, h, seat.id, Date.now());
       db.prepare('UPDATE casino_wallets SET seat = ? WHERE user_id = ? AND server_id = ?').run(seat.id, user.id, h);
@@ -514,7 +513,7 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const id = typeof body.seat === 'string' ? body.seat : null;
-    if (id !== null && !ownsSeat(user.id, h, id)) throw fail(400, "That seat isn't yours");
+    if (id !== null && !ownsSeat(user.id, h, id)) throw new HttpError(400, "That seat isn't yours");
     wallet(user.id, h);
     const stored = id === 'stump' ? null : id; // the stump is what everyone has to start with
     db.prepare('UPDATE casino_wallets SET seat = ? WHERE user_id = ? AND server_id = ?').run(stored, user.id, h);
@@ -532,9 +531,9 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const pet = PETS.find((p) => p.id === params[1]);
-    if (!pet) throw fail(404, 'No such pet');
+    if (!pet) throw new HttpError(404, 'No such pet');
     inTransaction(db, () => {
-      if (db.prepare('SELECT 1 FROM casino_pets WHERE user_id = ? AND server_id = ? AND pet_id = ?').get(user.id, h, pet.id)) throw fail(400, 'You already have that one');
+      if (db.prepare('SELECT 1 FROM casino_pets WHERE user_id = ? AND server_id = ? AND pet_id = ?').get(user.id, h, pet.id)) throw new HttpError(400, 'You already have that one');
       take(user.id, h, pet.price);
       db.prepare('INSERT INTO casino_pets (user_id, server_id, pet_id, bought_at) VALUES (?, ?, ?, ?)').run(user.id, h, pet.id, Date.now());
       db.prepare('UPDATE casino_wallets SET pet = ? WHERE user_id = ? AND server_id = ?').run(pet.id, user.id, h);
@@ -549,7 +548,7 @@ export function casino(ctx: CasinoContext) {
     const h = hearth(params[0], user.id);
     play(user);
     const id = typeof body.pet === 'string' ? body.pet : null;
-    if (id !== null && !db.prepare('SELECT 1 FROM casino_pets WHERE user_id = ? AND server_id = ? AND pet_id = ?').get(user.id, h, id)) throw fail(400, "That pet isn't yours");
+    if (id !== null && !db.prepare('SELECT 1 FROM casino_pets WHERE user_id = ? AND server_id = ? AND pet_id = ?').get(user.id, h, id)) throw new HttpError(400, "That pet isn't yours");
     wallet(user.id, h);
     db.prepare('UPDATE casino_wallets SET pet = ? WHERE user_id = ? AND server_id = ?').run(id, user.id, h);
     petChanged(user.id, h, id);
@@ -639,9 +638,9 @@ export function casino(ctx: CasinoContext) {
     const w = wallet(user.id, h);
     let game = openBlackjack(w);
     if (body.action === 'deal') {
-      if (game) throw fail(400, 'Finish this hand first');
+      if (game) throw new HttpError(400, 'Finish this hand first');
       const bet = wholeChips(body.bet, 'A bet');
-      if (bet < BLACKJACK_MIN || bet > BLACKJACK_MAX) throw fail(400, `Bets are ${BLACKJACK_MIN} to ${BLACKJACK_MAX.toLocaleString('en')} chips`);
+      if (bet < BLACKJACK_MIN || bet > BLACKJACK_MAX) throw new HttpError(400, `Bets are ${BLACKJACK_MIN} to ${BLACKJACK_MAX.toLocaleString('en')} chips`);
       take(user.id, h, bet);
       const deck = ctx.deck?.() ?? shuffledDeck(6);
       const p = [deck.pop()!];
@@ -656,7 +655,7 @@ export function casino(ctx: CasinoContext) {
         settle(user.id, h, game);
       }
     } else {
-      if (!game) throw fail(400, 'Deal a hand first');
+      if (!game) throw new HttpError(400, 'Deal a hand first');
       const hand = game.hands[game.active];
       if (body.action === 'hit') {
         hand.cards.push(game.deck.pop()!);
@@ -664,7 +663,7 @@ export function casino(ctx: CasinoContext) {
       } else if (body.action === 'stand') {
         hand.done = true;
       } else if (body.action === 'double') {
-        if (hand.cards.length !== 2 || hand.splitAces) throw fail(400, 'You can only double on your first two cards');
+        if (hand.cards.length !== 2 || hand.splitAces) throw new HttpError(400, 'You can only double on your first two cards');
         take(user.id, h, hand.bet);
         hand.bet *= 2;
         hand.doubled = true;
@@ -672,12 +671,12 @@ export function casino(ctx: CasinoContext) {
         hand.done = true;
       } else if (body.action === 'split') {
         if (game.hands.length !== 1 || hand.cards.length !== 2 || cardValue(hand.cards[0]) !== cardValue(hand.cards[1]))
-          throw fail(400, 'You can split two cards of the same value, once');
+          throw new HttpError(400, 'You can split two cards of the same value, once');
         take(user.id, h, hand.bet);
         const aces = hand.cards[0][0] === 'A';
         game.hands = hand.cards.map((c) => ({ cards: [c, game!.deck.pop()!], bet: hand.bet, done: aces, doubled: false, splitAces: aces, result: '', paid: 0 }));
         game.active = 0;
-      } else throw fail(400, 'Hit, stand, double or split');
+      } else throw new HttpError(400, 'Hit, stand, double or split');
       advance(user.id, h, game);
     }
     saveBlackjack(user.id, h, game);
@@ -696,7 +695,7 @@ export function casino(ctx: CasinoContext) {
   const fireOf = (channelId: number, userId: number, what: 'poker' | 'battle' = 'poker') => {
     const channel = ctx.channelById(channelId);
     if (!channel || channel.kind !== 'voice' || ctx.inVoice.get(userId) !== channelId)
-      throw fail(400, what === 'poker' ? 'Join the fire to play poker there' : 'Join the fire to battle there');
+      throw new HttpError(400, what === 'poker' ? 'Join the fire to play poker there' : 'Join the fire to battle there');
     return channel;
   };
   const tableEvent = (channelId: number, userId: number) => {
@@ -745,7 +744,7 @@ export function casino(ctx: CasinoContext) {
     try {
       return fn();
     } catch (err) {
-      if (err instanceof Error && err.constructor === Error) throw fail(400, err.message);
+      if (err instanceof Error && err.constructor === Error) throw new HttpError(400, err.message);
       throw err;
     }
   };
@@ -756,12 +755,12 @@ export function casino(ctx: CasinoContext) {
     const action = String(body.action);
     if (action === 'sit') {
       const other = atTable(user.id);
-      if (other !== undefined) throw fail(400, other === channel.id ? "You're already at this table" : "You're already at a table at another fire");
+      if (other !== undefined) throw new HttpError(400, other === channel.id ? "You're already at this table" : "You're already at a table at another fire");
       const chips = wholeChips(body.buyIn, 'A buy-in');
-      if (chips < POKER.minBuyIn || chips > POKER.maxBuyIn) throw fail(400, `Buy in for ${POKER.minBuyIn} to ${POKER.maxBuyIn.toLocaleString('en')} chips`);
+      if (chips < POKER.minBuyIn || chips > POKER.maxBuyIn) throw new HttpError(400, `Buy in for ${POKER.minBuyIn} to ${POKER.maxBuyIn.toLocaleString('en')} chips`);
       const seat = Number(body.seat);
       const t = tableOf(channel.id);
-      if (!Number.isInteger(seat) || seat < 0 || seat >= MAX_SEATS || t.seats[seat]) throw fail(400, 'That seat is taken');
+      if (!Number.isInteger(seat) || seat < 0 || seat >= MAX_SEATS || t.seats[seat]) throw new HttpError(400, 'That seat is taken');
       take(user.id, channel.serverId, chips);
       try {
         tableRule(() => t.sit(user.id, seat, chips));
@@ -775,22 +774,22 @@ export function casino(ctx: CasinoContext) {
     } else if (action === 'add') {
       const t = tables.get(channel.id);
       const s = t?.seats[t.seatOf(user.id)];
-      if (!t || !s) throw fail(400, "You aren't at this table");
+      if (!t || !s) throw new HttpError(400, "You aren't at this table");
       const chips = wholeChips(body.chips, 'Chips');
-      if (s.stack + chips > POKER.maxBuyIn) throw fail(400, `You can have up to ${POKER.maxBuyIn.toLocaleString('en')} chips at the table`);
-      if (t.hand && !t.hand.done && s.inHand) throw fail(400, 'Wait for this hand to finish');
+      if (s.stack + chips > POKER.maxBuyIn) throw new HttpError(400, `You can have up to ${POKER.maxBuyIn.toLocaleString('en')} chips at the table`);
+      if (t.hand && !t.hand.done && s.inHand) throw new HttpError(400, 'Wait for this hand to finish');
       take(user.id, channel.serverId, chips);
       tableRule(() => t.addChips(user.id, chips));
       walletChanged(user.id, channel.serverId);
     } else if (action === 'sitout' || action === 'back') {
       const t = tables.get(channel.id);
-      if (!t) throw fail(400, "You aren't at this table");
+      if (!t) throw new HttpError(400, "You aren't at this table");
       tableRule(() => t.setSittingOut(user.id, action === 'sitout'));
     } else if (['fold', 'check', 'call', 'raise', 'allin'].includes(action)) {
       const t = tables.get(channel.id);
-      if (!t) throw fail(400, 'No hand going');
+      if (!t) throw new HttpError(400, 'No hand going');
       tableRule(() => t.act(user.id, { action: action as Action['action'], to: Number(body.to) }));
-    } else throw fail(400, 'Unknown move');
+    } else throw new HttpError(400, 'Unknown move');
     return { ok: true };
   });
 
@@ -864,10 +863,10 @@ export function casino(ctx: CasinoContext) {
   const lobbyOf = (body: Json) => {
     const mode: Battle['mode'] = body.mode === '2v2' ? '2v2' : 'ffa';
     const players = mode === '2v2' ? 4 : Number(body.players);
-    if (![2, 3, 4].includes(players)) throw fail(400, 'A battle is for 2 to 4 players');
+    if (![2, 3, 4].includes(players)) throw new HttpError(400, 'A battle is for 2 to 4 players');
     const cases = Array.isArray(body.cases) ? body.cases.map(String) : [];
-    if (!cases.length || cases.length > BATTLE_MAX_ROUNDS) throw fail(400, `Pick 1 to ${BATTLE_MAX_ROUNDS} cases`);
-    if (cases.some((id) => !CASES.some((c) => c.id === id))) throw fail(400, "That case isn't here");
+    if (!cases.length || cases.length > BATTLE_MAX_ROUNDS) throw new HttpError(400, `Pick 1 to ${BATTLE_MAX_ROUNDS} cases`);
+    if (cases.some((id) => !CASES.some((c) => c.id === id))) throw new HttpError(400, "That case isn't here");
     const cost = cases.reduce((n, id) => n + CASES.find((c) => c.id === id)!.price, 0);
     return { mode, players, cases, cost };
   };
@@ -875,13 +874,13 @@ export function casino(ctx: CasinoContext) {
   const editBattle = (b: Battle, lobby: ReturnType<typeof lobbyOf>) => {
     const people = b.seats.flatMap((s, i) => (s?.userId ? [{ i, userId: s.userId }] : []));
     const cut = people.find((p) => p.i >= lobby.players);
-    if (cut) throw fail(400, `${nameOf(cut.userId)} would lose their seat. Remove them first.`);
+    if (cut) throw new HttpError(400, `${nameOf(cut.userId)} would lose their seat. Remove them first.`);
     const who = (userId: number) => (userId === b.creator ? "You don't" : `${nameOf(userId)} doesn't`);
     for (const { userId } of people) {
       try {
         roomFor(userId, b.serverId, lobby.cases.length * lobby.players);
       } catch {
-        throw fail(400, `${who(userId)} have room for that many skins.`);
+        throw new HttpError(400, `${who(userId)} have room for that many skins.`);
       }
     }
     const more = lobby.cost - b.cost;
@@ -891,7 +890,7 @@ export function casino(ctx: CasinoContext) {
           try {
             hold(userId, b.serverId, more);
           } catch {
-            throw fail(400, `${who(userId)} have enough chips for that.`);
+            throw new HttpError(400, `${who(userId)} have enough chips for that.`);
           }
         } else if (more < 0) unhold(userId, b.serverId, -more);
       }
@@ -951,7 +950,7 @@ export function casino(ctx: CasinoContext) {
     play(user);
     const { id: channelId, serverId } = fireOf(Number(params[0]), user.id, 'battle');
     const userId = user.id;
-    if (battleOf(userId)) throw fail(400, "You're already waiting in a battle");
+    if (battleOf(userId)) throw new HttpError(400, "You're already waiting in a battle");
     const { mode, players, cases, cost } = lobbyOf(body);
     roomFor(userId, serverId, cases.length * players);
     hold(userId, serverId, cost);
@@ -969,30 +968,30 @@ export function casino(ctx: CasinoContext) {
     play(user);
     const channel = fireOf(Number(params[0]), user.id, 'battle');
     const b = battles.get(Number(params[1]));
-    if (!b || b.channelId !== channel.id) throw fail(404, 'That battle is over');
+    if (!b || b.channelId !== channel.id) throw new HttpError(404, 'That battle is over');
     const action = String(body.action);
     if (action === 'replay') return { battle: battleView(replayBattle(b, user.id)) };
-    if (b.startedAt) throw fail(400, 'That battle has started');
+    if (b.startedAt) throw new HttpError(400, 'That battle has started');
     const seat = Number(body.seat);
     const freeSeat = () => {
-      if (!Number.isInteger(seat) || seat < 0 || seat >= b.seats.length || b.seats[seat]) throw fail(400, 'That seat is taken');
+      if (!Number.isInteger(seat) || seat < 0 || seat >= b.seats.length || b.seats[seat]) throw new HttpError(400, 'That seat is taken');
     };
     if (action === 'join') {
-      if (battleOf(user.id)) throw fail(400, "You're already waiting in a battle");
+      if (battleOf(user.id)) throw new HttpError(400, "You're already waiting in a battle");
       freeSeat();
       roomFor(user.id, b.serverId, b.cases.length * b.seats.length);
       hold(user.id, b.serverId, b.cost);
       b.seats[seat] = { userId: user.id, bot: null, rolls: [] };
       walletChanged(user.id, b.serverId);
     } else if (action === 'bot') {
-      if (b.creator !== user.id) throw fail(403, 'Only whoever started the battle can add bots');
+      if (b.creator !== user.id) throw new HttpError(403, 'Only whoever started the battle can add bots');
       freeSeat();
       const used = new Set(b.seats.map((s) => s?.bot));
       b.seats[seat] = { userId: null, bot: BOTS.find((n) => !used.has(n)) ?? 'Bot', rolls: [] };
     } else if (action === 'kick') {
-      if (b.creator !== user.id) throw fail(403, 'Only whoever started the battle can do that');
+      if (b.creator !== user.id) throw new HttpError(403, 'Only whoever started the battle can do that');
       const s = b.seats[seat];
-      if (!s || s.userId === user.id) throw fail(400, 'Nobody to remove there');
+      if (!s || s.userId === user.id) throw new HttpError(400, 'Nobody to remove there');
       if (s.userId !== null) {
         leaveBattle(b, s.userId);
         return { ok: true };
@@ -1002,13 +1001,13 @@ export function casino(ctx: CasinoContext) {
       leaveBattle(b, user.id);
       return { ok: true };
     } else if (action === 'edit') {
-      if (b.creator !== user.id) throw fail(403, 'Only whoever started the battle can change it');
+      if (b.creator !== user.id) throw new HttpError(403, 'Only whoever started the battle can change it');
       editBattle(b, lobbyOf(body));
     } else if (action === 'start') {
-      if (b.creator !== user.id) throw fail(403, 'Only whoever started the battle can start it');
-      if (!b.seats.every(Boolean)) throw fail(400, 'Fill every seat first: wait for someone to join, or add a bot.');
+      if (b.creator !== user.id) throw new HttpError(403, 'Only whoever started the battle can start it');
+      if (!b.seats.every(Boolean)) throw new HttpError(400, 'Fill every seat first: wait for someone to join, or add a bot.');
       startBattle(b);
-    } else throw fail(400, 'Unknown move');
+    } else throw new HttpError(400, 'Unknown move');
     battlesChanged(channel.id);
     return { ok: true };
   });
@@ -1019,11 +1018,11 @@ export function casino(ctx: CasinoContext) {
    * joining (they can leave before it starts); the rest of the seats are open. The bots come back.
    */
   function replayBattle(old: Battle, userId: number) {
-    if (!old.startedAt) throw fail(400, "That battle hasn't started");
-    if (!old.seats.some((s) => s?.userId === userId)) throw fail(403, 'Only players in that battle can replay it');
+    if (!old.startedAt) throw new HttpError(400, "That battle hasn't started");
+    if (!old.seats.some((s) => s?.userId === userId)) throw new HttpError(403, 'Only players in that battle can replay it');
     const again = old.replayId ? battles.get(old.replayId) : undefined;
-    if (again && !again.startedAt) throw fail(400, "It's already set up again");
-    if (battleOf(userId)) throw fail(400, "You're already waiting in a battle");
+    if (again && !again.startedAt) throw new HttpError(400, "It's already set up again");
+    if (battleOf(userId)) throw new HttpError(400, "You're already waiting in a battle");
     const size = old.cases.length * old.seats.length;
     roomFor(userId, old.serverId, size);
     const b: Battle = {

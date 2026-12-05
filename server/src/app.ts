@@ -547,6 +547,11 @@ export function createApp(opts: AppOptions): Server {
       speaking: voiceSpeaking, listeners: voiceListeners, ...(voiceJoint ? { joint: voiceJoint } : {}),
     };
   };
+  /** Tells everyone who can see a fire who is at it now. */
+  const sendVoiceState = (channelId: number) => {
+    const channel = channelById(channelId);
+    if (channel) broadcastToChannel(channel, voiceStateEvent(channelId));
+  };
   const sendTo = (userIds: Iterable<number>, event: Json) => {
     const data = JSON.stringify(event);
     for (const id of userIds) for (const ws of sockets.get(id) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -858,24 +863,24 @@ export function createApp(opts: AppOptions): Server {
     routes.push({ method, pattern: new RegExp('^' + path.replace(/:code/g, '([\\w-]+)').replace(/:\w+/g, '(\\d+)') + '$'), auth, handler });
 
   const admin = hosting({
-    db, rawDb: opts.db, route, fail: (status, message) => new HttpError(status, message),
+    db, rawDb: opts.db, route,
     hosting: opts.hosting, registrationCode: opts.registrationCode, uploadDir: opts.uploadDir, publicUrl: opts.publicUrl,
     online, inVoice,
     signOut: (userId) => signOutOthers(userId, null, 'Signed out'),
     deleteAccount: (userId, deleteMessages) => deleteAccount(userById(userId)!, deleteMessages),
   });
   const fun = extras({
-    db, route, fail: (status, message) => new HttpError(status, message),
+    db, route,
     isMember, can, canSee, channelById, inVoice, sendServerUpdate, broadcastToChannel,
     allowed: (serverId, user, perm) => allowed(serverId, user as User, perm),
     userChanged: (userId) => userChanged(userId),
   });
   recap({
-    db, route, fail: (status, message) => new HttpError(status, message),
+    db, route,
     isMember, canSee, channelById, inVoice, usersInVoice, broadcastToChannel,
   });
   trivia({
-    db, route, fail: (status, message) => new HttpError(status, message), isMember, can,
+    db, route, isMember, can,
     isBurrow: (serverId) => isBurrow(serverId),
     packDir: opts.triviaDir ?? fileURLToPath(new URL('../trivia/', import.meta.url)),
   });
@@ -1217,10 +1222,7 @@ export function createApp(opts: AppOptions): Server {
     audit: (...a) => audit(...a),
     serverKind: (...a) => serverKind(...a),
     hearthOnline: (serverId) => serverMemberIds(serverId).some((id) => online.has(id)),
-    voiceChanged: (channelId) => {
-      const channel = channelById(channelId);
-      if (channel) broadcastToChannel(channel, voiceStateEvent(channelId));
-    },
+    voiceChanged: sendVoiceState,
     sendTo,
     clipsAt: (channelId) => tapes?.stateFor(channelId) ?? null,
     clipsAnswer: (...a) => tapes?.guestAnswer(...a),
@@ -1329,16 +1331,17 @@ export function createApp(opts: AppOptions): Server {
 
   // ---- listen together
 
+  /** Whether someone may run things at a hearth's fires (end a clip, a movie, a song for everyone): its 'voice' permission. */
+  const canRunFire = (serverId: number | undefined, userId: number) =>
+    serverId !== undefined && isBurrow(serverId) && can(serverId, userId, 'voice');
+
   // ---- clips at the fire: only with everyone's yes, recorded by each person's own app
   const tapes = opts.voice && opts.uploadDir && opts.tapes !== false
     ? fireTapes({
         db, dir: join(opts.uploadDir, 'tapes'), options: opts.tapes ?? {}, minFreeDisk: opts.minFreeDiskBytes ?? 2 * 1024 ** 3,
         route, canSee, channelById, usersInVoice, inVoice, sendTo, nameIn, userByToken: (t) => userByToken(t),
-        isBoss: (channelId, userId) => {
-          const channel = channelById(channelId);
-          return !!channel && serverKind(channel.serverId) === 'burrow' && !!standing(channel.serverId, userId)?.perms.has('voice');
-        },
-        isHearth: (serverId) => serverKind(serverId) === 'burrow',
+        isBoss: (channelId, userId) => canRunFire(channelById(channelId)?.serverId, userId),
+        isHearth: (serverId) => isBurrow(serverId),
         guestsAt: (channelId) => joint_.guestIds(channelId),
         guestName: (channelId, id) => joint_.guestName(channelId, id),
       })
@@ -1357,14 +1360,10 @@ export function createApp(opts: AppOptions): Server {
 
   const listen = listenTogether({
     inVoice, usersInVoice, sendTo,
-    isBoss: (channelId, userId) => {
-      const channel = channelById(channelId);
-      return !!channel && serverKind(channel.serverId) === 'burrow' && !!standing(channel.serverId, userId)?.perms.has('voice');
-    },
+    isBoss: (channelId, userId) => canRunFire(channelById(channelId)?.serverId, userId),
     // Named the way link previews are, so not at all when those are off.
     videoTitle: async (videoId) => (previewOpts ? (await fetchEmbed(`https://www.youtube.com/watch?v=${videoId}`, previewOpts))?.title : undefined),
     active: (userId, t) => lastActive.set(userId, t),
-    fail: (status, message) => new HttpError(status, message),
   });
 
   // ---- the movie theater at the fire (theater.ts)
@@ -1372,7 +1371,7 @@ export function createApp(opts: AppOptions): Server {
   const movies = theater({
     db, opts, now, route, channelById, inVoice, usersInVoice, sendTo, isMember,
     canShareFiles: (serverId, userId) => uploadLimitFor(serverId, userId) > 0,
-    isBoss: (serverId, userId) => serverKind(serverId) === 'burrow' && !!standing(serverId, userId)?.perms.has('voice'),
+    isBoss: canRunFire,
     uploader: (...a) => uploader(...a),
     roomOnDisk: (...a) => roomOnDisk(...a),
     active: (userId, t) => lastActive.set(userId, t),
@@ -1381,7 +1380,7 @@ export function createApp(opts: AppOptions): Server {
   // ---- the hearth league (league.ts): a season of points a month from the games, fishing and the casino
 
   const hearthLeague = league({
-    db, route, fail: (status, message) => new HttpError(status, message), isMember, can, channelById, sendServerUpdate,
+    db, route, isMember, can, channelById, sendServerUpdate,
     isBurrow: (serverId) => isBurrow(serverId),
     now: opts.league?.now,
   });
@@ -1392,7 +1391,7 @@ export function createApp(opts: AppOptions): Server {
   const lamps = lanterns({ canSee, channelById, checkTries, db, failedTry, now, route, speaking, usersInVoice });
 
   const games = fireGames({
-    inVoice, usersInVoice, sendTo, fail: (status, message) => new HttpError(status, message),
+    inVoice, usersInVoice, sendTo,
     result: (channelId, game, players, standings) => {
       const got = hearthLeague.gameResult(channelId, game, players, standings);
       // Everyone who scored hears how many points it was.
@@ -1408,7 +1407,7 @@ export function createApp(opts: AppOptions): Server {
   // ---- the casino (casino.ts): chips, blackjack, slots, cases, and a hold 'em table at each fire
 
   const casinoTables = casino({
-    db, route, fail: (status, message) => new HttpError(status, message),
+    db, route,
     channelById, inVoice, usersInVoice, isMember, serverMemberIds, sendTo, can, sendServerUpdate,
     isOnline: (userId) => sockets.has(userId),
     won: (serverId, userId, what) => hearthLeague.casinoWin(serverId, userId, what),
@@ -1418,7 +1417,7 @@ export function createApp(opts: AppOptions): Server {
   // ---- Fireside Angler (fishing.ts): the fishing game's save, per person per hearth
 
   fishing({
-    db, route, fail: (status, message) => new HttpError(status, message), isMember,
+    db, route, isMember,
     placed: (serverId, places) => hearthLeague.derbyPlaced(serverId, places),
     saved: (...a) => camping.fishSaved(...a),
   });
@@ -1433,11 +1432,9 @@ export function createApp(opts: AppOptions): Server {
     db, opts, route, canSee, channelById, visibleRoom, usersInVoice, inVoice,
     dmBlockCheck: (...a) => dmBlockCheck(...a),
     isJoint: (channelId) => !!joint_.voiceExtra(channelId),
+    mapOn: (...a) => hearthMap.mapOn(...a),
     standsAt: (...a) => hearthMap.standsAt(...a),
-    changed: (channelId) => {
-      const channel = channelById(channelId);
-      if (channel) broadcastToChannel(channel, voiceStateEvent(channelId));
-    },
+    changed: sendVoiceState,
   });
 
   // ---- The camp grows (camp.ts): builds on the hearth map from time at the fires, games and fish

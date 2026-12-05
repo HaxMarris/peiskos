@@ -239,6 +239,18 @@ async function showAuth() {
   if (resetLinkToken && !isApp) showResetLink();
 }
 
+// Macs: Apple chips (M1 and later) by default, and a separate build for older Intel Macs.
+const DOWNLOAD_ENDS = { win: '.exe', mac: '-arm64.dmg', intel: '-x64.dmg', linux: '.AppImage', android: '.apk' };
+/** The latest release from GitHub, as a function that finds its download for 'win', 'mac', 'intel', 'linux' or 'android'. */
+function latestDownloads() {
+  return fetch('https://api.github.com/repos/HaxMarris/peiskos/releases/latest')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((release) => {
+      const assets = release?.assets ?? [];
+      return (os) => assets.find((f) => f.name.endsWith(DOWNLOAD_ENDS[os])) ?? (os === 'mac' ? assets.find((f) => f.name.endsWith('.dmg')) : null) ?? null;
+    });
+}
+
 // Download buttons for the desktop app, on the web only. They open the latest release page,
 // and point straight at each installer once GitHub says what the files are called.
 let desktopLinksLoaded = false;
@@ -261,12 +273,8 @@ function showDesktopDownloads() {
   }
   if (desktopLinksLoaded) return;
   desktopLinksLoaded = true;
-  fetch('https://api.github.com/repos/HaxMarris/peiskos/releases/latest')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((release) => {
-      // Macs: Apple chips (M1 and later) by default, and a separate build for older Intel Macs.
-      const ends = { win: '.exe', mac: '-arm64.dmg', intel: '-x64.dmg', linux: '.AppImage' };
-      const find = (os) => release?.assets?.find((f) => f.name.endsWith(ends[os])) ?? (os === 'mac' ? release?.assets?.find((f) => f.name.endsWith('.dmg')) : null);
+  latestDownloads()
+    .then((find) => {
       for (const a of box.querySelectorAll('a[data-os]')) {
         const file = find(a.dataset.os);
         if (file) a.href = file.browser_download_url;

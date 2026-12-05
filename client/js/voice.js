@@ -7,7 +7,6 @@
 // Audio goes through LiveKit, which runs next to the Peiskos server. Peiskos hands out
 // a token for the room, and tells everyone in the burrow who has joined.
 
-const SPEAKER_ICON = '<svg viewBox="0 0 24 24" class="voice-icon"><path d="M4 9h4l5-4v14l-5-4H4V9Zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Zm-2.5-8.8v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/></svg>';
 const MUTED_ICON = '<svg viewBox="0 0 24 24" class="muted-icon" aria-label="Muted"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm6-3a6 6 0 0 1-.6 2.6l1.5 1.5A8 8 0 0 0 20 11h-2ZM3.3 2 2 3.3l16.7 16.7 1.3-1.3L3.3 2ZM6 11H4a8 8 0 0 0 7 7.9V22h2v-3.1c.8-.1 1.5-.3 2.2-.6l-1.6-1.6A6 6 0 0 1 6 11Z"/></svg>';
 /** Shown beside someone whose call is getting through badly. */
 const WEAK_ICON = '<svg viewBox="0 0 24 24" class="weak-icon" role="img" aria-label="Weak connection"><title>Weak connection</title><path d="M3 17h3v4H3v-4Z"/><path d="M8.5 13h3v8h-3v-8Zm5.5-4h3v12h-3V9Zm5.5-5h3v17h-3V4Z" opacity=".3"/></svg>';
