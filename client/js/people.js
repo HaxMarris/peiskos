@@ -365,7 +365,7 @@ const authorName = (m) => {
 function dmPreview(s) {
   const l = s.last;
   if (!l || isBlocked(l.authorId)) return '';
-  const text = l.text
+  const text = namedMentions(l.text)
     .replace(/\|\|[\s\S]*?\|\|/g, 'spoiler')
     .replace(/<a?:(\w+):\d+>/g, ':$1:')
     .replace(/```[\s\S]*?(```|$)/g, 'code')
@@ -1019,7 +1019,7 @@ function renderReplyQuote(r) {
     q.innerHTML = '<span class="muted">Original message was deleted</span>';
     return q;
   }
-  const snippet = r.content ? r.content.replace(/\s+/g, ' ') : (r.hasAttachments ? 'Sent a file' : '');
+  const snippet = r.content ? namedMentions(r.content).replace(/\s+/g, ' ') : (r.hasAttachments ? 'Sent a file' : '');
   q.innerHTML = `<span class="reply-author">@${escapeHtml(r.author)}</span><span class="reply-text">${escapeHtml(snippet)}</span>`;
   q.title = 'Jump to message';
   q.onclick = () => {
