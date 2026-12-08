@@ -793,14 +793,14 @@ document.addEventListener('touchend', () => {
     chat.classList.remove('dragging');
     const app = $('#app');
     if (s.dx > 70) {
-      // Finish the slide, then show the rooms. They're already in place, so they don't slide in again.
+      // Finish the slide, then show the rooms. They're already in place, so they don't slide in again
+      // (`swiped` stays until you leave the rooms: taking it off sooner would start the slide-in late).
       chat.style.transform = 'translateX(100%)';
       peekEnd = setTimeout(() => {
         app.classList.add('swiped');
         showView('rooms');
         app.classList.remove('peek-back');
         chat.style.transform = '';
-        peekEnd = setTimeout(() => app.classList.remove('swiped'), 300);
       }, 160);
       return;
     }
