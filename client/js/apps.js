@@ -509,6 +509,19 @@ if (isPhoneApp) document.documentElement.classList.add(`${phonePlatform}-app`);
 // bar, and keeps clear of them itself. (Android keeps the page between its bars instead.)
 if (isPhoneApp) $('meta[name=viewport]').content = `width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no${phonePlatform === 'ios' ? ', viewport-fit=cover' : ''}`;
 
+// On iPhones the keyboard slides up over the page, and the page gets shorter in step with it (the
+// --kb height, eased in style.css), so the message box rides up with the keyboard. Letting the app
+// shell resize the page instead waits for the keyboard to finish, then jumps.
+if (phonePlatform === 'ios') {
+  const root = document.documentElement;
+  const keyboard = (height) => {
+    root.style.setProperty('--kb', `${height}px`);
+    root.classList.toggle('kb-open', height > 0);
+  };
+  addEventListener('keyboardWillShow', (e) => keyboard(Math.max(0, Math.round(e.keyboardHeight) || 0)));
+  addEventListener('keyboardWillHide', () => keyboard(0));
+}
+
 /** A small tap you can feel, for buttons that change something: mute, send, a reaction. */
 function haptic(style = 'LIGHT') {
   if (isPhoneApp) native('Haptics', 'impact', { style }).catch(() => {});
@@ -724,6 +737,7 @@ function openAppPushAlert() {
 // to the rooms, and left or right along a room's header for the next or previous room.
 
 let swipe = null;
+let peekEnd = 0;
 document.addEventListener('touchstart', (e) => {
   if (!isPhone() || e.touches.length !== 1) return (swipe = null);
   const t = e.touches[0];
@@ -751,6 +765,12 @@ document.addEventListener('touchmove', (e) => {
   // Going back: the room slides away under the finger, like a page turning.
   if (swipe.edge) {
     const chat = $('.chat');
+    if (!chat.classList.contains('dragging')) {
+      // The room list shows underneath while the room slides off it, and the keyboard goes.
+      clearTimeout(peekEnd);
+      $('#app').classList.add('peek-back');
+      if (chat.contains(document.activeElement)) document.activeElement.blur();
+    }
     chat.classList.add('dragging');
     chat.style.transform = `translateX(${Math.max(dx, 0)}px)`;
   }
@@ -771,12 +791,21 @@ document.addEventListener('touchend', () => {
   if (s.edge) {
     const chat = $('.chat');
     chat.classList.remove('dragging');
+    const app = $('#app');
     if (s.dx > 70) {
-      // Finish the slide, then show the rooms.
+      // Finish the slide, then show the rooms. They're already in place, so they don't slide in again.
       chat.style.transform = 'translateX(100%)';
-      return setTimeout(() => { showView('rooms'); chat.style.transform = ''; }, 160);
+      peekEnd = setTimeout(() => {
+        app.classList.add('swiped');
+        showView('rooms');
+        app.classList.remove('peek-back');
+        chat.style.transform = '';
+        peekEnd = setTimeout(() => app.classList.remove('swiped'), 300);
+      }, 160);
+      return;
     }
     chat.style.transform = '';
+    peekEnd = setTimeout(() => app.classList.remove('peek-back'), 170);
     return;
   }
   if (s.line && s.dx > 70) {
@@ -788,7 +817,7 @@ document.addEventListener('touchend', () => {
 });
 document.addEventListener('touchcancel', () => {
   if (swipe?.line) { swipe.line.classList.remove('dragging'); swipe.line.style.transform = ''; }
-  if (swipe?.edge) { $('.chat').classList.remove('dragging'); $('.chat').style.transform = ''; }
+  if (swipe?.edge) { $('.chat').classList.remove('dragging'); $('.chat').style.transform = ''; $('#app').classList.remove('peek-back'); }
   swipe = null;
 });
 
