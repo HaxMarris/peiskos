@@ -57,9 +57,30 @@ function pingsMe(m) {
   return !!p.roles?.some((id) => mine.includes(id));
 }
 
+// Messages keep @username, which is what pings someone and what older apps show. On screen the
+// mention reads as the person is called now: their nickname in this hearth, else their display name.
+function mentionedPerson(username) {
+  const u = username.toLowerCase();
+  const same = (m) => !m.deleted && m.username?.toLowerCase() === u;
+  const here = state.servers.get(state.serverId)?.members?.find(same);
+  if (here) return here;
+  if (state.me && same(state.me)) return state.me;
+  for (const s of state.servers.values()) {
+    const m = s.members?.find(same);
+    if (m) return { ...m, nickname: null }; // a nickname belongs to its own hearth
+  }
+  return null;
+}
+const MENTION_RE = /(^|\s)@([\w.-]*[\w-])/g; // a full stop after it ends the sentence
+/** @username written as @Name, for plain-text previews. */
+const namedMentions = (text) => text.replace(MENTION_RE, (all, pre, u) => {
+  const p = mentionedPerson(u);
+  return p ? `${pre}@${nameOfPerson(p)}` : all;
+});
+
 /** Message text without markup, for notifications and previews. */
 function plainText(text) {
-  return emojiToNames(text ?? '').replace(/\|\|(.+?)\|\|/g, '(spoiler)').replace(/[*_~`>#]/g, '').replace(/\s+/g, ' ').trim();
+  return emojiToNames(namedMentions(text ?? '')).replace(/\|\|(.+?)\|\|/g, '(spoiler)').replace(/[*_~`>#]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 // Threads show under the room they hang off: the open one, unread ones, and ones active in the last few days.
@@ -972,7 +993,10 @@ function formatContent(text) {
     .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*[^\s_])_(?!\w)/g, '$1<i>$2</i>')
     .replace(/~~(.+?)~~/g, '<s>$1</s>')
     .replace(/\|\|(.+?)\|\|/g, '<span class="spoiler" tabindex="0" title="Spoiler: click to show">$1</span>')
-    .replace(/(^|\s)@([\w.-]*[\w-])/g, '$1<span class="mention">@$2</span>'); // a full stop after it ends the sentence
+    .replace(MENTION_RE, (_, pre, u) => {
+      const p = mentionedPerson(u);
+      return pre + stash(p ? `<span class="mention" title="@${u}">@${escapeHtml(nameOfPerson(p))}</span>` : `<span class="mention">@${u}</span>`);
+    });
   const escaped = escapeHtml(text)
     .replace(/```(?:([\w+#.-]{1,20})\n|\n)?([\s\S]*?)```/g, (_, lang, code) => stash(`<pre><code>${highlight(code.replace(/\n$/, ''), lang)}</code></pre>`))
     .replace(/`([^`\n]+)`/g, (_, code) => stash(`<code>${code}</code>`));

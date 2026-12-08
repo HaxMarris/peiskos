@@ -65,6 +65,32 @@ test('a room: messages arrive live, and replies, edits, reactions and deleting r
   noErrors(seats);
 });
 
+test('an @mention shows the name the person goes by now, and keeps pinging them by username', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya', 'Theo']);
+  const seats = [];
+  closeWhenDone(t, seats);
+  const [maya, theo] = [await openApp(server.base, hearth.people[0]), await openApp(server.base, hearth.people[1])];
+  seats.push(maya, theo);
+  await openRoom(maya, hearth.id, 'general');
+  await openRoom(theo, hearth.id, 'general');
+  const theoUsername = await theo.page.evaluate(() => state.me.username);
+
+  // Maya picks Theo from the list; the message keeps his username, and shows his name.
+  await composer(maya).fill('see you there @the');
+  await maya.page.locator('#mention-box .mention-option', { hasText: 'Theo' }).click();
+  assert.equal(await composer(maya).inputValue(), `see you there @${theoUsername} `);
+  await composer(maya).press('Enter');
+  const mention = (seat) => line(seat, 'see you there').locator('.mention');
+  await sees(mention(maya), '@Theo');
+  assert.equal(await mention(maya).getAttribute('title'), `@${theoUsername}`);
+  await until(() => theo.page.locator('#messages .line.mentions-me', { hasText: 'see you there' }).count(), 'the mention to ping Theo');
+
+  // Theo changes the name people see; the old message follows it.
+  await call(server.base, '/api/me', { body: { displayName: 'Teddy' }, token: hearth.people[1].token, method: 'PATCH' });
+  await sees(mention(maya), '@Teddy');
+  noErrors(seats);
+});
+
 test('a pasted screenshot: tried again when an upload is cut off, and Retry on the chip', async (t) => {
   const hearth = await makeHearth(server.base, ['Lena', 'Kai']);
   const seats = [];

@@ -11,7 +11,7 @@ go by.
 
 | File | What it plays |
 | --- | --- |
-| `chat.test.mjs` | A room (send, reply, edit, react, delete), a direct message, sitting at the fire and muting, and Fireside Angler opening |
+| `chat.test.mjs` | A room (send, reply, edit, react, delete), an @mention showing the current name, a direct message, sitting at the fire and muting, and Fireside Angler opening |
 | `fire.test.mjs` | The game picker and the fire's game bar: start, join, full, leave, the host ending it. A Melon Bomber match reaching a second player. |
 | `fire-event.test.mjs` | An event on now at a fire: the lights and banner, a seat kept for someone going, the sidebar saying where it's on |
 | `meetup.test.mjs` | An event with a meeting place: sharing where you are on the way, others seeing how far off, sharing turning off on arrival |
