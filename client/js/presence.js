@@ -771,7 +771,15 @@ function openSounds(serverId) {
 // frame, controlled with the messages its embed understands (no YouTube script runs in Peiskos).
 
 const LISTEN_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3h-6Z"/></svg>';
-let listen = null; // { channelId, state, at, frame, ready, time, playerState, hidden }
+let listen = null; // { channelId, state, at, frame, ready, time, playerState, hidden, heard, stalledSince, blocked, needTap, error, seekedAt, handshake }
+// Browsers only let a video start with sound after a tap. Whoever puts a video on just tapped;
+// everyone else's player is opened by a message from Peiskos, so it can be refused. Playing but
+// not started for this long, it asks for a tap.
+const LISTEN_STALL_MS = 4000;
+// Off by more than this, a playing video is moved back in step, but not while it's still loading
+// and not more often than every few seconds: on a slow connection each move starts loading again.
+const LISTEN_DRIFT_S = 3;
+const LISTEN_SEEK_GAP_MS = 5000;
 
 /** The video id from a YouTube link (watch, youtu.be, shorts, music, embed) or a bare id. */
 function youtubeId(text) {
@@ -842,9 +850,8 @@ function onListenState(ev) {
 
 function loadListenFrame() {
   const st = listen.state;
-  listen.ready = false;
-  listen.time = null;
-  listen.titleSent = false;
+  clearInterval(listen.handshake);
+  Object.assign(listen, { ready: false, time: null, titleSent: false, heard: false, playerState: undefined, stalledSince: null, blocked: false, needTap: false, error: null, seekedAt: 0 });
   const frame = document.createElement('iframe');
   frame.className = 'listen-frame';
   frame.allow = 'autoplay; encrypted-media';
@@ -854,8 +861,17 @@ function loadListenFrame() {
   const start = Math.floor(listenTarget());
   frame.src = `https://www.youtube-nocookie.com/embed/${st.videoId}?enablejsapi=1&controls=0&disablekb=1&playsinline=1&rel=0&autoplay=${st.playing ? 1 : 0}&start=${start}`;
   frame.onload = () => {
-    // Asks the player to start sending its state.
-    frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'burrow', channel: 'widget' }), '*');
+    // Asks the player to start sending its state, and keeps asking until it answers: the first ask
+    // can arrive before the player is ready for it (YouTube's own script asks the same way).
+    const ask = () => { frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'burrow', channel: 'widget' }), '*'); };
+    ask();
+    let tries = 0;
+    clearInterval(listen?.handshake);
+    const handshake = setInterval(() => {
+      if (listen?.frame !== frame || listen.heard || ++tries > 60) return clearInterval(handshake);
+      ask();
+    }, 250);
+    if (listen) listen.handshake = handshake;
     setTimeout(() => syncListen(true), 500);
   };
   listen.frame = frame;
@@ -874,15 +890,74 @@ function syncListen(force = false) {
   playerCommand('setVolume', [Math.round((state.voice?.deafened ? 0 : voicePrefs.listenVolume * voicePrefs.outputVolume) * 100)]);
   if (st.playing && listen.playerState !== 1 && listen.playerState !== 3) playerCommand('playVideo');
   if (!st.playing && listen.playerState === 1) playerCommand('pauseVideo');
-  if (listen.time !== null && (force || st.playing) && Math.abs(listen.time - target) > 1.5) playerCommand('seekTo', [target, true]);
+  if (listen.time === null) return;
+  const off = Math.abs(listen.time - target);
+  const now = performance.now();
+  // Someone paused, played or moved it (force): follow right away. Otherwise only correct a
+  // drift, and leave a player that's still loading alone.
+  const move = force
+    ? off > 1.5
+    : st.playing && listen.playerState !== 3 && off > LISTEN_DRIFT_S && now - listen.seekedAt > LISTEN_SEEK_GAP_MS;
+  if (!move) return;
+  listen.seekedAt = now;
+  playerCommand('seekTo', [target, true]);
 }
+
+/** Should be playing here but hasn't started for a while: the browser wants a tap first. */
+function checkListenStall() {
+  if (!listen?.frame) return;
+  const st = listen.state;
+  const going = listen.playerState === 1 || listen.playerState === 3;
+  // Not heard from the player yet, it can't be told apart from playing fine.
+  if (!st.playing || st.ended || going || listen.error || !listen.heard) {
+    listen.stalledSince = null;
+    if (going) listen.blocked = listen.needTap = false;
+    return;
+  }
+  listen.stalledSince ??= performance.now();
+  if (performance.now() - listen.stalledSince > LISTEN_STALL_MS) listen.blocked = true;
+}
+
+/** A tap anywhere (or the "Tap to play" button) starts a player the browser held back. */
+function startListenPlayer(fromButton) {
+  if (!listen?.blocked) return;
+  playerCommand('unMute');
+  playerCommand('playVideo');
+  syncListen(true);
+  if (!fromButton) return;
+  // Some browsers don't count a tap outside the player. Still stopped, it's shown so the tap can go on the video itself.
+  const frame = listen.frame;
+  setTimeout(() => {
+    if (!listen?.blocked || listen.frame !== frame) return;
+    listen.needTap = true;
+    renderListen();
+  }, 2000);
+}
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, (e) => { if (e.target?.id !== 'listen-start') startListenPlayer(false); }, true);
+
+// What YouTube's player says when it can't play a video.
+const LISTEN_ERRORS = {
+  2: "That link doesn't point to a video YouTube can play.",
+  5: "Your browser can't play this video.",
+  100: 'This video was removed or made private.',
+  101: "The video's owner doesn't let it play outside YouTube.",
+  150: "The video's owner doesn't let it play outside YouTube.",
+};
 
 window.addEventListener('message', (e) => {
   if (!listen?.frame || e.source !== listen.frame.contentWindow) return;
   let data;
   try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
   const info = data?.info;
+  listen.heard = true;
   if (data?.event === 'onReady') { listen.ready = true; syncListen(true); }
+  if (data?.event === 'onError') {
+    // Only here: it may play for everyone else, so it doesn't skip for them.
+    listen.error = LISTEN_ERRORS[Number(data.info)] ?? "YouTube won't play this video here.";
+    listen.blocked = listen.needTap = false;
+    renderListen();
+    return;
+  }
   if (!info || typeof info !== 'object') return;
   if (typeof info.currentTime === 'number') listen.time = info.currentTime;
   if (typeof info.playerState === 'number' && info.playerState !== listen.playerState) {
@@ -899,7 +974,7 @@ window.addEventListener('message', (e) => {
   if (title) listen.title = title;
   renderListen();
 });
-setInterval(() => { if (listen?.state?.playing) { syncListen(); renderListen(); } }, 1000);
+setInterval(() => { if (listen?.state?.playing) { syncListen(); checkListenStall(); renderListen(); } }, 1000);
 
 function renderListen() {
   const panel = $('#listen-panel');
@@ -907,7 +982,11 @@ function renderListen() {
   $('#fire-listen').classList.toggle('on', !!listen?.state);
   if (!listen?.state) return;
   const st = listen.state;
-  panel.classList.toggle('video-hidden', !!listen.hidden);
+  // Waiting on a tap on the video itself, it's shown even if you hid it.
+  panel.classList.toggle('video-hidden', !!listen.hidden && !listen.needTap);
+  const note = listen.error ?? (listen.needTap ? 'Tap the video to start it.' : listen.blocked ? 'Your browser held the video back.' : '');
+  if ($('#listen-note-text').textContent !== note) $('#listen-note-text').textContent = note;
+  $('#listen-start').classList.toggle('hidden', !listen.blocked || listen.needTap || !!listen.error);
   $('#listen-title').textContent = st.title || listen.title || 'YouTube video';
   $('#listen-by').textContent = `Put on by ${st.by === state.me.id ? 'you' : nameOf(st.by)}`;
   $('#listen-time').textContent = clock(listenTarget());
@@ -959,6 +1038,7 @@ function renderListenQueue(queue) {
 }
 
 function stopListen() {
+  clearInterval(listen?.handshake);
   listen = null;
   $('#listen-video').replaceChildren();
   renderListen();
@@ -974,6 +1054,7 @@ $('#listen-forward').onclick = () => sendListen({ action: 'seek', position: list
 $('#listen-stop').onclick = () => sendListen({ action: 'stop' });
 $('#listen-skip').onclick = () => sendListen({ action: 'skip', videoId: listen?.state?.videoId });
 $('#listen-change').onclick = openListen;
+$('#listen-start').onclick = () => startListenPlayer(true);
 $('#listen-hide').onclick = () => {
   listen.hidden = !listen.hidden;
   store.set('listenHidden', listen.hidden ? '1' : null);
