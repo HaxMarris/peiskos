@@ -1097,6 +1097,12 @@ function handleEvent(ev) {
     case 'liars_dice':
       onLiarsDice(ev);
       break;
+    case 'casino_tournaments':
+      onCasinoTournaments(ev);
+      break;
+    case 'casino_tournament_missed':
+      onTourneyMissed(ev);
+      break;
     case 'casino_wallet':
       setWallet(ev.wallet, ev.serverId);
       break;

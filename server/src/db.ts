@@ -450,6 +450,32 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
   { why: 'Chips on roulette and craps tables', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN in_play INTEGER NOT NULL DEFAULT 0') },
   // A Mines board in progress (casino-solo.ts): its bet, where the mines are and what's turned over.
   { why: 'Mines boards', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN mines TEXT') },
+  // Casino tournaments (casino-tournaments.ts): scheduled hold 'em and slots at a fire, and who's in.
+  { why: 'Casino tournaments', run: (db) => db.exec(`
+    CREATE TABLE casino_tournaments (
+      id         INTEGER PRIMARY KEY,
+      server_id  INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+      channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+      game       TEXT NOT NULL, -- holdem or slots
+      starts_at  INTEGER NOT NULL,
+      buy_in     INTEGER NOT NULL,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      state      TEXT NOT NULL DEFAULT 'open', -- open, running, done, cancelled
+      ended_at   INTEGER,
+      winner_id  INTEGER REFERENCES users(id) ON DELETE SET NULL
+    );
+    CREATE INDEX casino_tournaments_by_hearth ON casino_tournaments (server_id, state);
+    CREATE TABLE casino_tournament_entries (
+      tournament_id INTEGER NOT NULL REFERENCES casino_tournaments(id) ON DELETE CASCADE,
+      user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      joined_at     INTEGER NOT NULL,
+      place         INTEGER,
+      prize         INTEGER NOT NULL DEFAULT 0,
+      score         INTEGER,
+      PRIMARY KEY (tournament_id, user_id)
+    );
+  `) },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

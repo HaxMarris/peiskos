@@ -14,6 +14,7 @@ import {
 } from './casino-items.ts';
 import { casinoTables } from './casino-tables.ts';
 import { casinoLiars } from './casino-liars.ts';
+import { casinoTournaments } from './casino-tournaments.ts';
 import { casinoSolo, PLINKO_PAYS, PLINKO_ROWS, MINES_TILES, SOLO_MIN_BET, SOLO_MAX_BET } from './casino-solo.ts';
 
 export const START_CHIPS = 10_000;
@@ -69,9 +70,9 @@ export interface CasinoContext {
   can: (serverId: number, userId: number, perm: 'burrow') => boolean;
   sendServerUpdate: (serverId: number) => void;
   /** Someone won something (the league's points). */
-  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps' | 'plinko' | 'mines' | 'liars') => void;
+  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps' | 'plinko' | 'mines' | 'liars' | 'tournament') => void;
   /** Shorter waits, for tests. */
-  timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number; rouletteBetMs?: number; rouletteSpinMs?: number; liarsTurnMs?: number; liarsRevealMs?: number };
+  timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number; rouletteBetMs?: number; rouletteSpinMs?: number; liarsTurnMs?: number; liarsRevealMs?: number; levelMs?: number; slotsMs?: number; leadMs?: number };
   deck?: () => Card[];
   /** Fixed roulette spins and craps rolls, for tests. */
   spin?: () => number;
@@ -252,19 +253,24 @@ export function casino(ctx: CasinoContext) {
 
   // ---- slots
 
-  route('POST', '/api/servers/:id/casino/slots', ({ user, params, body }) => {
-    const h = hearth(params[0], user.id);
-    play(user);
-    const bet = Number(body.bet);
-    if (!SLOT_BETS.includes(bet)) throw new HttpError(400, 'Pick one of the bets on the machine');
-    take(user.id, h, bet);
+  /** One pull of the machine: where the reels stop and what each line pays on `bet`. */
+  function spinReels(bet: number) {
     const stops = SLOT_STRIPS.map((strip) => randomInt(strip.length));
     const grid = stops.map((stop, r) => [0, 1, 2].map((row) => SLOT_STRIPS[r][(stop + row) % SLOT_STRIPS[r].length]));
     const wins = SLOT_LINES.flatMap((rows, line) => {
       const pays = linePays(rows.map((row, r) => grid[r][row]));
       return pays ? [{ line, pays: Math.floor(pays * bet) }] : [];
     });
-    const won = wins.reduce((n, w) => n + w.pays, 0);
+    return { stops, grid, wins, won: wins.reduce((n, w) => n + w.pays, 0) };
+  }
+
+  route('POST', '/api/servers/:id/casino/slots', ({ user, params, body }) => {
+    const h = hearth(params[0], user.id);
+    play(user);
+    const bet = Number(body.bet);
+    if (!SLOT_BETS.includes(bet)) throw new HttpError(400, 'Pick one of the bets on the machine');
+    take(user.id, h, bet);
+    const { stops, grid, wins, won } = spinReels(bet);
     give(user.id, h, won);
     if (won > bet) ctx.won?.(h, user.id, 'slots');
     walletChanged(user.id, h);
@@ -762,6 +768,9 @@ export function casino(ctx: CasinoContext) {
     return channel;
   };
   const tableEvent = (channelId: number, userId: number) => {
+    // While a tournament is played at a fire, its table is the one there.
+    const tour = tours.tableAt(channelId);
+    if (tour) return { type: 'poker', channelId, table: { ...tour.view(userId), tournament: tours.infoAt(channelId) } };
     const t = tables.get(channelId);
     return { type: 'poker', channelId, table: t ? t.view(userId) : emptyTable() };
   };
@@ -771,7 +780,7 @@ export function casino(ctx: CasinoContext) {
   });
   /** Everyone at the fire, and everyone sitting at its table, sees the table as it is now. */
   const tableChanged = (channelId: number) => {
-    const t = tables.get(channelId);
+    const t = tours.tableAt(channelId) ?? tables.get(channelId);
     const ids = new Set<number>(ctx.usersInVoice(channelId));
     for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
     for (const s of t?.seats ?? []) if (s) ids.add(s.userId);
@@ -829,11 +838,32 @@ export function casino(ctx: CasinoContext) {
   const rounds = casinoTables({ ...fireCtx, won: ctx.won, timing: ctx.timing, spin: ctx.spin, dice: ctx.dice });
   // Liar's dice: a pot at the fire, in casino-liars.ts.
   const liars = casinoLiars({ ...fireCtx, won: ctx.won, timing: ctx.timing, roll: ctx.liarsRoll });
+  // Tournaments: scheduled hold 'em and slots, in casino-tournaments.ts.
+  const tours = casinoTournaments({
+    db, route, hearth, take, give, walletChanged, spinReels, timing, deck: ctx.deck,
+    channelById: ctx.channelById, inVoice: ctx.inVoice, serverMemberIds: ctx.serverMemberIds, sendTo: ctx.sendTo, can: ctx.can, isOnline: ctx.isOnline,
+    won: ctx.won,
+    closeCashTable: (channelId) => {
+      const t = tables.get(channelId);
+      if (!t) return;
+      t.close();
+      tables.delete(channelId);
+    },
+    tableChanged: (channelId) => tableChanged(channelId),
+  });
 
   route('POST', '/api/channels/:id/poker', ({ user, params, body }) => {
     play(user);
     const channel = fireOf(Number(params[0]), user.id);
     const action = String(body.action);
+    const tour = tours.tableAt(channel.id);
+    if (tour) {
+      // A tournament: no sitting down or buying in, and getting up isn't how you leave it.
+      if (['fold', 'check', 'call', 'raise', 'allin'].includes(action)) tableRule(() => tour.act(user.id, { action: action as Action['action'], to: Number(body.to) }));
+      else if (action === 'sitout' || action === 'back') tableRule(() => tour.setSittingOut(user.id, action === 'sitout'));
+      else throw new HttpError(400, "A tournament is on at this fire. The table opens again when it's over.");
+      return { ok: true };
+    }
     if (action === 'sit') {
       const other = atTable(user.id);
       if (other !== undefined) throw new HttpError(400, other === channel.id ? "You're already at this table" : "You're already at a table at another fire");
@@ -1206,6 +1236,7 @@ export function casino(ctx: CasinoContext) {
       for (const t of tables.values()) t.stopTimers();
       rounds.stop();
       liars.stop();
+      tours.stop();
       // Battles that hadn't started give their chips back.
       for (const b of battles.values()) if (!b.startedAt) for (const s of b.seats) if (s?.userId) unhold(s.userId, b.serverId, b.cost);
       battles.clear();

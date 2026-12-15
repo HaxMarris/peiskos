@@ -29,6 +29,7 @@ const CASINO_TABS = [
   ['mines', 'Mines'],
   ['cases', 'Cases'],
   ['battles', 'Battles'],
+  ['tourneys', 'Tournaments'],
 ];
 /** The casino of the hearth whose fire you're at: its own chips, skins and book. */
 const casinoApi = (path = '') => `/api/servers/${casino.hearthId}/casino${path}`;
@@ -175,11 +176,22 @@ function buildCasino() {
   buildMines();
   buildCases();
   buildBattles();
+  buildTourneys();
 }
 
+let casinoTabShown = null;
 function renderCasino() {
   if (!casinoBuilt) return;
   for (const b of $('#casino').querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === casino.tab));
+  if (casinoTabShown !== casino.tab) {
+    casinoTabShown = casino.tab;
+    // The tab row scrolls sideways on narrow screens; keep the open tab in view without moving the page.
+    const tab = $('#casino').querySelector(`.casino-tabs [data-tab="${casino.tab}"]`), row = tab?.parentElement;
+    if (row) {
+      const t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+      if (t.left < r.left || t.right > r.right) row.scrollLeft += t.left - r.left - (r.width - t.width) / 2;
+    }
+  }
   for (const [id, pane] of Object.entries(casinoPanes)) pane.classList.toggle('hidden', id !== casino.tab);
   renderWallet();
   if (!casino.data) return;
@@ -193,6 +205,8 @@ function renderCasino() {
   renderMines();
   renderCases();
   renderBattles();
+  renderTourneys();
+  renderSlotRace();
 }
 
 // ---- chips
@@ -338,6 +352,7 @@ function buildPoker() {
   const pane = casinoPanes.poker;
   pane.innerHTML = `
     <div class="poker">
+      <div class="poker-tour hidden" id="poker-tour" aria-live="polite"></div>
       <div class="poker-stage">
         <div class="poker-table" id="poker-table">
           <div class="poker-felt">
@@ -469,6 +484,15 @@ function renderPokerBar() {
   const bar = $('#poker-bar');
   const mine = myPokerSeat();
   const rules = casino.data?.poker ?? { minBuyIn: 400, maxBuyIn: 4000 };
+  // A tournament on the fire's table: its blinds, its pool, and when the blinds go up.
+  const tour = t.tournament;
+  const banner = $('#poker-tour');
+  banner.classList.toggle('hidden', !tour);
+  if (tour) banner.innerHTML = `<b>Tournament</b><span>Level ${tour.level} · blinds ${tour.blinds.join('/')}</span>${tour.next ? `<span>${tour.next.join('/')} in <span id="poker-tour-next">${clockText(tour.levelAt - Date.now())}</span></span>` : ''}<span>Pool ${chipsText(tour.pool)}</span>`;
+  if (mine < 0 && tour) {
+    bar.innerHTML = `<p class="poker-hint">A tournament is on at this fire. The table opens again when it's over.</p>`;
+    return;
+  }
   if (mine < 0) {
     bar.innerHTML = `<p class="poker-hint">Pick a seat to play. Blinds ${t.smallBlind}/${t.bigBlind}, buy in for ${chipsText(rules.minBuyIn)} to ${chipsText(rules.maxBuyIn)} chips.</p>`;
     return;
@@ -498,8 +522,8 @@ function renderPokerBar() {
   }
   parts.push(`<div class="poker-seat-moves">
     ${me.sittingOut ? '<button type="button" class="btn" data-move="back">I\'m back</button>' : '<button type="button" class="link-btn" data-move="sitout">Sit out next hand</button>'}
-    ${me.stack < rules.maxBuyIn ? '<button type="button" class="link-btn" data-move="add">Add chips</button>' : ''}
-    <button type="button" class="link-btn" data-move="stand">${me.leaving ? 'Leaving after this hand' : 'Stand up'}</button>
+    ${!tour && me.stack < rules.maxBuyIn ? '<button type="button" class="link-btn" data-move="add">Add chips</button>' : ''}
+    ${tour ? '' : `<button type="button" class="link-btn" data-move="stand">${me.leaving ? 'Leaving after this hand' : 'Stand up'}</button>`}
   </div>`);
   bar.innerHTML = parts.join('');
 }
@@ -672,6 +696,7 @@ function buildSlots() {
   casinoPanes.slots.innerHTML = `
     ${SLOT_DEFS}
     <div class="slots">
+      <div class="slot-race hidden" id="slot-race" aria-live="polite"></div>
       <div class="slot-cabinet">
         <div class="slot-machine">
           <div class="slot-marquee">
@@ -736,6 +761,7 @@ function renderSlotControls() {
   $('#slot-bet-led').textContent = chipsText(slotBet);
   $('#slot-credits').textContent = chipsText(casino.wallet?.chips);
   $('#slot-lever').disabled = spinning;
+  renderSlotRace();
 }
 const randomStart = (n) => Math.floor(Math.random() * n);
 
@@ -754,7 +780,7 @@ function onSlotsClick(e) {
     const step = bet.dataset.slotBet;
     // Max bet: the biggest you can afford.
     slotBet = step === 'max'
-      ? [...bets].reverse().find((b) => b <= (casino.wallet?.chips ?? 0)) ?? bets[0]
+      ? [...bets].reverse().find((b) => b <= (slotRace()?.credits[state.me.id] ?? casino.wallet?.chips ?? 0)) ?? bets[0]
       : bets[Math.max(0, Math.min(bets.length - 1, bets.indexOf(slotBet) + Number(step)))];
     store.set('slotBet', String(slotBet));
     return renderSlotControls();
@@ -777,8 +803,12 @@ async function spin() {
   $('#slot-result').className = 'slot-result';
   casinoPanes.slots.querySelectorAll('.slot-sym.hit').forEach((x) => x.classList.remove('hit'));
   let r;
+  // In a slots race, the spin is on the race's credits instead of your chips.
+  const race = slotRace();
   try {
-    r = await api(casinoApi('/slots'), { method: 'POST', body: { bet: slotBet } });
+    r = race
+      ? await api(casinoApi(`/tournaments/${race.id}/spin`), { method: 'POST', body: { bet: slotBet } })
+      : await api(casinoApi('/slots'), { method: 'POST', body: { bet: slotBet } });
   } catch (err) {
     spinning = false;
     renderSlotControls();
@@ -786,7 +816,8 @@ async function spin() {
     return;
   }
   // Take the bet off straight away; the win shows up once the reels stop.
-  setWallet({ ...casino.wallet, chips: r.wallet.chips - r.won });
+  if (race) $('#slot-credits').textContent = chipsText(r.credits - r.won);
+  else setWallet({ ...casino.wallet, chips: r.wallet.chips - r.won });
   const strips = [...casinoPanes.slots.querySelectorAll('.slot-strip')];
   // With less motion (or in low resource mode) the reels jump straight to their stops, so there's nothing to wait for.
   const durations = lessMotion() ? [250, 300, 350] : [1100, 1500, 1900];
@@ -799,7 +830,8 @@ async function spin() {
   await new Promise((done) => setTimeout(done, durations[2] + 80));
   strips.forEach((strip, i) => placeStrip(strip, r.stops[i], false, 0));
   spinning = false;
-  setWallet(r.wallet);
+  if (race) race.credits[state.me.id] = r.credits;
+  else setWallet(r.wallet);
   renderSlotControls();
   showSlotWins(r, strips);
 }
