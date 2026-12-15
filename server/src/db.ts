@@ -448,6 +448,8 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
   `) },
   // Chips on the roulette and craps tables (casino-tables.ts), handed back if the server stops mid-spin.
   { why: 'Chips on roulette and craps tables', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN in_play INTEGER NOT NULL DEFAULT 0') },
+  // A Mines board in progress (casino-solo.ts): its bet, where the mines are and what's turned over.
+  { why: 'Mines boards', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN mines TEXT') },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

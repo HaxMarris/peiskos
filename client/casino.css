@@ -576,9 +576,49 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .cr-spot b { font-size: 13px; }
   .cr-num b { font-size: 18px; }
   .cr-num .small { display: none; }
+  .pk-board { width: 100%; aspect-ratio: 1 / 1.12; border-radius: 16px; }
+  .mn-board { gap: 6px; padding: 10px; }
   .cr-field .small { font-size: 11px; }
   .die { width: 44px; height: 44px; padding: 6px; }
 }
+
+/* ---------- Plinko and Mines, played alone (js/casino-solo.js) ---------- */
+.pk, .mn { display: flex; gap: 18px; align-items: flex-start; justify-content: center; flex-wrap: wrap; padding-bottom: 8px; }
+.pk { flex-direction: column; align-items: center; }
+.pk-board { position: relative; width: min(100%, 580px, calc(50vh / .86)); aspect-ratio: 1 / .86; border-radius: 24px; padding: 8px;
+  background: radial-gradient(ellipse at 50% 0%, #3b2c4a, #221a2c 70%); box-shadow: inset 0 0 40px rgba(0, 0, 0, .5), 0 0 0 3px var(--rail-light), 0 0 0 12px var(--rail), 0 18px 40px rgba(40, 20, 8, .3); margin: 12px 0 6px; }
+.pk-board canvas { width: 100%; height: 100%; display: block; }
+.pk-recent { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; pointer-events: none; }
+.pk-recent span { font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(255, 255, 255, .12); color: #e8dcef; text-align: center; font-variant-numeric: tabular-nums; }
+.pk-recent span.up { background: #e8902c; color: #fff; }
+.pk-controls { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pk-risk { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.pk-risk button { border: 0; background: transparent; font: inherit; font-weight: 800; color: var(--muted); padding: 8px 16px; border-radius: 99px; cursor: pointer; min-height: 40px; }
+.pk-risk button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+.pk-risk button:disabled { cursor: default; }
+.pk-risk button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.mn-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; width: min(100%, 440px); padding: 16px; border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 0%, #2a8c63, var(--felt) 55%, var(--felt-dark)); box-shadow: inset 0 0 40px rgba(0, 0, 0, .45), 0 0 0 3px var(--rail-light), 0 0 0 12px var(--rail), 0 18px 40px rgba(40, 20, 8, .3); margin: 12px; }
+.mn-tile { aspect-ratio: 1; border: 0; border-radius: 12px; cursor: pointer; background: linear-gradient(#3f8f6c, #2c6e52); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .25);
+  display: grid; place-items: center; padding: 18%; transition: transform .12s ease; }
+.mn-tile:not(:disabled):hover { transform: translateY(-2px); background: linear-gradient(#4aa27b, #327a5c); }
+.mn-tile:focus-visible { outline: 3px solid #ffd86b; outline-offset: 2px; }
+.mn-tile:disabled { cursor: default; }
+.mn-tile svg { width: 100%; height: 100%; }
+.mn-tile.open { background: #163d2d; box-shadow: inset 0 2px 6px rgba(0, 0, 0, .4); }
+.mn-tile.shown { background: #1f4e3a; opacity: .7; }
+.mn-tile.mine { background: #4a2a22; }
+.mn-tile.hit { background: #b3261e; animation: mn-hit .35s ease; }
+@keyframes mn-hit { 30% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .mn-tile.hit { animation: none; } .mn-tile { transition: none; } }
+.mn-side { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 420px); margin-top: 12px; }
+.mn-status { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-height: 64px; }
+.mn-status b { font-family: var(--font-head); font-size: 30px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.mn-status b.good { color: var(--accent-text); } .mn-status b.bad { color: #c0262d; }
+.mn-count { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+.mn-count select { font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--field-line); background: var(--surface); color: var(--text); min-height: 44px; }
+#mn-go.cash { background: #1f8a5b; }
 
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
