@@ -45,7 +45,8 @@ test('Smoke Signals: three sketchbooks go round, nobody sees another page early,
   await write(theo, 'volcano picnic');
   await sees(panel(maya), 'You wrote a cat on a bike');
   await sees(panel(maya), 'Waiting on Ines.');
-  assert.doesNotMatch(await panel(ines).innerText(), /cat on a bike|volcano/);
+  // Match the whole prompt: a suggested word can be "volcano" by chance.
+  assert.doesNotMatch(await panel(ines).innerText(), /cat on a bike|volcano picnic/);
   const pick = ines.game().locator('.suggest .btn').first();
   const picked = (await pick.innerText()).trim();
   await pick.click();
