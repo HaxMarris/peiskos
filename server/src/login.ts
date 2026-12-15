@@ -416,6 +416,8 @@ export function login(ctx: LoginContext) {
       db.prepare('DELETE FROM capsules WHERE id = ?').run(c.id);
     }
     for (const serverId of new Set(sealed.map((c) => c.serverId))) sendServerUpdate(serverId);
+    // Holiday gifts they left or had waiting (gifts.ts).
+    db.prepare('DELETE FROM gifts WHERE from_id = ? OR to_id = ?').run(user.id, user.id);
     for (const table of ['friends_a', 'friends_b', 'blocks', 'blocks_by', 'passkeys', 'push_subs', 'scheduled_messages', 'saved_messages', 'drafts', 'calendar_feeds', 'lanterns']) {
       const [t, col] =
         table === 'friends_a' ? ['friends', 'user_a'] : table === 'friends_b' ? ['friends', 'user_b'] : table === 'blocks_by' ? ['blocks', 'blocked_id'] : [table, 'user_id'];

@@ -1013,6 +1013,12 @@ function handleEvent(ev) {
     case 'camp':
       onCampEvent(ev);
       break;
+    case 'gifts':
+      onGiftsEvent(ev);
+      break;
+    case 'gift_opened':
+      onGiftOpened(ev);
+      break;
     case 'voice_elsewhere':
       // Sat down at a fire on another device, so this one gets up.
       if (state.voice) {

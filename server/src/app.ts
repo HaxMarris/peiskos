@@ -48,6 +48,7 @@ import { planning } from './planning.ts';
 import { threads } from './threads.ts';
 import { login } from './login.ts';
 import { capsules } from './capsules.ts';
+import { gifts as holidayGifts } from './gifts.ts';
 import { EVENT_REMIND_MS, hearthEvents } from './events.ts';
 import { meetup } from './meetup.ts';
 import { friendships } from './friends.ts';
@@ -112,6 +113,8 @@ export interface AppOptions {
   casino?: Pick<CasinoContext, 'timing' | 'deck'>;
   /** Tests move the league's clock (seasons are calendar months). */
   league?: { now?: () => number };
+  /** Holiday gifts (see gifts.ts): 'on' or 'off' holds the season whatever the date; tests move the clock. */
+  gifts?: { now?: () => number; season?: string };
 }
 
 // What a route is handed. `session` is the hash of the login's token, as it's kept in the sessions table.
@@ -450,6 +453,7 @@ export function createApp(opts: AppOptions): Server {
       groups: db.prepare('SELECT id, name FROM room_groups WHERE server_id = ? ORDER BY position, id').all(serverId),
       events: server.kind === 'burrow' ? eventsIn(serverId, viewerId) : [],
       capsules: server.kind === 'burrow' ? capsulesIn(serverId, viewerId) : [],
+      ...(server.kind === 'burrow' ? { gifts: giftsIn(serverId, viewerId) } : {}),
       threads: threadsIn(serverId, viewerId),
       emoji: emojiOf(serverId),
       sounds: soundsOf(serverId),
@@ -1964,6 +1968,12 @@ export function createApp(opts: AppOptions): Server {
   const { capsulesIn } = capsules({
     can, canSee, channelById, db, inVoice, notTooFast, now, postMessage, postProblem: (...a) => postProblem(...a), removeFiles, route,
     sendServerUpdate, sendTo, serverKind, userById, usersInVoice,
+  });
+
+  // ---- holiday gifts left at someone's seat (gifts.ts)
+  const { giftsIn } = holidayGifts({
+    blockedEitherWay: (...a) => blockedEitherWay(...a), db, isMember, nameIn, notTooFast, now: opts.gifts?.now ?? now, route,
+    sendTo: (ids, event) => sendTo(ids, event), serverKind, serverMemberIds, serverMuted, season: opts.gifts?.season,
   });
 
   // ---- meet-up: where people going to an event are on the way there (meetup.ts)

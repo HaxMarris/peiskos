@@ -79,6 +79,7 @@ const app = createApp({
     androidCerts: parseCertList(process.env.ANDROID_CERT_SHA256),
   },
   fcm: process.env.FCM_SERVICE_ACCOUNT ? { serviceAccount: process.env.FCM_SERVICE_ACCOUNT } : undefined,
+  gifts: { season: process.env.HOLIDAY_SEASON || undefined },
   legal: { name: process.env.LEGAL_NAME || undefined, contact: process.env.LEGAL_CONTACT || undefined },
   gifs: process.env.KLIPY_API_KEY ? { apiKey: process.env.KLIPY_API_KEY, rating: process.env.GIF_RATING || undefined } : undefined,
   tapes: tapesOn
