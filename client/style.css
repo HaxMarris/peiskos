@@ -867,7 +867,8 @@ html.tile-full, html.tile-full body { overflow: hidden; }
 /* renderFire sets --face, where the fire sits (--cy) and how big it's drawn (--fire) to fit the space. */
 .fire-ring { position: relative; width: 100%; height: 100%; --face: 84px; --fire: 640px; }
 .fire-glow, .fire-core { z-index: 5; position: absolute; left: 50%; top: var(--cy, 50%); translate: -50% -50%; border-radius: 50%; aspect-ratio: 1; }
-.fire-glow { background: radial-gradient(circle, color-mix(in srgb, var(--glow) 34%, transparent), color-mix(in srgb, var(--ember) 10%, transparent) 60%, transparent 72%); }
+/* The glow is only light: taps go through it to the seats and gifts behind. */
+.fire-glow { pointer-events: none; background: radial-gradient(circle, color-mix(in srgb, var(--glow) 34%, transparent), color-mix(in srgb, var(--ember) 10%, transparent) 60%, transparent 72%); }
 .fire-glow.outer { width: calc(var(--fire) * .47); }
 .fire-glow.inner { width: calc(var(--fire) * .28); animation: fire-breathe 3.2s ease-in-out infinite; }
 .fire-core { width: calc(var(--fire) * .3); aspect-ratio: 200 / 220; height: auto; border-radius: 0; overflow: visible; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ember) 55%, transparent)); }
