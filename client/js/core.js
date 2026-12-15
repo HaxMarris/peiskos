@@ -1088,6 +1088,12 @@ function handleEvent(ev) {
     case 'case_battles':
       onCaseBattles(ev);
       break;
+    case 'roulette':
+      onCasinoRoulette(ev);
+      break;
+    case 'craps':
+      onCasinoCraps(ev);
+      break;
     case 'casino_wallet':
       setWallet(ev.wallet, ev.serverId);
       break;

@@ -12,6 +12,7 @@ import {
   BACKDROPS, CASES, PETS, SEATS, RARITY_ODDS, SLOT_BETS, SLOT_LINES, SLOT_PAYS, SLOT_STRIPS, SLOT_TWO_CHERRIES, STATTRAK_CHANCE, STATTRAK_VALUE, WEARS,
   linePays, type Rarity, type Skin,
 } from './casino-items.ts';
+import { casinoTables } from './casino-tables.ts';
 
 export const START_CHIPS = 10_000;
 const DAILY_MS = 20 * 3600_000;
@@ -66,13 +67,16 @@ export interface CasinoContext {
   can: (serverId: number, userId: number, perm: 'burrow') => boolean;
   sendServerUpdate: (serverId: number) => void;
   /** Someone won something (the league's points). */
-  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle') => void;
+  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps') => void;
   /** Shorter waits, for tests. */
-  timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number };
+  timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number; rouletteBetMs?: number; rouletteSpinMs?: number };
   deck?: () => Card[];
+  /** Fixed roulette spins and craps rolls, for tests. */
+  spin?: () => number;
+  dice?: () => [number, number];
 }
 
-type Wallet = { chips: number; atTable: number; inBattle: number; blackjack: string | null; freeAt: number; streak: number; streakAt: number };
+type Wallet = { chips: number; atTable: number; inBattle: number; inPlay: number; blackjack: string | null; freeAt: number; streak: number; streakAt: number };
 type BjHand = { cards: Card[]; bet: number; done: boolean; doubled: boolean; splitAces: boolean; result: string; paid: number };
 type Blackjack = { deck: Card[]; dealer: Card[]; hands: BjHand[]; active: number; over: boolean; natural: boolean };
 
@@ -83,6 +87,7 @@ export function casino(ctx: CasinoContext) {
   // Chips left at a table when the server stopped go back to their wallets.
   db.prepare('UPDATE casino_wallets SET chips = chips + at_table, at_table = 0 WHERE at_table > 0').run();
   db.prepare('UPDATE casino_wallets SET chips = chips + in_battle, in_battle = 0 WHERE in_battle > 0').run();
+  db.prepare('UPDATE casino_wallets SET chips = chips + in_play, in_play = 0 WHERE in_play > 0').run();
 
   // ---- the wallet
 
@@ -91,7 +96,7 @@ export function casino(ctx: CasinoContext) {
   const wallet = (userId: number, h: number): Wallet => {
     db.prepare('INSERT OR IGNORE INTO casino_wallets (user_id, server_id, chips, created_at) VALUES (?, ?, ?, ?)').run(userId, h, START_CHIPS, Date.now());
     return db
-      .prepare('SELECT chips, at_table AS atTable, in_battle AS inBattle, blackjack, free_at AS freeAt, streak, streak_at AS streakAt FROM casino_wallets WHERE user_id = ? AND server_id = ?')
+      .prepare('SELECT chips, at_table AS atTable, in_battle AS inBattle, in_play AS inPlay, blackjack, free_at AS freeAt, streak, streak_at AS streakAt FROM casino_wallets WHERE user_id = ? AND server_id = ?')
       .get(userId, h) as Wallet;
   };
   /** Daily claims in a row so far: none once the streak has lapsed. */
@@ -111,7 +116,7 @@ export function casino(ctx: CasinoContext) {
     if (now < daily) {
       // Skins count as chips too, or keeping them instead of selling would make anyone "broke".
       const skins = (db.prepare('SELECT COALESCE(SUM(value), 0) AS v FROM casino_items WHERE user_id = ? AND server_id = ?').get(userId, h) as { v: number }).v;
-      if (w.chips + w.atTable + w.inBattle + skins < BROKE_BELOW && !openBlackjack(w)) {
+      if (w.chips + w.atTable + w.inBattle + w.inPlay + skins < BROKE_BELOW && !openBlackjack(w)) {
         const broke = w.freeAt + BROKE_MS;
         if (broke < daily) return { at: broke, amount: BROKE_CHIPS, daily: false, day, run };
       }
@@ -122,7 +127,7 @@ export function casino(ctx: CasinoContext) {
     const w = wallet(userId, h);
     const free = freeChips(w, userId, h);
     return {
-      chips: w.chips, atTable: w.atTable, inBattle: w.inBattle,
+      chips: w.chips, atTable: w.atTable, inBattle: w.inBattle, inPlay: w.inPlay,
       freeAt: free.at <= Date.now() ? 0 : free.at, freeAmount: free.amount,
       // The week: which day the next daily claim is, how many in a row so far, and what each day pays.
       streak: { day: free.day, run: free.run, week: streakWeek(free.run), topUp: !free.daily, caseId: STREAK_CASE },
@@ -208,11 +213,11 @@ export function casino(ctx: CasinoContext) {
     if (!ids.length) return [];
     return db
       .prepare(
-        `SELECT w.user_id AS userId, w.chips + w.at_table + w.in_battle AS chips,
+        `SELECT w.user_id AS userId, w.chips + w.at_table + w.in_battle + w.in_play AS chips,
            CASE WHEN w.streak_at < ? THEN 0 ELSE w.streak END AS streak,
            COALESCE((SELECT SUM(value) FROM casino_items i WHERE i.user_id = w.user_id AND i.server_id = w.server_id), 0) AS items
          FROM casino_wallets w WHERE w.server_id = ? AND w.user_id IN (${ids.map(() => '?').join(',')})
-         ORDER BY w.chips + w.at_table + w.in_battle + items DESC LIMIT 10`,
+         ORDER BY w.chips + w.at_table + w.in_battle + w.in_play + items DESC LIMIT 10`,
       )
       .all(Date.now() - STREAK_BREAK_MS, h, ...ids);
   });
@@ -793,6 +798,25 @@ export function casino(ctx: CasinoContext) {
     }
   };
 
+  // Roulette and craps: one wheel and one craps table at each fire, in casino-tables.ts.
+  const rounds = casinoTables({
+    db, route, play, inVoice: ctx.inVoice, sendTo: ctx.sendTo, wallet, walletChanged,
+    fireOf: (channelId, userId) => {
+      const channel = ctx.channelById(channelId);
+      if (!channel || channel.kind !== 'voice' || ctx.inVoice.get(userId) !== channelId) throw new HttpError(400, 'Join the fire to play there');
+      return channel;
+    },
+    audience: (channelId) => {
+      const ids = new Set<number>(ctx.usersInVoice(channelId));
+      for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
+      return ids;
+    },
+    won: ctx.won,
+    timing: ctx.timing,
+    spin: ctx.spin,
+    dice: ctx.dice,
+  });
+
   route('POST', '/api/channels/:id/poker', ({ user, params, body }) => {
     play(user);
     const channel = fireOf(Number(params[0]), user.id);
@@ -1149,6 +1173,7 @@ export function casino(ctx: CasinoContext) {
       watching.set(ws, { userId, channelId });
       ctx.sendTo([userId], tableEvent(channelId, userId));
       ctx.sendTo([userId], { type: 'case_battles', channelId, battles: battlesAt(channelId) });
+      for (const e of rounds.events(channelId)) ctx.sendTo([userId], e);
     },
     closed(ws: WebSocket) {
       watching.delete(ws);
@@ -1157,6 +1182,7 @@ export function casino(ctx: CasinoContext) {
     left(channelId: number, userId: number) {
       for (const [ws, w] of watching) if (w.userId === userId && w.channelId === channelId) watching.delete(ws);
       tables.get(channelId)?.stand(userId);
+      rounds.left(channelId, userId);
       const b = battleOf(userId);
       if (b?.channelId === channelId) leaveBattle(b, userId);
     },
@@ -1164,6 +1190,7 @@ export function casino(ctx: CasinoContext) {
     stop() {
       clearInterval(sweeper);
       for (const t of tables.values()) t.stopTimers();
+      rounds.stop();
       // Battles that hadn't started give their chips back.
       for (const b of battles.values()) if (!b.startedAt) for (const s of b.seats) if (s?.userId) unhold(s.userId, b.serverId, b.cost);
       battles.clear();
