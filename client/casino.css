@@ -576,6 +576,10 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .cr-spot b { font-size: 13px; }
   .cr-num b { font-size: 18px; }
   .cr-num .small { display: none; }
+  .ld-felt { border-width: 8px; padding: 10px; border-radius: 20px; }
+  .ld-die .die { width: 26px; height: 26px; padding: 3px; }
+  .ld-die .die i { width: 5px; height: 5px; }
+  .ld-faces button .die { width: 36px; height: 36px; }
   .pk-cabinet { padding: 8px 8px 10px; border-radius: 22px; }
   .pk-board { aspect-ratio: 1 / 1.12; border-radius: 12px; }
   .pk-marquee .slot-title { font-size: 22px; }
@@ -583,6 +587,44 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .cr-field .small { font-size: 11px; }
   .die { width: 44px; height: 44px; padding: 6px; }
 }
+
+/* ---------- liar's dice at the fire (js/casino-liars.js) ---------- */
+.ld { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-bottom: 8px; }
+.ld-felt { width: min(100%, 720px); border: 12px solid var(--rail); border-radius: 28px; color: #f4fbf6; padding: 16px;
+  background: radial-gradient(ellipse at 50% 10%, #2a8c63, var(--felt) 50%, var(--felt-dark));
+  box-shadow: inset 0 0 50px rgba(0, 0, 0, .45), 0 0 0 3px var(--rail-light), 0 18px 40px rgba(40, 20, 8, .3); }
+.ld-open { text-align: center; padding: 28px 22px; }
+.ld-open h3 { font-family: var(--font-head); font-size: 28px; margin: 0 0 8px; }
+.ld-open p { max-width: 52ch; margin: 0 auto; line-height: 1.5; }
+.ld-banner { font-family: var(--font-head); font-size: 26px; color: var(--accent-text); }
+.ld-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.ld-head b { font-family: var(--font-head); font-size: 20px; }
+.ld-seats { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ld-seat { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, .18); min-height: 52px; }
+.ld-seat.turn { box-shadow: inset 0 0 0 2px #ffd86b; }
+.ld-seat.me { background: rgba(0, 0, 0, .3); }
+.ld-seat.out { opacity: .5; }
+.ld-name { font-weight: 800; }
+.ld-dice { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.ld-die .die { width: 32px; height: 32px; padding: 4px; border-radius: 7px; box-shadow: 0 2px 0 rgba(0, 0, 0, .25); }
+.ld-die .die i { width: 6px; height: 6px; }
+.ld-die.match .die { background: #ffd86b; }
+.ld-cup { width: 24px; height: 28px; border-radius: 6px 6px 10px 10px; background: linear-gradient(#8a5a33, #5e3a1e); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .3); }
+.ld-middle { margin-top: 14px; min-height: 56px; display: grid; place-items: center; text-align: center; }
+.ld-said { margin: 0; max-width: 56ch; }
+.ld-bid { display: flex; align-items: center; gap: 10px; }
+.ld-bid b { font-family: var(--font-head); font-size: 30px; }
+.ld-bid .die { width: 40px; height: 40px; padding: 5px; }
+.ld-picker { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.ld-qty { display: flex; align-items: center; gap: 8px; }
+.ld-qty b { font-family: var(--font-head); font-size: 28px; min-width: 2ch; text-align: center; color: var(--text-strong); }
+.ld-qty .icon-btn { width: 44px; height: 44px; font-size: 22px; font-weight: 800; }
+.ld-faces { display: flex; gap: 6px; }
+.ld-faces button { border: 0; background: none; padding: 3px; border-radius: 10px; cursor: pointer; }
+.ld-faces button .die { width: 40px; height: 40px; padding: 5px; box-shadow: 0 0 0 1px var(--line), 0 2px 0 rgba(0, 0, 0, .15); }
+.ld-faces button[aria-checked="true"] { box-shadow: 0 0 0 3px var(--accent); }
+.ld-faces button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ld-moves { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
 
 /* ---------- Plinko and Mines, played alone (js/casino-solo.js) ---------- */
 .pk, .mn { display: flex; gap: 18px; align-items: flex-start; justify-content: center; flex-wrap: wrap; padding-bottom: 8px; }
