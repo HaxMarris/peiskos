@@ -14,8 +14,15 @@ import {
 } from './casino-items.ts';
 
 export const START_CHIPS = 10_000;
-const DAILY_CHIPS = 1000;
 const DAILY_MS = 20 * 3600_000;
+/** The daily claim climbs for a week: these chips on days 1 to 6, then a case on day 7. */
+export const STREAK_CHIPS = [1000, 1500, 2000, 2500, 3000, 4000];
+export const STREAK_CASE = 'skog';
+/** Each full week in a row adds this much to the chips, up to STREAK_MAX_WEEKS weeks. */
+const STREAK_WEEK_BONUS = 0.1;
+const STREAK_MAX_WEEKS = 5;
+/** Longer than this since the last daily claim, and the streak starts again at day 1. */
+export const STREAK_BREAK_MS = 48 * 3600_000;
 const BROKE_CHIPS = 500; // when you're nearly out, you don't have to wait a whole day
 const BROKE_BELOW = 100;
 const BROKE_MS = 3600_000;
@@ -65,7 +72,7 @@ export interface CasinoContext {
   deck?: () => Card[];
 }
 
-type Wallet = { chips: number; atTable: number; inBattle: number; blackjack: string | null; freeAt: number };
+type Wallet = { chips: number; atTable: number; inBattle: number; blackjack: string | null; freeAt: number; streak: number; streakAt: number };
 type BjHand = { cards: Card[]; bet: number; done: boolean; doubled: boolean; splitAces: boolean; result: string; paid: number };
 type Blackjack = { deck: Card[]; dealer: Card[]; hands: BjHand[]; active: number; over: boolean; natural: boolean };
 
@@ -84,24 +91,42 @@ export function casino(ctx: CasinoContext) {
   const wallet = (userId: number, h: number): Wallet => {
     db.prepare('INSERT OR IGNORE INTO casino_wallets (user_id, server_id, chips, created_at) VALUES (?, ?, ?, ?)').run(userId, h, START_CHIPS, Date.now());
     return db
-      .prepare('SELECT chips, at_table AS atTable, in_battle AS inBattle, blackjack, free_at AS freeAt FROM casino_wallets WHERE user_id = ? AND server_id = ?')
+      .prepare('SELECT chips, at_table AS atTable, in_battle AS inBattle, blackjack, free_at AS freeAt, streak, streak_at AS streakAt FROM casino_wallets WHERE user_id = ? AND server_id = ?')
       .get(userId, h) as Wallet;
   };
-  /** When the next free chips come, and how many. */
+  /** Daily claims in a row so far: none once the streak has lapsed. */
+  const streakRun = (w: Wallet, now = Date.now()) => (w.streakAt && now - w.streakAt > STREAK_BREAK_MS ? 0 : w.streak);
+  /** What each day of the week you're in pays (the case's price on day 7). */
+  const streakWeek = (run: number) => {
+    const bonus = 1 + Math.min(Math.floor(run / 7), STREAK_MAX_WEEKS) * STREAK_WEEK_BONUS;
+    return [...STREAK_CHIPS.map((n) => Math.round((n * bonus) / 10) * 10), CASES.find((c) => c.id === STREAK_CASE)!.price];
+  };
+  /** When the next free chips come, how many, and whether it's the day's claim or a top-up for the nearly broke. */
   const freeChips = (w: Wallet, userId: number, h: number) => {
-    const daily = w.freeAt + DAILY_MS;
-    // Skins count as chips too, or keeping them instead of selling would make anyone "broke".
-    const skins = (db.prepare('SELECT COALESCE(SUM(value), 0) AS v FROM casino_items WHERE user_id = ? AND server_id = ?').get(userId, h) as { v: number }).v;
-    if (w.chips + w.atTable + w.inBattle + skins < BROKE_BELOW && !openBlackjack(w)) {
-      const broke = w.freeAt + BROKE_MS;
-      if (broke < daily) return { at: broke, amount: Date.now() >= daily ? DAILY_CHIPS : BROKE_CHIPS };
+    const now = Date.now();
+    const daily = w.streakAt + DAILY_MS;
+    const run = streakRun(w, now);
+    const day = (run % 7) + 1;
+    const dailyAmount = streakWeek(run)[day - 1];
+    if (now < daily) {
+      // Skins count as chips too, or keeping them instead of selling would make anyone "broke".
+      const skins = (db.prepare('SELECT COALESCE(SUM(value), 0) AS v FROM casino_items WHERE user_id = ? AND server_id = ?').get(userId, h) as { v: number }).v;
+      if (w.chips + w.atTable + w.inBattle + skins < BROKE_BELOW && !openBlackjack(w)) {
+        const broke = w.freeAt + BROKE_MS;
+        if (broke < daily) return { at: broke, amount: BROKE_CHIPS, daily: false, day, run };
+      }
     }
-    return { at: daily, amount: DAILY_CHIPS };
+    return { at: daily, amount: dailyAmount, daily: true, day, run };
   };
   const walletView = (userId: number, h: number) => {
     const w = wallet(userId, h);
     const free = freeChips(w, userId, h);
-    return { chips: w.chips, atTable: w.atTable, inBattle: w.inBattle, freeAt: free.at <= Date.now() ? 0 : free.at, freeAmount: free.amount };
+    return {
+      chips: w.chips, atTable: w.atTable, inBattle: w.inBattle,
+      freeAt: free.at <= Date.now() ? 0 : free.at, freeAmount: free.amount,
+      // The week: which day the next daily claim is, how many in a row so far, and what each day pays.
+      streak: { day: free.day, run: free.run, week: streakWeek(free.run), topUp: !free.daily, caseId: STREAK_CASE },
+    };
   };
   const walletChanged = (userId: number, h: number) => ctx.sendTo([userId], { type: 'casino_wallet', serverId: h, wallet: walletView(userId, h) });
   /** Takes chips for a bet, or says there aren't enough. */
@@ -151,12 +176,30 @@ export function casino(ctx: CasinoContext) {
 
   route('POST', '/api/servers/:id/casino/free', ({ user, params }) => {
     const h = hearth(params[0], user.id);
-    const w = wallet(user.id, h);
-    const free = freeChips(w, user.id, h);
-    if (free.at > Date.now()) throw new HttpError(400, 'Your free chips aren\'t ready yet');
-    db.prepare('UPDATE casino_wallets SET chips = chips + ?, free_at = ? WHERE user_id = ? AND server_id = ?').run(free.amount, Date.now(), user.id, h);
+    const got = inTransaction(db, () => {
+      const w = wallet(user.id, h);
+      const free = freeChips(w, user.id, h);
+      const now = Date.now();
+      if (free.at > now) throw new HttpError(400, 'Your free chips aren\'t ready yet');
+      if (!free.daily) {
+        db.prepare('UPDATE casino_wallets SET chips = chips + ?, free_at = ? WHERE user_id = ? AND server_id = ?').run(free.amount, now, user.id, h);
+        return { got: free.amount, day: 0 };
+      }
+      db.prepare('UPDATE casino_wallets SET streak = ?, streak_at = ?, free_at = ? WHERE user_id = ? AND server_id = ?').run(free.run + 1, now, now, user.id, h);
+      if (free.day < 7) {
+        give(user.id, h, free.amount);
+        return { got: free.amount, day: free.day };
+      }
+      // Day 7 opens a case. With no room in the inventory, its price comes as chips instead.
+      const count = (db.prepare('SELECT COUNT(*) AS n FROM casino_items WHERE user_id = ? AND server_id = ?').get(user.id, h) as { n: number }).n;
+      if (count >= MAX_ITEMS) {
+        give(user.id, h, free.amount);
+        return { got: free.amount, day: 7 };
+      }
+      return { got: 0, day: 7, item: unbox(user.id, h, CASES.find((c) => c.id === STREAK_CASE)!) };
+    });
     walletChanged(user.id, h);
-    return { wallet: walletView(user.id, h), got: free.amount };
+    return { ...got, wallet: walletView(user.id, h), found: got.item ? found(user.id, h) : undefined };
   });
 
   route('GET', '/api/servers/:id/casino/leaders', ({ user, params }) => {
@@ -166,11 +209,12 @@ export function casino(ctx: CasinoContext) {
     return db
       .prepare(
         `SELECT w.user_id AS userId, w.chips + w.at_table + w.in_battle AS chips,
+           CASE WHEN w.streak_at < ? THEN 0 ELSE w.streak END AS streak,
            COALESCE((SELECT SUM(value) FROM casino_items i WHERE i.user_id = w.user_id AND i.server_id = w.server_id), 0) AS items
          FROM casino_wallets w WHERE w.server_id = ? AND w.user_id IN (${ids.map(() => '?').join(',')})
          ORDER BY w.chips + w.at_table + w.in_battle + items DESC LIMIT 10`,
       )
-      .all(h, ...ids);
+      .all(Date.now() - STREAK_BREAK_MS, h, ...ids);
   });
 
   /** The lowest floats anyone in the hearth has unboxed, best per skin, like a CS float list. */

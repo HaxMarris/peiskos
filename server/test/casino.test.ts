@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { openDb } from '../src/db.ts';
 import { createApp } from '../src/app.ts';
 import { bestHand, PokerTable, type Card } from '../src/poker.ts';
-import { START_CHIPS } from '../src/casino.ts';
+import { START_CHIPS, STREAK_BREAK_MS, STREAK_CHIPS } from '../src/casino.ts';
 import { CASES, SLOT_BETS, SLOT_LINES, SLOT_PAYS, SLOT_STRIPS, SLOT_TWO_CHERRIES, linePays } from '../src/casino-items.ts';
 import { caller, listening } from './helpers.ts';
 
@@ -260,6 +260,42 @@ test('chips: slots, cases, blackjack and free chips', async () => {
   db.prepare('UPDATE casino_wallets SET free_at = ? WHERE user_id = ?').run(Date.now() - 2 * 3600_000, max.user.id);
   const topUp = await call(`${C}/free`, { token: t, body: {} });
   assert.equal(topUp.data.got, 500);
+});
+
+test('the daily claim climbs for a week, opens a case on day 7, and lapses after two days', async () => {
+  const ida = await reg('idas');
+  const t = ida.token;
+  const home = (await call('/api/servers', { body: { name: 'Streaks' }, token: t })).data;
+  const C = `/api/servers/${home.id}/casino`;
+  const later = (ms: number) => db.prepare('UPDATE casino_wallets SET streak_at = streak_at - ?, free_at = free_at - ? WHERE user_id = ?').run(ms, ms, ida.user.id);
+  let chips = START_CHIPS;
+  for (let day = 1; day <= 6; day++) {
+    const r = (await call(`${C}/free`, { token: t, body: {} })).data;
+    assert.equal(r.day, day);
+    assert.equal(r.got, STREAK_CHIPS[day - 1]);
+    chips += r.got;
+    assert.equal(r.wallet.chips, chips);
+    assert.equal(r.wallet.streak.run, day);
+    // Not again until tomorrow.
+    assert.equal((await call(`${C}/free`, { token: t, body: {} })).status, 400);
+    later(21 * 3600_000);
+  }
+  const seventh = (await call(`${C}/free`, { token: t, body: {} })).data;
+  assert.equal(seventh.day, 7);
+  assert.equal(seventh.wallet.chips, chips);
+  assert.ok(CASES.find((c) => c.id === 'skog')!.skins.some((s) => s.id === seventh.item.skinId));
+  // Week two pays 10% more.
+  later(21 * 3600_000);
+  const eighth = (await call(`${C}/free`, { token: t, body: {} })).data;
+  assert.equal(eighth.day, 1);
+  assert.equal(eighth.got, 1100);
+  assert.equal(eighth.wallet.streak.week[5], 4400);
+  // Two days away and it starts over.
+  later(STREAK_BREAK_MS + 3600_000);
+  const lobby = (await call(C, { token: t })).data;
+  assert.deepEqual([lobby.wallet.streak.day, lobby.wallet.streak.run, lobby.wallet.freeAmount], [1, 0, 1000]);
+  const leaders = (await call(`${C}/leaders`, { token: t })).data;
+  assert.equal(leaders[0].streak, 0);
 });
 
 test("hold 'em at the fire's table", async (t) => {

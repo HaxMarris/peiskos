@@ -134,6 +134,7 @@ function buildCasino() {
         <span class="chip-text"><b id="casino-chips">…</b><span class="small muted" id="casino-at-table"></span></span>
       </div>
       <button type="button" class="btn secondary" id="casino-free">Free chips</button>
+      <button type="button" class="streak-pips" id="casino-streak" hidden></button>
       <span class="casino-spacer"></span>
       <button type="button" class="icon-btn" id="casino-leaders" title="Richest in this hearth" aria-label="Richest in this hearth">
         <svg viewBox="0 0 24 24"><path d="M7 3h10v2h3v3a5 5 0 0 1-4.3 5A5 5 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 13 5 5 0 0 1 4 8V5h3V3Zm0 4H6v1a3 3 0 0 0 1.2 2.4A5 5 0 0 1 7 9V7Zm10 0v2c0 .5 0 1-.2 1.4A3 3 0 0 0 18 8V7h-1Z"/></svg>
@@ -153,6 +154,7 @@ function buildCasino() {
     renderCasino();
   };
   $('#casino-free').onclick = claimFreeChips;
+  $('#casino-streak').onclick = openStreak;
   $('#casino-leaders').onclick = openLeaders;
   buildPoker();
   buildBlackjack();
@@ -187,7 +189,42 @@ function renderWallet() {
   const ready = !!w && !w.freeAt;
   free.disabled = !ready;
   free.classList.toggle('ready', ready);
-  free.textContent = !w ? 'Free chips' : ready ? `Free ${chipsText(w.freeAmount)}${isPhone() ? '' : ' chips'}` : `More ${untilText(w.freeAt)}`;
+  free.textContent = freeText(w, ready);
+  renderStreakPips(w);
+}
+/** The claim button: the day of the week's streak and what it pays, or a top-up when nearly out. */
+function freeText(w, ready) {
+  if (!w) return 'Free chips';
+  const k = w.streak;
+  if (!k || k.topUp) return ready ? `Free ${chipsText(w.freeAmount)}${isPhone() ? '' : ' chips'}` : `More ${untilText(w.freeAt)}`;
+  if (!ready) return `Day ${k.day} ${untilText(w.freeAt)}`;
+  return k.day === 7 ? `Day 7: ${streakCaseName(k)}` : `Day ${k.day}: ${chipsText(w.freeAmount)}`;
+}
+const streakCaseName = (k) => casino.data?.cases.find((c) => c.id === k.caseId)?.name ?? 'a case';
+/** Seven pips beside the button: the days of this week already claimed, and the next one. */
+function renderStreakPips(w) {
+  const pips = $('#casino-streak');
+  const k = w?.streak;
+  pips.hidden = !k;
+  if (!k) return;
+  const done = k.run % 7;
+  pips.innerHTML = Array.from({ length: 7 }, (_, i) => `<i class="${i < done ? 'done' : i === done ? 'next' : ''}${i === 6 ? ' case' : ''}"></i>`).join('');
+  pips.title = pips.ariaLabel = `Daily streak: ${k.run} ${k.run === 1 ? 'day' : 'days'} in a row. Show the week.`;
+}
+function openStreak() {
+  const w = casino.wallet;
+  const k = w?.streak;
+  if (!k) return;
+  const done = k.run % 7;
+  const weeks = Math.floor(k.run / 7);
+  modal(`<h2>Daily streak</h2>
+    <p class="small muted">${k.run ? `${k.run} ${k.run === 1 ? 'day' : 'days'} in a row` : 'No streak yet'}${weeks ? `, week ${weeks + 1}: chips +${Math.min(weeks, 5) * 10}%` : ''}.</p>
+    <ol class="streak-week">${k.week.map((v, i) => `<li class="${i < done ? 'done' : i === done ? 'next' : ''}${i === 6 ? ' case' : ''}">
+      <span class="small">Day ${i + 1}</span><b>${i === 6 ? escapeHtml(streakCaseName(k)) : chipsText(v)}</b>${i < done ? '<span class="small">Claimed</span>' : ''}</li>`).join('')}</ol>
+    <p class="small muted">Claim once a day. Two days without a claim and it starts again at day 1. Each full week adds 10% to the chips, up to 50%.</p>
+    ${k.topUp ? '' : `<div class="streak-actions"><button type="button" class="btn" id="streak-claim"${w.freeAt ? ' disabled' : ''}>${w.freeAt ? `Day ${k.day} ${untilText(w.freeAt)}` : `Claim day ${k.day}`}</button></div>`}`);
+  const claim = $('#streak-claim');
+  if (claim) claim.onclick = () => (closeModal(), claimFreeChips());
 }
 const untilText = (at) => {
   const mins = Math.max(1, Math.ceil((at - Date.now()) / 60000));
@@ -205,7 +242,13 @@ async function claimFreeChips() {
   try {
     const r = await api(casinoApi('/free'), { method: 'POST', body: {} });
     setWallet(r.wallet);
-    toast(`+${chipsText(r.got)} chips.`);
+    if (r.item) {
+      casino.inventory.unshift(r.item);
+      if (r.found) casino.found = r.found;
+      renderCasino();
+      const skin = skinById(r.item.skinId);
+      toast(`Day 7: ${skin ? skin.name : 'a skin'} from the ${streakCaseName(r.wallet.streak)}. It's in your inventory.`);
+    } else toast(r.day ? `Day ${r.day}: +${chipsText(r.got)} chips.` : `+${chipsText(r.got)} chips.`);
   } catch (err) { toast(err.message); }
 }
 
@@ -255,7 +298,7 @@ async function openLeaders(board = 'chips') {
       name.textContent = nameOf(r.userId, 'Someone');
       const n = document.createElement('span');
       n.className = 'leader-chips';
-      n.innerHTML = `<b>${chipsText(r.chips + r.items)}</b>${r.items ? `<span class="small muted">${chipsText(r.items)} in items</span>` : ''}`;
+      n.innerHTML = `<b>${chipsText(r.chips + r.items)}</b>${[r.items && `${chipsText(r.items)} in items`, r.streak > 1 && `${r.streak}-day streak`].filter(Boolean).map((t) => `<span class="small muted">${t}</span>`).join('')}`;
       li.append(who(r.userId), name, n);
       return li;
     }));
