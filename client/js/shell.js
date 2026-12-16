@@ -214,6 +214,7 @@ const isPhone = () => matchMedia('(max-width: 760px)').matches;
 function showView(view) {
   const changed = $('#app').dataset.view !== view;
   $('#app').dataset.view = view;
+  if (view !== 'rooms') $('#app').classList.remove('swiped');
   // The open room's badges depend on whether its chat is showing (see readingNow).
   if (changed && state.me) { renderServers(); renderChannels(); }
   if (view === 'rooms') {
