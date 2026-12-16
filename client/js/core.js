@@ -1094,6 +1094,9 @@ function handleEvent(ev) {
     case 'craps':
       onCasinoCraps(ev);
       break;
+    case 'liars_dice':
+      onLiarsDice(ev);
+      break;
     case 'casino_wallet':
       setWallet(ev.wallet, ev.serverId);
       break;

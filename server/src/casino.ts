@@ -13,6 +13,7 @@ import {
   linePays, type Rarity, type Skin,
 } from './casino-items.ts';
 import { casinoTables } from './casino-tables.ts';
+import { casinoLiars } from './casino-liars.ts';
 import { casinoSolo, PLINKO_PAYS, PLINKO_ROWS, MINES_TILES, SOLO_MIN_BET, SOLO_MAX_BET } from './casino-solo.ts';
 
 export const START_CHIPS = 10_000;
@@ -68,15 +69,16 @@ export interface CasinoContext {
   can: (serverId: number, userId: number, perm: 'burrow') => boolean;
   sendServerUpdate: (serverId: number) => void;
   /** Someone won something (the league's points). */
-  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps' | 'plinko' | 'mines') => void;
+  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps' | 'plinko' | 'mines' | 'liars') => void;
   /** Shorter waits, for tests. */
-  timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number; rouletteBetMs?: number; rouletteSpinMs?: number };
+  timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number; rouletteBetMs?: number; rouletteSpinMs?: number; liarsTurnMs?: number; liarsRevealMs?: number };
   deck?: () => Card[];
   /** Fixed roulette spins and craps rolls, for tests. */
   spin?: () => number;
   dice?: () => [number, number];
   plinkoPath?: () => number[];
   minesAt?: (mines: number) => number[];
+  liarsRoll?: (userId: number) => number[];
 }
 
 type Wallet = { chips: number; atTable: number; inBattle: number; inPlay: number; blackjack: string | null; mines: string | null; freeAt: number; streak: number; streakAt: number };
@@ -811,23 +813,22 @@ export function casino(ctx: CasinoContext) {
   };
 
   // Roulette and craps: one wheel and one craps table at each fire, in casino-tables.ts.
-  const rounds = casinoTables({
+  const fireCtx = {
     db, route, play, inVoice: ctx.inVoice, sendTo: ctx.sendTo, wallet, walletChanged,
-    fireOf: (channelId, userId) => {
+    fireOf: (channelId: number, userId: number) => {
       const channel = ctx.channelById(channelId);
       if (!channel || channel.kind !== 'voice' || ctx.inVoice.get(userId) !== channelId) throw new HttpError(400, 'Join the fire to play there');
       return channel;
     },
-    audience: (channelId) => {
+    audience: (channelId: number) => {
       const ids = new Set<number>(ctx.usersInVoice(channelId));
       for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
       return ids;
     },
-    won: ctx.won,
-    timing: ctx.timing,
-    spin: ctx.spin,
-    dice: ctx.dice,
-  });
+  };
+  const rounds = casinoTables({ ...fireCtx, won: ctx.won, timing: ctx.timing, spin: ctx.spin, dice: ctx.dice });
+  // Liar's dice: a pot at the fire, in casino-liars.ts.
+  const liars = casinoLiars({ ...fireCtx, won: ctx.won, timing: ctx.timing, roll: ctx.liarsRoll });
 
   route('POST', '/api/channels/:id/poker', ({ user, params, body }) => {
     play(user);
@@ -1185,7 +1186,7 @@ export function casino(ctx: CasinoContext) {
       watching.set(ws, { userId, channelId });
       ctx.sendTo([userId], tableEvent(channelId, userId));
       ctx.sendTo([userId], { type: 'case_battles', channelId, battles: battlesAt(channelId) });
-      for (const e of rounds.events(channelId)) ctx.sendTo([userId], e);
+      for (const e of [...rounds.events(channelId), ...liars.events(channelId, userId)]) ctx.sendTo([userId], e);
     },
     closed(ws: WebSocket) {
       watching.delete(ws);
@@ -1195,6 +1196,7 @@ export function casino(ctx: CasinoContext) {
       for (const [ws, w] of watching) if (w.userId === userId && w.channelId === channelId) watching.delete(ws);
       tables.get(channelId)?.stand(userId);
       rounds.left(channelId, userId);
+      liars.left(channelId, userId);
       const b = battleOf(userId);
       if (b?.channelId === channelId) leaveBattle(b, userId);
     },
@@ -1203,6 +1205,7 @@ export function casino(ctx: CasinoContext) {
       clearInterval(sweeper);
       for (const t of tables.values()) t.stopTimers();
       rounds.stop();
+      liars.stop();
       // Battles that hadn't started give their chips back.
       for (const b of battles.values()) if (!b.startedAt) for (const s of b.seats) if (s?.userId) unhold(s.userId, b.serverId, b.cost);
       battles.clear();

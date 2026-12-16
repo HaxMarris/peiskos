@@ -24,6 +24,7 @@ const CASINO_TABS = [
   ['slots', 'Slots'],
   ['roulette', 'Roulette'],
   ['craps', 'Craps'],
+  ['liars', "Liar's dice"],
   ['plinko', 'Plinko'],
   ['mines', 'Mines'],
   ['cases', 'Cases'],
@@ -94,6 +95,7 @@ function stopCasino() {
   battles.watching = null;
   roulette.table = null;
   craps.table = null;
+  liars.game = null;
   slotNeighbors.clear();
   renderSlotNeighbors();
   stopBattle();
@@ -168,6 +170,7 @@ function buildCasino() {
   buildSlots();
   buildRoulette();
   buildCraps();
+  buildLiars();
   buildPlinko();
   buildMines();
   buildCases();
@@ -185,6 +188,7 @@ function renderCasino() {
   renderSlotControls();
   renderRoulette();
   renderCraps();
+  renderLiars();
   renderPlinko();
   renderMines();
   renderCases();

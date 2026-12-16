@@ -29,11 +29,30 @@ export interface TablesContext {
   sendTo: (userIds: Iterable<number>, event: Json) => void;
   wallet: (userId: number, h: number) => unknown;
   walletChanged: (userId: number, h: number) => void;
-  won?: (serverId: number, userId: number, what: 'roulette' | 'craps') => void;
+  won?: (serverId: number, userId: number, what: 'roulette' | 'craps' | 'liars') => void;
   timing?: { rouletteBetMs?: number; rouletteSpinMs?: number };
   /** Fixed results, for tests. */
   spin?: () => number;
   dice?: () => [number, number];
+}
+
+/** Chips going onto a table at a fire and coming back off it, held as in_play meanwhile. */
+export function tableChips(db: Db, wallet: (userId: number, h: number) => unknown) {
+  return {
+    /** Takes chips off you and onto a table. */
+    stake(userId: number, h: number, chips: number) {
+      wallet(userId, h);
+      const r = db.prepare('UPDATE casino_wallets SET chips = chips - ?, in_play = in_play + ? WHERE user_id = ? AND server_id = ? AND chips >= ?').run(chips, chips, userId, h, chips);
+      if (!r.changes) throw new HttpError(400, "You don't have enough chips");
+    },
+    /** A bet comes off the table: `paid` back to you (0 if it lost). */
+    unstake(userId: number, h: number, chips: number, paid: number) {
+      db.prepare('UPDATE casino_wallets SET chips = chips + ?, in_play = MAX(0, in_play - ?) WHERE user_id = ? AND server_id = ?').run(paid, chips, userId, h);
+    },
+    pay(userId: number, h: number, chips: number) {
+      if (chips > 0) db.prepare('UPDATE casino_wallets SET chips = chips + ? WHERE user_id = ? AND server_id = ?').run(chips, userId, h);
+    },
+  };
 }
 
 export function casinoTables(ctx: TablesContext) {
@@ -43,17 +62,7 @@ export function casinoTables(ctx: TablesContext) {
 
   // ---- chips on the felt
 
-  /** Takes chips off you and onto a table. */
-  const stake = (userId: number, h: number, chips: number) => {
-    ctx.wallet(userId, h);
-    const r = db.prepare('UPDATE casino_wallets SET chips = chips - ?, in_play = in_play + ? WHERE user_id = ? AND server_id = ? AND chips >= ?').run(chips, chips, userId, h, chips);
-    if (!r.changes) throw new HttpError(400, "You don't have enough chips");
-  };
-  /** A bet comes off the table: `paid` back to you (0 if it lost). */
-  const unstake = (userId: number, h: number, chips: number, paid: number) =>
-    db.prepare('UPDATE casino_wallets SET chips = chips + ?, in_play = MAX(0, in_play - ?) WHERE user_id = ? AND server_id = ?').run(paid, chips, userId, h);
-  const pay = (userId: number, h: number, chips: number) =>
-    chips > 0 && db.prepare('UPDATE casino_wallets SET chips = chips + ? WHERE user_id = ? AND server_id = ?').run(chips, userId, h);
+  const { stake, unstake, pay } = tableChips(db, ctx.wallet);
   const wholeChips = (value: unknown) => {
     const n = Number(value);
     if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, 'A bet has to be a whole number of chips');
