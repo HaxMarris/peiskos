@@ -13,6 +13,7 @@ type Handler = (ctx: { user: User; params: string[]; body: Json; url: URL }) => 
 
 export const TABLE_MAX_BET = 250_000; // on one spin or one spot, as blackjack's biggest bet
 const ROULETTE_MAX_BETS = 60;
+export const ROULETTE_MAX_PLAYERS = 24; // people with chips down on one spin
 const CRAPS_SHOOTER_MS = 30_000; // a shooter who doesn't roll in this long passes the dice on
 const HISTORY = 12;
 
@@ -87,6 +88,7 @@ export function casinoTables(ctx: TablesContext) {
     history: w?.history ?? [],
     betMs: BET_MS,
     maxBet: TABLE_MAX_BET,
+    maxPlayers: ROULETTE_MAX_PLAYERS,
   });
   const rouletteChanged = (channelId: number) =>
     ctx.sendTo(ctx.audience(channelId), { type: 'roulette', channelId, table: rouletteView(wheels.get(channelId)) });
@@ -140,6 +142,8 @@ export function casinoTables(ctx: TablesContext) {
         return { userId: user.id, spot, chips: wholeChips((b as { chips: unknown })?.chips) };
       });
       if (!bets.length) throw new HttpError(400, 'Put some chips down first');
+      if (!mine().length && new Set(w.bets.map((b) => b.userId)).size >= ROULETTE_MAX_PLAYERS)
+        throw new HttpError(400, `This spin is full (${ROULETTE_MAX_PLAYERS} players). Bet on the next one.`);
       if (mine().length + bets.length > ROULETTE_MAX_BETS) throw new HttpError(400, `That's more than ${ROULETTE_MAX_BETS} bets on one spin`);
       const total = bets.reduce((n, b) => n + b.chips, 0) + mine().reduce((n, b) => n + b.chips, 0);
       if (total > TABLE_MAX_BET) throw new HttpError(400, `The most on one spin is ${TABLE_MAX_BET.toLocaleString('en')} chips`);

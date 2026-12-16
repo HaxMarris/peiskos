@@ -144,8 +144,11 @@ function renderRoulette() {
   $('#rl-history').innerHTML = (t?.history ?? []).map((n) => `<i class="${rlColor(n)}">${n}</i>`).join('');
   const people = [...new Set(rlBets().map((b) => b.userId))].sort((a, b) => (b === state.me.id) - (a === state.me.id));
   const names = people.map((id) => (id === state.me.id ? 'You' : nameOf(id, 'Someone')));
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-  $('#rl-who').textContent = spinning ? 'No more bets' : people.length ? `${list} ${people.length === 1 && people[0] !== state.me.id ? 'has' : 'have'} bets down` : 'Place a bet to start the clock';
+  // With a crowd, name the first few and count the rest.
+  const shownNames = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} others`] : names;
+  const list = shownNames.length > 1 ? `${shownNames.slice(0, -1).join(', ')} and ${shownNames.at(-1)}` : shownNames[0];
+  const full = t?.maxPlayers && people.length >= t.maxPlayers && !people.includes(state.me.id);
+  $('#rl-who').textContent = spinning ? 'No more bets' : full ? `This spin is full (${t.maxPlayers} players)` : people.length ? `${list} ${people.length === 1 && people[0] !== state.me.id ? 'has' : 'have'} bets down` : 'Place a bet to start the clock';
   for (const b of casinoPanes.roulette.querySelectorAll('[data-rl]')) b.disabled = spinning || (b.dataset.rl === 'repeat' ? !roulette.lastMine.length : !mine);
   tickRoulette();
 }
