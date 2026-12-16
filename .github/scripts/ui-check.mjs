@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const SPEED_BUDGET_MS = 3500; // about 1.8s today
-const BYTES_BUDGET = 600_000; // compressed bytes for a cold open; about 415 kB today
+const BYTES_BUDGET = 650_000; // compressed bytes for a cold open; about 606 kB with Plinko and Mines (Dec 2026)
 
 const base = process.env.BASE_URL ?? 'http://localhost:3000';
 const out = process.env.OUT_DIR ?? 'screens';
