@@ -66,6 +66,9 @@
       : md >= 1231 || md <= 101 ? 'newyear' : md >= 620 && md <= 624 ? 'midsummer' : '';
     if (holiday) root.dataset.holiday = holiday;
     else delete root.dataset.holiday;
+    // The holiday season on the hearth map and at the fires: snow, lights and decorations through
+    // December, gone after New Year's Day.
+    root.dataset.festive = !off && (month === 12 || md === 101) ? 'on' : 'off';
     const size = Number(d.textSize) || 100;
     // The desktop app zooms the whole window itself, which is sharper; browsers use CSS zoom.
     if (window.burrowDesktop?.setZoom) window.burrowDesktop.setZoom(size / 100);

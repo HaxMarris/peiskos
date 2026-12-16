@@ -453,6 +453,7 @@ function openPerson(s, m) {
         else if (friend === 'outgoing') btn('Request sent', () => friendAction(m.id, 'remove', redraw), FRIENDS_ICON, 'secondary');
         else btn('Add friend', () => friendAction(m.id, 'add', redraw), FRIENDS_ICON, 'secondary');
       }
+      if (!blocked && canGift(s, m.id)) add((s.gifts?.sent ?? []).some((g) => g.toId === m.id) ? 'Your gift for them' : 'Leave a gift', () => openGiftPicker(s, m.id), '', GIFT_ICON);
       if (s && canActOn(s, m)) add(`Manage ${nameOfPerson(m)}`, () => openMemberMenu(s, m), '', SHIELD_ICON);
       add(blocked ? 'Unblock' : 'Block', () => toggleBlock(m, redraw), 'danger-item', BLOCK_ICON);
     }

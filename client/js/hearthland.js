@@ -165,8 +165,23 @@ function hlPixText(g, text, x, y, c) {
   for (const ch of text) { const f = HL_FONT[ch]; f.forEach((row, ry) => [...row].forEach((b, rx) => b === '1' && hlPx(g, c, cx + rx, y + ry))); cx += f[0].length + 1; }
 }
 
-/** The ground, trees and buildings for a map with `fires` fires and its camp (camp.js): drawn once, then reused every frame. */
-function hlBuildWorld(fires, camp = null) {
+// The ground's colors, and the same ground under snow (the holiday season, js/holidays.js).
+const HL_GREEN = {
+  grass: '#5f8b3c', grassAlt: '#5a8639', grassDark: '#557f35', grassLight: '#69974a', tuft: '#4a7230',
+  dirt: '#b08c5e', dirtBits: ['#9d7a4f', '#c09c6b', '#93714a'], sand: '#d9c48c', sandDark: '#cbb47b', sandLight: '#e6d6a6', shore: '#a9d3e6',
+};
+const HL_SNOWY = {
+  grass: '#e9eff4', grassAlt: '#e3eaf0', grassDark: '#d6e0ea', grassLight: '#f7fafc', tuft: '#c5d2df',
+  dirt: '#cdbfae', dirtBits: ['#bba994', '#dcd2c6', '#b29f88'], sand: '#e2e7ea', sandDark: '#d3dade', sandLight: '#f1f4f6', shore: '#eef5fa',
+  snow: '#f6f9fc',
+};
+
+/**
+ * The ground, trees and buildings for a map with `fires` fires and its camp (camp.js): drawn once, then reused
+ * every frame. In the holiday season (`snow`) the same map is drawn under snow: only the colors change, and the
+ * random numbers are drawn in the same order, so every tree and stone stays where it was.
+ */
+function hlBuildWorld(fires, camp = null, snow = false) {
   const T = HL_T, W = HL_W, H = HL_H;
   const tiles = new Uint8Array(W * H);
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? HL_TREE : tiles[y * W + x]);
@@ -175,6 +190,7 @@ function hlBuildWorld(fires, camp = null) {
   const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const spots = HL_SPOTS.slice(0, fires);
   const C = HL_CASINO, doorX = (C.x0 + C.w / 2) * T;
+  const P = snow ? HL_SNOWY : HL_GREEN;
 
   const lakeD = (x, y) => { const dx = (x + 0.5 - 36.5) / 8, dy = (y + 0.5 - 9.5) / 6; return dx * dx + dy * dy; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = lakeD(x, y); if (d < 1) set(x, y, HL_WATER); else if (d < 1.35) set(x, y, HL_SAND); }
@@ -202,6 +218,7 @@ function hlBuildWorld(fires, camp = null) {
   }
   // The camp's builds are kept apart from the tiles: setting them there would change the trees and flowers drawn after.
   const built = campBlocked(camp, W);
+  if (snow) for (const [x, y] of HOLIDAY_TREE_BLOCK) built.add(y * W + x);
   const solid = (tx, ty) => { const v = at(tx, ty); return v === HL_TREE || v === HL_PINE || v === HL_WATER || v === HL_BLOCK || built.has(ty * W + tx); };
 
   const ground = document.createElement('canvas');
@@ -215,19 +232,22 @@ function hlBuildWorld(fires, camp = null) {
       const d = lakeD(x, y);
       px(d < 0.45 ? '#2f6890' : d < 0.75 ? '#3876a0' : '#4385ae', X, Y, T, T);
       if (rnd() < 0.5) px('rgba(255,255,255,.12)', X + ((rnd() * 10) | 0), Y + ((rnd() * 14) | 0), 5, 1);
-      [[0, -1, X, Y, T, 2], [0, 1, X, Y + T - 2, T, 2], [-1, 0, X, Y, 2, T], [1, 0, X + T - 2, Y, 2, T]].forEach(([dx, dy, a, b, w, h]) => { if (at(x + dx, y + dy) === HL_SAND) px('#a9d3e6', a, b, w, h); });
+      [[0, -1, X, Y, T, 2], [0, 1, X, Y + T - 2, T, 2], [-1, 0, X, Y, 2, T], [1, 0, X + T - 2, Y, 2, T]].forEach(([dx, dy, a, b, w, h]) => { if (at(x + dx, y + dy) === HL_SAND) px(P.shore, a, b, w, h); });
     } else if (v === HL_SAND) {
-      px('#d9c48c', X, Y, T, T);
-      for (let i = 0; i < 8; i++) px(rnd() < 0.5 ? '#cbb47b' : '#e6d6a6', X + ((rnd() * T) | 0), Y + ((rnd() * T) | 0), 1, 1);
+      px(P.sand, X, Y, T, T);
+      for (let i = 0; i < 8; i++) px(rnd() < 0.5 ? P.sandDark : P.sandLight, X + ((rnd() * T) | 0), Y + ((rnd() * T) | 0), 1, 1);
     } else if (v === HL_DIRT || v === HL_CARPET) {
-      px('#b08c5e', X, Y, T, T);
-      for (let i = 0; i < 10; i++) px(['#9d7a4f', '#c09c6b', '#93714a'][(rnd() * 3) | 0], X + ((rnd() * T) | 0), Y + ((rnd() * T) | 0), 1, 1);
+      px(P.dirt, X, Y, T, T);
+      for (let i = 0; i < 10; i++) px(P.dirtBits[(rnd() * 3) | 0], X + ((rnd() * T) | 0), Y + ((rnd() * T) | 0), 1, 1);
       if (rnd() < 0.25) px('#8f8a82', X + 3 + ((rnd() * 9) | 0), Y + 3 + ((rnd() * 9) | 0), 2, 1);
     } else {
-      px((x * 7 + y * 13) % 5 === 0 ? '#5a8639' : '#5f8b3c', X, Y, T, T);
-      for (let i = 0; i < 7; i++) px(rnd() < 0.5 ? '#557f35' : '#69974a', X + ((rnd() * T) | 0), Y + ((rnd() * T) | 0), 1, 1);
-      if (rnd() < 0.35) { const a = X + 2 + ((rnd() * 11) | 0), b = Y + 3 + ((rnd() * 10) | 0); px('#4a7230', a, b, 1, 2); px('#4a7230', a + 2, b, 1, 2); px('#4a7230', a + 1, b + 1, 1, 2); }
-      if (v === HL_G && rnd() < 0.07) { const c = ['#f3e7a0', '#e9a7c0', '#ffffff', '#b9c7f0'][(rnd() * 4) | 0], a = X + 4 + ((rnd() * 8) | 0), b = Y + 4 + ((rnd() * 8) | 0); px(c, a, b, 1, 1); px(c, a - 1, b + 1, 3, 1); px(c, a, b + 2, 1, 1); px('#d9a441', a, b + 1, 1, 1); }
+      px((x * 7 + y * 13) % 5 === 0 ? P.grassAlt : P.grass, X, Y, T, T);
+      for (let i = 0; i < 7; i++) px(rnd() < 0.5 ? P.grassDark : P.grassLight, X + ((rnd() * T) | 0), Y + ((rnd() * T) | 0), 1, 1);
+      if (rnd() < 0.35) { const a = X + 2 + ((rnd() * 11) | 0), b = Y + 3 + ((rnd() * 10) | 0); px(P.tuft, a, b, 1, 2); px(P.tuft, a + 2, b, 1, 2); px(P.tuft, a + 1, b + 1, 1, 2); }
+      if (v === HL_G && rnd() < 0.07) {
+        const c = ['#f3e7a0', '#e9a7c0', '#ffffff', '#b9c7f0'][(rnd() * 4) | 0], a = X + 4 + ((rnd() * 8) | 0), b = Y + 4 + ((rnd() * 8) | 0);
+        if (!snow) { px(c, a, b, 1, 1); px(c, a - 1, b + 1, 3, 1); px(c, a, b + 2, 1, 1); px('#d9a441', a, b + 1, 1, 1); } // no flowers under the snow
+      }
     }
     if (v === HL_DIRT) {
       [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dx, dy]) => {
@@ -235,10 +255,10 @@ function hlBuildWorld(fires, camp = null) {
         for (let i = 0; i < T; i++) {
           const k = (rnd() * 3) | 0;
           if (!k) continue;
-          if (dy === -1) px('#5f8b3c', X + i, Y, 1, k);
-          if (dy === 1) px('#5f8b3c', X + i, Y + T - k, 1, k);
-          if (dx === -1) px('#5f8b3c', X, Y + i, k, 1);
-          if (dx === 1) px('#5f8b3c', X + T - k, Y + i, k, 1);
+          if (dy === -1) px(P.grass, X + i, Y, 1, k);
+          if (dy === 1) px(P.grass, X + i, Y + T - k, 1, k);
+          if (dx === -1) px(P.grass, X, Y + i, k, 1);
+          if (dx === 1) px(P.grass, X + T - k, Y + i, k, 1);
         }
       });
     }
@@ -253,8 +273,8 @@ function hlBuildWorld(fires, camp = null) {
     const x = (rnd() * W) | 0, y = (rnd() * H) | 0;
     if (at(x, y) !== HL_G || HL_SPOTS.some((s) => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < s.r + 0.5)) continue;
     const X = x * T + 4, Y = y * T + 6;
-    if (rnd() < 0.5) { px('rgba(0,0,0,.18)', X, Y + 5, 8, 2); px('#8b8680', X, Y + 1, 8, 5); px('#a8a39b', X + 1, Y, 5, 2); px('#6f6a64', X + 2, Y + 5, 6, 1); }
-    else { px('rgba(0,0,0,.18)', X, Y + 6, 9, 2); px('#3f7a3a', X, Y + 1, 9, 6); px('#4f8f45', X + 1, Y, 6, 3); px('#c0383a', X + 2, Y + 3, 1, 1); px('#c0383a', X + 6, Y + 2, 1, 1); }
+    if (rnd() < 0.5) { px('rgba(0,0,0,.18)', X, Y + 5, 8, 2); px('#8b8680', X, Y + 1, 8, 5); px('#a8a39b', X + 1, Y, 5, 2); px('#6f6a64', X + 2, Y + 5, 6, 1); if (snow) { px(P.snow, X, Y, 7, 2); px(P.snow, X + 1, Y - 1, 4, 1); } }
+    else { px('rgba(0,0,0,.18)', X, Y + 6, 9, 2); px('#3f7a3a', X, Y + 1, 9, 6); px('#4f8f45', X + 1, Y, 6, 3); px('#c0383a', X + 2, Y + 3, 1, 1); px('#c0383a', X + 6, Y + 2, 1, 1); if (snow) { px(P.snow, X, Y + 1, 9, 2); px(P.snow, X + 1, Y, 6, 1); } }
   }
   const tree = (x, y, pine) => {
     const X = x * T, Y = y * T, ol = '#163a22';
@@ -276,6 +296,7 @@ function hlBuildWorld(fires, camp = null) {
       }
       px('#5fa75c', cx - 3, cy - 4, 2, 1); px('#5fa75c', cx - 1, cy - 5, 2, 1);
     }
+    if (snow) holidayTreeSnow(px, X, Y, pine);
   };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = at(x, y); if (v === HL_TREE || v === HL_PINE) tree(x, y, v === HL_PINE); }
 
@@ -290,6 +311,7 @@ function hlBuildWorld(fires, camp = null) {
     px('#7a7570', X + 62, Y - 8, 10, 14); px('#9a958d', X + 63, Y - 8, 4, 2); px('#5d5954', X + 62, Y - 9, 10, 1);
     px('#3b2416', X + 34, Y + 30, 12, 18); px('#4e3020', X + 35, Y + 31, 10, 16); px('#d9a441', X + 43, Y + 39, 1, 2);
     for (const wx of [X + 10, X + 58]) { px('#c99a66', wx - 1, Y + 25, 14, 12); px('#2a1a12', wx, Y + 26, 12, 10); px('#c99a66', wx + 5, Y + 26, 1, 10); px('#c99a66', wx, Y + 30, 12, 1); px('#8a3b22', wx - 1, Y + 36, 14, 2); }
+    if (snow) holidayRoofSnow(px, X - 4, Y + 1, w + 8, 8, 7);
   }
 
   // The casino: a lit hall with a marquee, red carpet and velvet ropes.
@@ -330,9 +352,11 @@ function hlBuildWorld(fires, camp = null) {
       for (let i = 0; i <= 18; i++) px('#b3202e', sx, cy + i + Math.round(Math.sin((Math.PI * i) / 18) * 3), 2, 1);
     }
     for (const lx of [X - 6, X + w + 4]) { px('rgba(0,0,0,.2)', lx - 2, Y + h + 4, 6, 2); px('#2a2226', lx, Y + h - 18, 2, 22); px('#2a2226', lx - 2, Y + h - 20, 6, 2); }
+    if (snow) { holidayRoofSnow(px, X - 2, Y, w + 4, 5, 11); px(P.snow, m.x - 2, m.y - 3, m.w + 4, 2); }
   }
 
   campDrawGround(gg, camp);
+  if (snow) holidayDrawGround(gg, camp);
 
   // Each fire's stone ring and log seats.
   const ring = (cx, cy, r) => {
@@ -349,6 +373,7 @@ function hlBuildWorld(fires, camp = null) {
       const sx = seat.x, sy = seat.y;
       px('rgba(0,0,0,.22)', sx - 7, sy + 1, 15, 2); px('#6e4326', sx - 7, sy - 4, 14, 5); px('#87562f', sx - 7, sy - 4, 14, 1);
       px('#d1a571', sx - 8, sy - 4, 2, 5); px('#a47a4d', sx - 8, sy - 2, 1, 1); px('#d1a571', sx + 6, sy - 4, 2, 5);
+      if (snow) { px(P.snow, sx - 7, sy - 5, 14, 2); px(P.snow, sx - 5, sy - 6, 9, 1); }
     }
   }
 
@@ -358,7 +383,7 @@ function hlBuildWorld(fires, camp = null) {
   view.width = W * T; view.height = H * T;
   const light = document.createElement('canvas');
   light.width = W * T; light.height = H * T;
-  return { fires, camp: campKey(camp), spots, solid, ground, view, light, marquee, marqueeBulbs, sparkles, doorX };
+  return { fires, camp: campKey(camp), snow, spots, solid, ground, view, light, marquee, marqueeBulbs, sparkles, doorX };
 }
 
 /** Seats round a fire spot, in pixels: `n` of them on an oval inside the ring, from the top clockwise. */
@@ -714,8 +739,9 @@ function hlFrame(now) {
   const t = now / 1000;
   const fires = hlMapFires();
   const camp = campState.get(hl.serverId) ?? null;
-  if (!hl.world || hl.world.fires !== fires.length || hl.world.camp !== campKey(camp)) {
-    hl.world = hlBuildWorld(fires.length, camp);
+  const snow = festive();
+  if (!hl.world || hl.world.fires !== fires.length || hl.world.camp !== campKey(camp) || hl.world.snow !== snow) {
+    hl.world = hlBuildWorld(fires.length, camp, snow);
     // Something was just built where you stand: step back onto the path.
     if (hlFeetBlocked(hl.me.x, hl.me.y)) { hl.me.x = HL_START.x * HL_T; hl.me.y = HL_START.y * HL_T; hl.route = []; }
   }
@@ -794,6 +820,7 @@ function hlFrame(now) {
   for (const lx of [C.x0 * T - 6, (C.x0 + C.w) * T + 4]) { hlPx(wg, '#ffe9a0', lx - 1, (C.y0 + C.h) * T - 23, 4, 3); hlPx(wg, '#c9953a', lx - 2, (C.y0 + C.h) * T - 24, 6, 1); }
   hlPx(wg, '#5b3a22', 33.6 * T, 11 * T - 6, 1, 8); hlPx(wg, '#2a2226', 33.6 * T - 2, 11 * T - 11, 5, 1); hlPx(wg, '#ffd35a', 33.6 * T - 1, 11 * T - 10, 3, 3);
   campDrawFrame(wg, camp, t);
+  if (snow) holidayDrawFrame(wg, camp, t);
 
   // People, back to front.
   const people = [{ id: state.me.id, x: me.x, y: me.y, moving: me.moving, me: true }];
@@ -817,12 +844,16 @@ function hlFrame(now) {
     glow(33.6 * T, 10.5 * T, 26);
     glow(me.x, me.y - 8, 30);
     campGlows(glow, camp, t);
+    if (snow) holidayGlows(glow, camp);
     wg.drawImage(w.light, 0, 0);
     campNightLights(wg, camp);
+    if (snow) holidayDrawFrame(wg, camp, t, true);
     hlPx(wg, 'rgba(255,196,107,.85)', 6 * T + 10, 3 * T + 26, 12, 10); hlPx(wg, 'rgba(255,196,107,.85)', 6 * T + 58, 3 * T + 26, 12, 10);
     hlPixText(wg, 'CASINO', Math.round(m.x + (m.w - 27) / 2), m.y + 6, '#ffe28a');
     w.marqueeBulbs.forEach(([bx, by], i) => (i + chase) % 3 && hlPx(wg, '#ffd35a', bx, by, 1, 1));
   }
+
+  if (snow && !lessMotion()) holidaySnowfall(wg, t);
 
   // Onto the screen, following you.
   const canvas = $('#map-canvas'), ctx = canvas.getContext('2d'), { dpr, S, cam } = hl.view;

@@ -904,6 +904,8 @@ function renderFire() {
   anchorSeats(ring);
   fireEventScene(ring, s, ch, ids);
   capsuleScene(ring, s, ch);
+  giftScene(s, ch);
+  holidayFireTree(ring);
   leagueBannerScene(ring, s);
   renderNearbyAtFire(ch);
 }
@@ -1305,6 +1307,12 @@ function openVolume(anchor, userId, name, s = null, c = null) {
   pop.onclick = (e) => e.stopPropagation();
   voiceModTools(pop, s, c, userId, name);
   guestModTools(pop, s, c, userId);
+  if (canGift(s, userId)) {
+    const gift = Object.assign(document.createElement('button'), { type: 'button', className: 'link-btn volume-gift' });
+    gift.innerHTML = `${GIFT_ICON}<span>${(s.gifts?.sent ?? []).some((g) => g.toId === userId) ? 'Your gift for them' : 'Leave a gift'}</span>`;
+    gift.onclick = () => { closeVolume(); openGiftPicker(s, userId); };
+    pop.append(gift);
+  }
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
   pop.style.left = `${Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)}px`;

@@ -707,10 +707,12 @@ function backdropLiveTick() {
   if (document.hidden && bdLive.css) return;
   const sky = daylight();
   const css = backdropCss(bdLive.id, sky);
-  if (css !== bdLive.css) { stage.style.background = css; bdLive.css = css; fireGroundRefresh(); }
+  if (css !== bdLive.css) { stage.style.background = css; bdLive.css = css; fireGroundRefresh(); holidaySnowTone(); }
   const wrap = bdLive.layer.closest('.fire-ring-wrap');
-  if (wrap) wrap.toggleAttribute('data-day', BACKDROP_BRIGHT_DAY.includes(bdLive.id) && sky.light > 0.6);
-  const partsKey = [Math.round(sky.light * 8), Math.round(sky.warm * 4), sky.moon.up, sky.sun.up, Math.floor(sky.hour)].join();
-  if (partsKey !== bdLive.partsKey) { stage.innerHTML = BACKDROP_LIVE[bdLive.id](sky); bdLive.partsKey = partsKey; }
+  // In the holiday season there's snow on the ground under the cabin and fjord too (holidays.js).
+  const bright = BACKDROP_BRIGHT_DAY.includes(bdLive.id) || (festive() && ['cabin', 'fjord'].includes(bdLive.id));
+  if (wrap) wrap.toggleAttribute('data-day', bright && sky.light > 0.6);
+  const partsKey = [Math.round(sky.light * 8), Math.round(sky.warm * 4), sky.moon.up, sky.sun.up, Math.floor(sky.hour), festive()].join();
+  if (partsKey !== bdLive.partsKey) { stage.innerHTML = BACKDROP_LIVE[bdLive.id](sky) + holidayBackdropParts(bdLive.id, sky); bdLive.partsKey = partsKey; }
   backdropCatch();
 }

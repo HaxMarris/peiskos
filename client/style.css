@@ -867,7 +867,8 @@ html.tile-full, html.tile-full body { overflow: hidden; }
 /* renderFire sets --face, where the fire sits (--cy) and how big it's drawn (--fire) to fit the space. */
 .fire-ring { position: relative; width: 100%; height: 100%; --face: 84px; --fire: 640px; }
 .fire-glow, .fire-core { z-index: 5; position: absolute; left: 50%; top: var(--cy, 50%); translate: -50% -50%; border-radius: 50%; aspect-ratio: 1; }
-.fire-glow { background: radial-gradient(circle, color-mix(in srgb, var(--glow) 34%, transparent), color-mix(in srgb, var(--ember) 10%, transparent) 60%, transparent 72%); }
+/* The glow is only light: taps go through it to the seats and gifts behind. */
+.fire-glow { pointer-events: none; background: radial-gradient(circle, color-mix(in srgb, var(--glow) 34%, transparent), color-mix(in srgb, var(--ember) 10%, transparent) 60%, transparent 72%); }
 .fire-glow.outer { width: calc(var(--fire) * .47); }
 .fire-glow.inner { width: calc(var(--fire) * .28); animation: fire-breathe 3.2s ease-in-out infinite; }
 .fire-core { width: calc(var(--fire) * .3); aspect-ratio: 200 / 220; height: auto; border-radius: 0; overflow: visible; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ember) 55%, transparent)); }
@@ -1902,6 +1903,60 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 [data-holiday="yule"] .fire-holiday::before { content: '🎁'; } [data-holiday="yule"] .fire-holiday::after { content: '🎄'; }
 [data-holiday="newyear"] .fire-holiday::before { content: '🥂'; } [data-holiday="newyear"] .fire-holiday::after { content: '🎉'; }
 [data-holiday="midsummer"] .fire-holiday::before { content: '🌼'; } [data-holiday="midsummer"] .fire-holiday::after { content: '🌿'; }
+
+/* The holiday season (holidays.js): snow on the ground round the fire and on the stumps and stones, a
+   decorated tree behind the fire, and wrapped gifts waiting at people's seats. */
+.seat-snow { display: none; }
+[data-festive="on"] .seat-snow { display: inline; }
+/* The tree stands in for the yule emoji. */
+[data-festive="on"][data-holiday="yule"] .fire-holiday { display: none; }
+.fire-snowfield { --snow: #f2f7fb; position: absolute; left: 50%; translate: -50% -50%; border-radius: 50%; z-index: 1; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--snow), #fff 40%), var(--snow) 52%, color-mix(in srgb, var(--snow), #4a6a8a 12%) 80%, color-mix(in srgb, var(--snow) 35%, transparent) 92%, transparent); }
+/* Snow at night (the dark theme's fire has no backdrop to light it): moonlit, not glaring. */
+:root[data-theme="dark"] .fire-snowfield { --snow: #6f7f96; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fire-snowfield { --snow: #6f7f96; } }
+.fire-xmas { position: absolute; translate: -50% -100%; width: clamp(84px, 15%, 160px); z-index: 0; pointer-events: none; overflow: visible; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .25)); }
+.xmas-bulb { animation: xmas-blink 2.4s ease-in-out calc(var(--i) * -.8s) infinite; }
+.xmas-star { transform-box: fill-box; transform-origin: center; animation: xmas-star 3s ease-in-out infinite; }
+@keyframes xmas-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes xmas-star { 0%, 100% { scale: 1; } 50% { scale: 1.12; } }
+.seat-gift { position: absolute; right: calc(100% - 4px); bottom: -6px; width: calc(var(--face) * .46); height: calc(var(--face) * .46); min-width: 26px; min-height: 26px; padding: 0; border: 0; background: none; z-index: 3; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); pointer-events: auto; }
+.seat-gift svg { display: block; width: 100%; height: 100%; }
+.seat-gift.mine { cursor: pointer; animation: gift-hop 1.8s ease-in-out infinite; }
+.seat-gift.mine:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.seat-gift-count { position: absolute; right: -6px; top: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+@keyframes gift-hop { 0%, 70%, 100% { translate: 0 0; } 80% { translate: 0 -5px; } 90% { translate: 0 0; } }
+[data-motion="reduce"] :is(.xmas-bulb, .xmas-star, .seat-gift.mine) { animation: none; }
+@media (prefers-reduced-motion: reduce) { [data-motion="system"] :is(.xmas-bulb, .xmas-star, .seat-gift.mine) { animation: none; } }
+.volume-gift { display: flex; align-items: center; gap: 6px; align-self: flex-start; }
+.volume-gift svg { width: 16px; height: 16px; }
+/* Leaving a gift: what's in it, as pictures to pick from. */
+.gift-card { max-width: 460px; }
+.gift-form { display: flex; flex-direction: column; gap: 8px; }
+.gift-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 0; padding: 0; margin: 0 0 6px; }
+.gift-kinds legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
+.gift-kind { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-md); background: var(--surface); font-size: 13px; font-weight: 600; text-align: center; cursor: pointer; margin: 0; color: var(--text); }
+.gift-kind input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.gift-kind:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.gift-kind:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gift-pic { display: block; width: 44px; height: 44px; }
+.gift-pic svg { width: 100%; height: 100%; display: block; }
+.gift-waiting { display: flex; align-items: center; gap: 14px; }
+.gift-waiting .gift-pic { flex: none; width: 56px; height: 56px; }
+/* Opening one: the paper lifts away and what was inside rises. */
+.gift-open-card { max-width: 380px; }
+.gift-open { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.gift-open-pics { position: relative; width: 120px; height: 120px; margin: 18px 0 8px; }
+.gift-open-pics > span { position: absolute; inset: 0; }
+.gift-open-pics svg { width: 100%; height: 100%; display: block; }
+.gift-open-paper { animation: gift-paper .7s ease-in .5s both; }
+.gift-open-thing { animation: gift-thing .6s cubic-bezier(.3, 1.4, .5, 1) .9s both; }
+@keyframes gift-paper { to { opacity: 0; translate: 0 -30px; scale: 1.2; } }
+@keyframes gift-thing { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+.gift-open.still .gift-open-paper { display: none; }
+.gift-open.still .gift-open-thing { animation: none; }
+.gift-open-what { font-weight: 700; margin: 0; }
+.gift-open-note { margin: 12px 0 4px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: var(--radius-sm); text-align: left; overflow-wrap: anywhere; font-family: Fraunces, Georgia, serif; font-size: 16px; }
 
 /* How a hearth's fire burns, unlocked by time around it. */
 .fire-ring[data-look="blue"] { --glow: #6fb3ff; --ember: #3a6fd8; }
