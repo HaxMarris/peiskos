@@ -2849,7 +2849,10 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
   .map-head .map-close { display: none; }
   .map-head .btn { padding-left: 12px; padding-right: 12px; }
   .map-hint { display: none; }
-  .map-options { padding: 8px 12px 12px; }
+  /* Below the clock and the notch, and clear of the home bar. */
+  .map-head { padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); gap: 6px; }
+  .map-head h1 { font-size: 20px; }
+  .map-options { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 761px) { .map-head .back-btn { display: none; } }
 /* Your look */
