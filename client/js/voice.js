@@ -154,6 +154,7 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
         if (state.voice !== voice || !voicePhase.is('reconnecting')) return;
         voicePhase.to(voiceSealed(voice) ? 'connected' : 'securing');
         renderVoiceBar();
+        healMic(voice);
       })
       .on(LK.RoomEvent.Disconnected, (reason) => {
         // Never got in: the failed connect below says why, instead of quietly retrying.
@@ -209,9 +210,13 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
     await room.setE2EEEnabled(true);
     startKeyExchange(voice);
     await room.startAudio();
-    if (!voice.serverMuted) await startMic(voice);
+    // Off screen (getting back in after a drop), a phone won't open the microphone. Stay in and
+    // listen; healMic opens it once Peiskos is back on screen.
+    const offScreen = () => phonePlatform && document.hidden;
+    if (!voice.serverMuted && !offScreen()) await startMic(voice).catch((err) => { if (!offScreen()) throw err; });
     if (state.voice !== voice) return room.disconnect();
     watchTalking(voice);
+    voice.micTimer = setInterval(() => (state.voice === voice ? healMic(voice) : clearInterval(voice.micTimer)), 4000);
     if (voice.deafened) applyAllVolumes();
     state.ws?.send(JSON.stringify({ type: 'voice_join', channelId, ...voiceFlags() }));
     renderVoiceBar();
@@ -270,9 +275,49 @@ function wakeVoiceAudio() {
   for (const ctx of wanted) if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
   voice.room.startAudio().catch(() => {});
   followMicRate(); // an iPhone pauses the sound while it moves it to headphones
-  if (!document.hidden && micTrack()?.mediaStreamTrack?.readyState === 'ended' && !voice.serverMuted) republishMic();
+  healMic(voice);
 }
 document.addEventListener('visibilitychange', wakeVoiceAudio);
+
+/**
+ * The microphone itself, before the noise filter. With the filter on, LiveKit's mediaStreamTrack
+ * is the filter's output, which stays live even after the phone has taken the microphone away.
+ */
+function micSource() {
+  const track = micTrack();
+  return track?.getProcessor?.() ? state.voice?.micInput : track?.mediaStreamTrack;
+}
+
+/**
+ * Brings back a microphone the phone took away while you meant to be heard. An iPhone stops it
+ * for a phone call or Siri, and can stop it while Peiskos is in the background. LiveKit then tries
+ * to open it again, which the phone refuses while Peiskos is off screen, and mutes you instead
+ * without saying so; or the mic stays silenced. Opening a microphone only works on screen, so
+ * this runs when Peiskos comes back, and every few seconds while it's open.
+ */
+function healMic(voice) {
+  if (state.voice !== voice || !voice.connected || voice.serverMuted || voice.muted || voice.healingMic || document.hidden) return;
+  if (Date.now() < (voice.micRetryAt ?? 0)) return; // the last try failed: no asking every few seconds
+  const lp = voice.room?.localParticipant;
+  if (!lp) return;
+  const pub = lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone);
+  const source = micSource();
+  // Silenced by the phone: give it a moment, since moving the sound to headphones does it briefly.
+  voice.micSilenced = source?.muted ? (voice.micSilenced ?? 0) + 1 : 0;
+  const lost = !pub?.track || !source || source.readyState === 'ended' || voice.micSilenced >= 2;
+  if (!lost && !pub.isMuted) return;
+  voice.healingMic = (async () => {
+    if (!pub?.track) await startMic(voice); // never got the mic (joined while off screen)
+    else {
+      if (lost) await pub.track.restartTrack();
+      if (state.voice === voice && !voice.muted && pub.isMuted) await lp.setMicrophoneEnabled(true);
+    }
+    voice.micSilenced = 0;
+  })().catch((err) => {
+    voice.micRetryAt = Date.now() + 30000;
+    console.warn("Couldn't get the microphone back:", err);
+  }).finally(() => { voice.healingMic = null; });
+}
 /** Sound the browser is holding back starts again with the next tap or key. */
 let wakingOnTouch = false;
 function wakeOnTouch() {
@@ -432,6 +477,7 @@ function leaveVoice(quiet) {
   voice.crypto?.worker.terminate();
   voice.micCtx?.close().catch(() => {});
   clearInterval(voice.talkTimer);
+  clearInterval(voice.micTimer);
   if (voice.talkCtx !== voice.mixCtx) voice.talkCtx?.close().catch(() => {});
   voice.mixCtx?.close().catch(() => {});
   closeVolume();
@@ -446,7 +492,10 @@ function leaveVoice(quiet) {
 function setMicMuted(voice, muted) {
   if (voice.serverMuted) muted = true; // a moderator's mute wins
   voice.muted = muted;
-  voice.room.localParticipant.setMicrophoneEnabled(!muted);
+  const lp = voice.room.localParticipant;
+  // No mic yet (joined muted while off screen): open it with the noise filter, not bare.
+  if (!muted && !lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track) startMic(voice).catch((err) => console.warn("Couldn't turn your mic on:", err));
+  else lp.setMicrophoneEnabled(!muted);
   if (muted) state.mutedInVoice.add(state.me.id);
   else state.mutedInVoice.delete(state.me.id);
 }
