@@ -869,7 +869,9 @@ function stopAppAudio(voice) {
 
 /** The tile that fills the screen, whichever way it got there. */
 function fullTile() {
-  return document.fullscreenElement || document.querySelector('.vtile.app-full');
+  return document.fullscreenElement || document.querySelector('.vtile.app-full')
+    // iPhone Safari shows only the video full screen, and doesn't count it as fullscreenElement.
+    || [...tiles.values()].find((t) => t.media?.webkitDisplayingFullscreen)?.el || null;
 }
 
 /** Full screen for one tile. In the phone apps it just covers the app: the system's full screen
@@ -1064,6 +1066,7 @@ function renderStage() {
         t.media.addEventListener('loadedmetadata', fit);
         t.media.addEventListener('enterpictureinpicture', () => { poppedKey = t.key; renderStage(); });
         t.media.addEventListener('leavepictureinpicture', () => { if (poppedKey === t.key) poppedKey = null; renderStage(); });
+        t.media.addEventListener('webkitendfullscreen', () => renderStage()); // iPhone Safari: put the tiles back in order
       } else {
         t.media = document.createElement('span');
         t.media.className = 'avatar lg';
@@ -1081,7 +1084,9 @@ function renderStage() {
       + (w.kind === 'camera' && state.speaking.has(w.id) ? ' speaking' : '')
       + (isFocus(w) ? ' focus' : '')
       + (drawingOn.has(w.key) ? ' drawing' : '')
-      + (t.el.contains($('#fire-chat')) ? ' chatting' : '');
+      + (t.el.contains($('#fire-chat')) ? ' chatting' : '')
+      // The phone apps' full screen is this class, so a redraw (someone starts talking) mustn't drop it.
+      + (t.el.classList.contains('app-full') ? ' app-full' : '');
     t.el.classList.toggle('no-video', !w.track);
     if (t.viewers) renderViewers(t);
     updateStreamTools(t);
