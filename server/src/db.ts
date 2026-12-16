@@ -446,6 +446,10 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
     ALTER TABLE casino_wallets ADD COLUMN streak_at INTEGER NOT NULL DEFAULT 0;
     UPDATE casino_wallets SET streak_at = free_at;
   `) },
+  // Chips on the roulette and craps tables (casino-tables.ts), handed back if the server stops mid-spin.
+  { why: 'Chips on roulette and craps tables', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN in_play INTEGER NOT NULL DEFAULT 0') },
+  // A Mines board in progress (casino-solo.ts): its bet, where the mines are and what's turned over.
+  { why: 'Mines boards', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN mines TEXT') },
   // Holiday gifts (gifts.ts): left at someone's seat in a hearth, waiting there until they open it.
   { why: 'Holiday gifts left at a seat', run: (db) => db.exec(`
     CREATE TABLE gifts (
