@@ -35,6 +35,8 @@ function renderLiars() {
     const turn = g.turn === s.userId;
     const shown = g.phase === 'reveal' ? g.call?.dice?.[s.userId] : null;
     const face = g.call?.bid?.face;
+    // Dice you can see are read out by number, not only drawn as pips.
+    const faces = shown ?? (s.userId === me && g.mine?.length && g.phase !== 'lobby' ? g.mine : null);
     const dice = shown
       ? shown.map((d) => `<span class="ld-die${d === face || d === 1 ? ' match' : ''}">${dieHtml(d)}</span>`).join('')
       : s.userId === me && g.mine?.length && g.phase !== 'lobby'
@@ -42,7 +44,7 @@ function renderLiars() {
         : Array.from({ length: g.phase === 'lobby' ? 0 : s.count }, () => '<span class="ld-cup" aria-hidden="true"></span>').join('');
     return `<li class="ld-seat${turn ? ' turn' : ''}${s.out ? ' out' : ''}${s.userId === me ? ' me' : ''}">
       <span class="ld-name">${escapeHtml(ldName(s.userId))}${s.userId === g.host && g.phase === 'lobby' ? ' <span class="small muted">opened it</span>' : ''}</span>
-      <span class="ld-dice" aria-label="${s.out ? 'Out' : `${s.count} dice`}">${s.out ? '<span class="small">Out</span>' : dice}</span></li>`;
+      <span class="ld-dice" role="img" aria-label="${s.out ? 'Out' : faces ? `${s.count} dice: ${faces.join(', ')}` : `${s.count} dice`}">${s.out ? '<span class="small">Out</span>' : dice}</span></li>`;
   }).join('');
   let middle = '';
   if (g.phase === 'lobby') {
