@@ -142,6 +142,12 @@ export class PokerTable {
     this.opts = opts;
   }
 
+  /** Tournament blinds: the next hand is dealt at these. */
+  setBlinds(smallBlind: number, bigBlind: number) {
+    this.opts.smallBlind = smallBlind;
+    this.opts.bigBlind = bigBlind;
+  }
+
   seatOf(userId: number) {
     return this.seats.findIndex((s) => s?.userId === userId);
   }

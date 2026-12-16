@@ -679,6 +679,40 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
 .mn-count select { font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--field-line); background: var(--surface); color: var(--text); min-height: 44px; }
 #mn-go.cash { background: #1f8a5b; }
 
+/* ---------- tournaments (js/casino-tournaments.js) ---------- */
+.tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1000px; margin: 8px auto 0; }
+.tr h3 { font-family: var(--font-head); font-size: 20px; margin: 0 0 10px; color: var(--text-strong); }
+.tr-list h3 + p { margin-top: 0; }
+.tr-cards { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; }
+.tr-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.tr-card.running { box-shadow: 0 0 0 2px var(--accent); }
+.tr-card.done { background: transparent; }
+.tr-cup { width: 40px; height: 40px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; }
+.tr-cup svg { width: 24px; height: 24px; fill: var(--accent-ink); }
+.tr-card.done .tr-cup { background: #d9a43a; }
+.tr-main { display: flex; flex-direction: column; gap: 3px; }
+.tr-main > b { font-size: 16px; color: var(--text-strong); }
+.tr-act { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.tr-standings { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; font-size: 14px; max-width: 320px; }
+.tr-standings li { display: flex; justify-content: space-between; gap: 10px; }
+.tr-standings b { font-variant-numeric: tabular-nums; }
+.tr-form { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.tr-form .pk-risk { align-self: flex-start; }
+.tr-form p { margin: 0; }
+.tr-field { display: flex; flex-direction: column; gap: 4px; font-weight: 800; font-size: 14px; }
+.tr-field input { font: inherit; font-size: 16px; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--field-line); background: var(--bg); color: var(--text); min-height: 44px; }
+.tr-form .btn { align-self: flex-start; }
+.poker-tour, .slot-race { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; padding: 10px 16px; margin: 0 auto 10px; width: fit-content; max-width: 100%;
+  border-radius: 999px; background: #2b1d14; color: #fbefe1; font-size: 14px; font-variant-numeric: tabular-nums; }
+.poker-tour b, .slot-race b { color: #ffd86b; }
+.slot-race { margin-top: 4px; }
+@media (max-width: 760px) {
+  .tr { grid-template-columns: minmax(0, 1fr); }
+  .tr-card { grid-template-columns: auto minmax(0, 1fr); }
+  .tr-act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; align-items: center; }
+  .poker-tour, .slot-race { border-radius: 16px; }
+}
+
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
   .casino-view .stage-head { padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); }

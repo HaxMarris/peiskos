@@ -140,8 +140,9 @@ test('Stockpile: a whole round by the rules, then a three-player round that peop
   assert.equal((await table(ines)).others.length, 2);
   assert.equal((await table(ines)).stockLeft, '5 in your stockpile');
 
-  // A few turns in, Theo leaves: the round carries on without him.
-  await playOn(seats, (_, turn) => turn >= 4);
+  // A turn or two in, Theo leaves: the round carries on without him. With only five cards in each
+  // stockpile someone can win within four turns, so stop early, before anyone is close.
+  await playOn(seats, (views, turn) => turn >= 2 || views.some((v) => parseInt(v.stockLeft, 10) <= 3));
   await leaveGame(theo);
   await sees(maya.game().locator('#logLine'), 'Theo left');
   await until(async () => (await table(ines)).others.length === 1, 'Theo gone from the table');

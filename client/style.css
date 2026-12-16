@@ -2976,3 +2976,9 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .fire-heard-line .ear-icon { margin-top: 2px; color: var(--heard-ink); }
 .fire-msg.fire-heard { display: flex; align-items: center; justify-content: center; gap: 6px; background: none; padding: 2px 8px; font-size: 12.5px; color: var(--muted); }
 .fire-msg.fire-heard .ear-icon { width: 14px; height: 14px; color: var(--heard-ink); }
+
+/* A tournament winner at the fire (js/casino-tournaments.js): a crown over their seat for a day, and a line at the top. */
+.seat-crown { position: absolute; left: 50%; top: -18px; translate: -50% 0; z-index: 4; width: 34px; pointer-events: auto; }
+.seat-crown svg { display: block; width: 100%; fill: #f0b356; stroke: #7a4a10; stroke-width: 1.5; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+.fire-champion { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 5; max-width: calc(100% - 24px); padding: 6px 16px; border-radius: 999px;
+  background: #f0b356; color: #2b1d14; font-weight: 800; font-size: 14px; text-align: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
