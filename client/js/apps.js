@@ -592,6 +592,8 @@ if (isPhoneApp) {
   // The buttons on the call notification (Android) and the lock screen (iPhone).
   window.Capacitor.addListener('VoiceCall', 'leave', () => leaveVoice());
   window.Capacitor.addListener('VoiceCall', 'mute', () => toggleMute());
+  // A phone call or Siri gave the sound and microphone back (iPhone).
+  window.Capacitor.addListener('VoiceCall', 'audioBack', () => wakeVoiceAudio());
 }
 
 // Where a call's sound plays: the phone's earpiece, its speaker, headphones, the car. The Output

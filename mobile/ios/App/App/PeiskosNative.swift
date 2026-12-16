@@ -53,6 +53,10 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
     private var current: Call?
     /// When the call's sound settings were last put back, so a fight over them can't loop.
     private var lastAudioFix = Date.distantPast
+    /// When mixing was put back lately. Each time moves the sound around under WebKit's open
+    /// microphone, and enough of them in a row can leave the microphone dead for the rest of the
+    /// call, so past a few a minute the call keeps WebKit's settings.
+    private var audioFixes: [Date] = []
     /// The Live Activity showing the call, when there is one (an Activity<CallAttributes>).
     private var activity: Any?
     private var activityKey: String?
@@ -74,6 +78,8 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         NotificationCenter.default.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(audioReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(callAction(_:)), name: .peiskosCallAction, object: nil)
         // A call left on screen by a Peiskos that was closed mid-call.
         if #available(iOS 16.2, *) { endLiveActivities() }
@@ -91,7 +97,10 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
         DispatchQueue.main.async {
             let joining = self.current == nil
             self.current = next
-            if joining { self.mixWithOtherApps() }
+            if joining {
+                self.audioFixes = []
+                self.mixWithOtherApps()
+            }
             if #available(iOS 16.2, *), self.showLiveActivity() { return }
             if UIApplication.shared.applicationState == .background { self.postNotification() }
         }
@@ -110,13 +119,22 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
     /// Sets the call's sound up so other apps keep playing: microphone and speaker, mixed with
     /// anything else that's on, sound from the loudspeaker unless something else is plugged in or
     /// picked, and Bluetooth headsets (with their microphone) allowed.
+    private static let callOptions: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .allowAirPlay]
+    private static var mixing: Bool {
+        let session = AVAudioSession.sharedInstance()
+        return session.category == .playAndRecord && session.categoryOptions.isSuperset(of: callOptions)
+    }
+
     private func mixWithOtherApps() {
         let session = AVAudioSession.sharedInstance()
-        let options: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .allowAirPlay]
-        if session.category == .playAndRecord && session.categoryOptions.isSuperset(of: options) { return }
+        let options = Self.callOptions
+        if Self.mixing { return }
         lastAudioFix = Date()
+        // Keep WebKit's mode: switching it (voice chat to default) restarts the microphone's echo
+        // cancelling mid-call.
+        let mode = session.category == .playAndRecord ? session.mode : .default
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: options)
+            try session.setCategory(.playAndRecord, mode: mode, options: options)
         } catch {
             print("Peiskos: call sound settings not taken: \(error)")
         }
@@ -159,12 +177,39 @@ public class VoiceCallPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
             // The page's own audio (WebKit) sets the sound up again when the microphone or
             // playback starts, which stops other apps. Put mixing back, at most once a second so
             // the two can't keep undoing each other.
-            if reason == .categoryChange, self.current != nil {
+            if reason == .categoryChange, self.current != nil, !Self.mixing, self.mayFixAudio() {
                 let wait = max(0, 1 - Date().timeIntervalSince(self.lastAudioFix))
                 DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if self.current != nil { self.mixWithOtherApps() } }
             }
             self.notifyListeners("output", data: ["kind": Self.outputKind()])
             if #available(iOS 16.2, *), self.current != nil { _ = self.showLiveActivity() }
+        }
+    }
+
+    /// Whether mixing may be put back again now: at most 4 times a minute.
+    private func mayFixAudio() -> Bool {
+        let now = Date()
+        audioFixes = audioFixes.filter { now.timeIntervalSince($0) < 60 }
+        if audioFixes.count >= 4 { return false }
+        audioFixes.append(now)
+        return true
+    }
+
+    /// A phone call, Siri or an alarm took the sound and the microphone for a while. When it gives
+    /// them back, the page starts its sound again and opens the microphone again if it has to.
+    @objc private func interrupted(_ note: Notification) {
+        let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+        guard type == .ended else { return }
+        DispatchQueue.main.async { if self.current != nil { self.notifyListeners("audioBack", data: [:]) } }
+    }
+
+    /// iOS restarted its sound system (rare): every app's sound settings are gone.
+    @objc private func audioReset() {
+        DispatchQueue.main.async {
+            guard self.current != nil else { return }
+            self.audioFixes = []
+            self.mixWithOtherApps()
+            self.notifyListeners("audioBack", data: [:])
         }
     }
 
