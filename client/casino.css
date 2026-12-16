@@ -576,7 +576,9 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .cr-spot b { font-size: 13px; }
   .cr-num b { font-size: 18px; }
   .cr-num .small { display: none; }
-  .pk-board { width: 100%; aspect-ratio: 1 / 1.12; border-radius: 16px; }
+  .pk-cabinet { padding: 8px 8px 10px; border-radius: 22px; }
+  .pk-board { aspect-ratio: 1 / 1.12; border-radius: 12px; }
+  .pk-marquee .slot-title { font-size: 22px; }
   .mn-board { gap: 6px; padding: 10px; }
   .cr-field .small { font-size: 11px; }
   .die { width: 44px; height: 44px; padding: 6px; }
@@ -584,14 +586,29 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
 
 /* ---------- Plinko and Mines, played alone (js/casino-solo.js) ---------- */
 .pk, .mn { display: flex; gap: 18px; align-items: flex-start; justify-content: center; flex-wrap: wrap; padding-bottom: 8px; }
-.pk { flex-direction: column; align-items: center; }
-.pk-board { position: relative; width: min(100%, 580px, calc(50vh / .86)); aspect-ratio: 1 / .86; border-radius: 24px; padding: 8px;
-  background: radial-gradient(ellipse at 50% 0%, #3b2c4a, #221a2c 70%); box-shadow: inset 0 0 40px rgba(0, 0, 0, .5), 0 0 0 3px var(--rail-light), 0 0 0 12px var(--rail), 0 18px 40px rgba(40, 20, 8, .3); margin: 12px 0 6px; }
+.pk { align-items: center; gap: 22px 28px; }
+/* Plinko sits in a cabinet like the slot machine's: walnut and brass round a dark board. */
+.pk-cabinet { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; border-radius: 30px 30px 22px 22px; margin: 8px 0 6px;
+  width: min(100%, 540px, calc((100vh - 410px) / .86 + 28px)); min-width: min(100%, 320px);
+  background: linear-gradient(90deg, rgba(0, 0, 0, .35), transparent 12%, transparent 88%, rgba(0, 0, 0, .35)), linear-gradient(170deg, #5a1a14, #34100c 50%, #1d0907);
+  box-shadow: 0 0 0 5px #c9963e, 0 0 0 7px #6b4413, inset 0 2px 0 rgba(255, 255, 255, .15), 0 24px 50px rgba(30, 10, 4, .45); }
+.pk-marquee { padding: 12px 12px 10px; }
+.pk-marquee .slot-title { font-size: 26px; }
+.pk-board { position: relative; width: 100%; aspect-ratio: 1 / .86; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 108%, rgba(230, 110, 40, .38), transparent 55%), radial-gradient(ellipse at 50% 0%, #2c1814, #140907 75%);
+  box-shadow: inset 0 0 0 2px #e0b25c, inset 0 6px 24px rgba(0, 0, 0, .8); }
 .pk-board canvas { width: 100%; height: 100%; display: block; }
-.pk-recent { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; pointer-events: none; }
-.pk-recent span { font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(255, 255, 255, .12); color: #e8dcef; text-align: center; font-variant-numeric: tabular-nums; }
-.pk-recent span.up { background: #e8902c; color: #fff; }
-.pk-controls { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pk-recent { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.pk-recent span { min-width: 44px; font-weight: 800; font-size: 11px; padding: 3px 7px; border-radius: 7px; background: rgba(255, 233, 200, .1); color: #e9d6c4; text-align: center; font-variant-numeric: tabular-nums; }
+.pk-recent span:first-child { animation: pk-in .3s ease-out; }
+.pk-recent span.up { background: #c46a1e; color: #fff; }
+.pk-recent span.hot { background: #e8442a; color: #fff; box-shadow: 0 0 10px rgba(255, 90, 40, .7); }
+@keyframes pk-in { from { transform: translateY(-6px); opacity: 0; } }
+.pk-controls { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 340px); }
+.pk-controls .bet-picker { justify-content: center; }
+.pk-leds { width: 100%; padding: 8px; border-radius: 16px; background: linear-gradient(170deg, #4a1611, #1d0907); box-shadow: 0 0 0 3px #c9963e, 0 10px 24px rgba(30, 10, 4, .3); }
+.pk-drop { min-width: 180px; min-height: 52px; font-size: 18px; }
+@media (prefers-reduced-motion: reduce) { .pk-recent span:first-child { animation: none; } }
 .pk-risk { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .pk-risk button { border: 0; background: transparent; font: inherit; font-weight: 800; color: var(--muted); padding: 8px 16px; border-radius: 99px; cursor: pointer; min-height: 40px; }
 .pk-risk button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }

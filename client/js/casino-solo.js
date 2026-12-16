@@ -47,13 +47,25 @@ function onSoloBet(e) {
 function buildPlinko() {
   casinoPanes.plinko.innerHTML = `
     <div class="pk">
-      <div class="pk-board"><canvas id="pk-canvas" aria-label="Plinko board"></canvas>
-        <div class="pk-recent" id="pk-recent" aria-live="polite" aria-label="Last landings"></div></div>
+      <div class="pk-cabinet">
+        <div class="slot-marquee pk-marquee">
+          <span class="slot-bulbs" aria-hidden="true">${'<i></i>'.repeat(18)}</span>
+          <span class="slot-title"><span class="logo-mark" aria-hidden="true"></span>Plinko</span>
+          <span class="slot-sub">The edges pay most</span>
+        </div>
+        <div class="pk-board"><canvas id="pk-canvas" role="img" aria-label="Plinko board"></canvas>
+          <div class="pk-recent" id="pk-recent" aria-live="polite" aria-label="Last landings"></div></div>
+      </div>
       <div class="pk-controls">
+        <div class="slot-leds pk-leds">
+          <div class="slot-led"><span>Bet</span><b id="pk-bet-led">0</b></div>
+          <div class="slot-led"><span>Landed</span><b id="pk-mult-led">–</b></div>
+          <div class="slot-led win"><span>Win</span><b id="pk-win-led">0</b></div>
+        </div>
         <div class="pk-risk" role="radiogroup" aria-label="Risk">${['low', 'medium', 'high'].map((r) =>
           `<button type="button" role="radio" data-risk="${r}" aria-checked="${r === solo.risk}">${r[0].toUpperCase() + r.slice(1)}</button>`).join('')}</div>
         ${soloBetHtml('plinko')}
-        <button type="button" class="btn deal-btn" id="pk-drop">Drop</button>
+        <button type="button" class="btn deal-btn pk-drop" id="pk-drop">Drop</button>
       </div>
     </div>`;
   casinoPanes.plinko.addEventListener('click', onPlinkoClick);
@@ -66,16 +78,67 @@ function renderPlinko() {
     b.setAttribute('aria-checked', String(b.dataset.risk === solo.risk));
     b.disabled = solo.balls.length > 0; // the slots' payouts are drawn for one risk at a time
   }
-  $('#pk-recent').innerHTML = solo.recent.map((r) => `<span class="${r.multiplier >= 1 ? 'up' : ''}">${multText(r.multiplier)}</span>`).join('');
+  $('#pk-recent').innerHTML = solo.recent.map((r) => `<span class="${r.multiplier >= 10 ? 'hot' : r.multiplier >= 1 ? 'up' : ''}">${multText(r.multiplier)}</span>`).join('');
+  const last = solo.recent[0];
+  $('#pk-bet-led').textContent = chipsText(solo.bet);
+  $('#pk-mult-led').textContent = last ? multText(last.multiplier) : '–';
+  $('#pk-win-led').textContent = last ? chipsText(last.won) : '0';
   drawPlinko();
 }
 
 /** Where the pegs and slots sit on a canvas of this size. */
 function plinkoGeometry(w, h) {
   const rows = plinkoRows();
-  const top = 46, slotH = 34;
-  const gap = Math.min((w - 20) / (rows + 2), (h - top - slotH - 16) / rows);
-  return { rows, gap, top, cx: w / 2, slotY: top + rows * gap + 6, slotH };
+  const top = 34, slotH = 30;
+  const gap = Math.min((w - 16) / (rows + 2), (h - top - slotH - 18) / rows);
+  return { rows, gap, top, cx: w / 2, slotY: top + rows * gap + 4, slotH };
+}
+
+/** One brass peg, drawn once per size and stamped onto the board. */
+const pegSprites = new Map();
+function pegSprite(radius, dpr) {
+  const key = `${radius.toFixed(2)}@${dpr}`;
+  if (pegSprites.has(key)) return pegSprites.get(key);
+  const size = Math.ceil((radius * 2 + 6) * dpr);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  const m = size / dpr / 2;
+  g.fillStyle = 'rgba(0, 0, 0, .45)'; // a shadow just below, so the pegs stand off the board
+  g.beginPath(); g.arc(m + .6, m + 1.4, radius, 0, Math.PI * 2); g.fill();
+  const shine = g.createRadialGradient(m - radius * .35, m - radius * .4, radius * .1, m, m, radius);
+  shine.addColorStop(0, '#fff6d8');
+  shine.addColorStop(.45, '#e9bf6a');
+  shine.addColorStop(1, '#8a5a1c');
+  g.fillStyle = shine;
+  g.beginPath(); g.arc(m, m, radius, 0, Math.PI * 2); g.fill();
+  pegSprites.clear(); // only the current size is ever needed
+  pegSprites.set(key, c);
+  return c;
+}
+
+/** How far right the ball has gone by row `row` of its path. */
+const plinkoRight = (path, row) => { let n = 0; for (let i = 0; i < row; i++) n += path[i]; return n; };
+
+/** Where a ball is `t` rows into its fall. */
+function plinkoBallAt(b, t, geo) {
+  const { rows, gap, top, cx, slotY } = geo;
+  const r = Math.max(0, Math.min(rows, Math.floor(t)));
+  const f = Math.max(0, Math.min(1, t - r));
+  const right = plinkoRight(b.path, r);
+  const xAt = (row, rr) => cx + (rr - row / 2) * gap;
+  const x = r >= rows ? xAt(rows, right) : xAt(r, right) + (xAt(r + 1, right + (b.path[r] ?? 0)) - xAt(r, right)) * f;
+  // A small hop off each peg.
+  const y = top - gap * .55 + (r + f) * gap - Math.sin(f * Math.PI) * gap * .28;
+  return { x, y: Math.min(y, slotY - 4) };
+}
+
+/** Colour of a slot by what it pays: dull bronze in the middle, white-hot ember at the edges. */
+function plinkoSlotColor(m, lit) {
+  const heat = Math.min(1, Math.log10(Math.max(1, m * 4)) / 2.2);
+  const hue = 34 - heat * 30, sat = 55 + heat * 35, light = 30 + heat * 18 + (lit ? 18 : 0);
+  return [`hsl(${hue} ${sat}% ${light + 10}%)`, `hsl(${hue} ${sat}% ${light}%)`, `hsl(${hue} ${sat}% ${Math.max(12, light - 16)}%)`];
 }
 
 function drawPlinko(now = performance.now()) {
@@ -83,72 +146,122 @@ function drawPlinko(now = performance.now()) {
   if (!canvas || !canvas.clientWidth) return;
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const g = canvas.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const { rows, gap, top, cx, slotY, slotH } = plinkoGeometry(w, h);
-  // Pegs: row r has r + 3, as on a real board.
-  g.fillStyle = '#f3ead9';
-  for (let r = 0; r < rows; r++)
-    for (let i = 0; i < r + 3; i++) {
-      g.beginPath();
-      g.arc(cx + (i - (r + 2) / 2) * gap, top + r * gap, Math.max(2.5, gap * 0.09), 0, Math.PI * 2);
-      g.fill();
-    }
-  // Slots, hotter toward the edges where they pay more.
-  const pays = plinkoSlotPays();
-  const lit = new Map(solo.recent.filter((r) => now - r.at < 500).map((r) => [r.slot, true]));
-  pays.forEach((m, k) => {
-    const x = cx + (k - pays.length / 2) * gap;
-    const heat = Math.min(1, Math.log10(Math.max(1, m * 4)) / 2.2);
-    g.fillStyle = `hsl(${28 - heat * 24} ${70 + heat * 20}% ${lit.has(k) ? 70 : 46 + heat * 6}%)`;
-    g.beginPath();
-    g.roundRect(x + 2, slotY, gap - 4, slotH, 6);
-    g.fill();
-    g.fillStyle = '#fff';
-    g.font = `800 ${Math.max(9, Math.min(13, gap * 0.32))}px "Nunito Sans", sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    // On a narrow board the × goes, so the numbers fit their slots.
-    g.fillText(gap < 34 ? multText(m).slice(0, -1) : multText(m), x + gap / 2, slotY + slotH / 2);
-  });
-  // Balls, along the path the server sent.
-  let falling = false;
+  const geo = plinkoGeometry(w, h);
+  const { rows, gap, top, cx, slotY, slotH } = geo;
+  const pegR = Math.max(2.5, gap * .11);
+
+  // The brass funnel the balls drop from.
+  g.fillStyle = '#c9963e';
+  g.beginPath();
+  g.moveTo(cx - gap * .7, top - gap * 1.05);
+  g.lineTo(cx + gap * .7, top - gap * 1.05);
+  g.lineTo(cx + gap * .22, top - gap * .62);
+  g.lineTo(cx - gap * .22, top - gap * .62);
+  g.closePath();
+  g.fill();
+
+  // Pegs that a ball has just struck glow for a moment.
+  const glow = new Map();
   for (const b of solo.balls) {
     const t = (now - b.start) / PLINKO_ROW_MS;
-    const r = Math.min(rows, Math.floor(t));
-    const f = Math.min(1, t - r);
-    const right = b.path.slice(0, r).reduce((n, s) => n + s, 0);
-    const xAt = (row, rr) => cx + (rr - row / 2) * gap;
-    const nextRight = right + (b.path[r] ?? 0);
-    const x = r >= rows ? xAt(rows, right) : xAt(r, right) + (xAt(r + 1, nextRight) - xAt(r, right)) * f;
-    // A small hop off each peg.
-    const y = top - gap * 0.55 + (r + f) * gap - Math.sin(f * Math.PI) * gap * 0.28;
-    g.fillStyle = '#ffb347';
-    g.strokeStyle = '#7a3b10';
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.arc(x, Math.min(y, slotY - 4), Math.max(4, gap * 0.2), 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
+    for (let r = Math.max(0, Math.floor(t - 1)); r <= Math.min(rows - 1, Math.floor(t)); r++) {
+      const since = t - r;
+      if (since < 0 || since > .9) continue;
+      const key = `${r},${plinkoRight(b.path, r) + 1}`;
+      glow.set(key, Math.max(glow.get(key) ?? 0, 1 - since / .9));
+    }
+  }
+  // Pegs: row r has r + 3, as on a real board.
+  const sprite = pegSprite(pegR, dpr);
+  const half = sprite.width / dpr / 2;
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i < r + 3; i++) {
+      const x = cx + (i - (r + 2) / 2) * gap, y = top + r * gap;
+      const lit = glow.get(`${r},${i}`);
+      if (lit) {
+        const halo = g.createRadialGradient(x, y, 0, x, y, pegR * 4);
+        halo.addColorStop(0, `rgba(255, 190, 90, ${.75 * lit})`);
+        halo.addColorStop(1, 'rgba(255, 120, 40, 0)');
+        g.fillStyle = halo;
+        g.beginPath(); g.arc(x, y, pegR * 4, 0, Math.PI * 2); g.fill();
+      }
+      g.drawImage(sprite, x - half, y - half, half * 2, half * 2);
+    }
+
+  // Slots: little bins that dip and light up when a ball lands.
+  const pays = plinkoSlotPays();
+  const landed = new Map(solo.recent.filter((r) => now - r.at < 600).map((r) => [r.slot, (now - r.at) / 600]));
+  const fontPx = Math.max(9, Math.min(13, gap * .34));
+  g.font = `800 ${fontPx}px "Nunito Sans", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  pays.forEach((m, k) => {
+    const x = cx + (k - pays.length / 2) * gap;
+    const age = landed.get(k);
+    const dip = age === undefined ? 0 : Math.sin(Math.min(1, age * 2) * Math.PI) * 5;
+    const [hi, mid, lo] = plinkoSlotColor(m, age !== undefined);
+    const y = slotY + dip;
+    if (age !== undefined) { // a flash under the bin that fades
+      g.fillStyle = `rgba(255, 200, 110, ${.5 * (1 - age)})`;
+      g.beginPath(); g.roundRect(x - 1, y - 3, gap + 2, slotH + 8, 9); g.fill();
+    }
+    g.fillStyle = lo; // the bin's lower lip, for depth
+    g.beginPath(); g.roundRect(x + 2, y + 3, gap - 4, slotH, 7); g.fill();
+    const face = g.createLinearGradient(0, y, 0, y + slotH);
+    face.addColorStop(0, hi);
+    face.addColorStop(1, mid);
+    g.fillStyle = face;
+    g.beginPath(); g.roundRect(x + 2, y, gap - 4, slotH - 1, 7); g.fill();
+    g.fillStyle = 'rgba(255, 255, 255, .22)';
+    g.fillRect(x + 6, y + 2, gap - 12, 1.5);
+    g.fillStyle = m >= 1 ? '#fff' : 'rgba(255, 244, 228, .85)';
+    // On a narrow board the × goes, so the numbers fit their slots.
+    g.fillText(gap < 34 ? multText(m).slice(0, -1) : multText(m), x + gap / 2, y + slotH / 2);
+  });
+
+  // Balls, along the path the server sent, each with a short ember trail.
+  let falling = false;
+  const ballR = Math.max(4, gap * .21);
+  for (const b of solo.balls) {
+    const t = (now - b.start) / PLINKO_ROW_MS;
+    for (let j = 4; j >= 1; j--) {
+      const p = plinkoBallAt(b, t - j * .12, geo);
+      g.fillStyle = `rgba(255, 140, 50, ${.16 * (5 - j) / 4})`;
+      g.beginPath(); g.arc(p.x, p.y, ballR * (1 - j * .12), 0, Math.PI * 2); g.fill();
+    }
+    const { x, y } = plinkoBallAt(b, t, geo);
+    const halo = g.createRadialGradient(x, y, ballR * .6, x, y, ballR * 2.4);
+    halo.addColorStop(0, 'rgba(255, 150, 60, .45)');
+    halo.addColorStop(1, 'rgba(255, 110, 30, 0)');
+    g.fillStyle = halo;
+    g.beginPath(); g.arc(x, y, ballR * 2.4, 0, Math.PI * 2); g.fill();
+    const body = g.createRadialGradient(x - ballR * .35, y - ballR * .4, ballR * .1, x, y, ballR);
+    body.addColorStop(0, '#fffbe8');
+    body.addColorStop(.35, '#ffcf6b');
+    body.addColorStop(1, '#d9621f');
+    g.fillStyle = body;
+    g.beginPath(); g.arc(x, y, ballR, 0, Math.PI * 2); g.fill();
     if (t < rows + 1) falling = true;
   }
-  const landed = solo.balls.filter((b) => (now - b.start) / PLINKO_ROW_MS >= rows + 1);
-  if (landed.length) {
-    solo.balls = solo.balls.filter((b) => !landed.includes(b));
-    for (const b of landed) solo.recent = [{ multiplier: b.multiplier, slot: b.slot, at: now }, ...solo.recent].slice(0, 6);
+  const done = solo.balls.filter((b) => (now - b.start) / PLINKO_ROW_MS >= rows + 1);
+  if (done.length) {
+    solo.balls = solo.balls.filter((b) => !done.includes(b));
+    for (const b of done) solo.recent = [{ multiplier: b.multiplier, slot: b.slot, won: b.won, at: now }, ...solo.recent].slice(0, 6);
     renderPlinko();
     return;
   }
-  if (falling || lit.size) {
+  if (falling || landed.size) {
     cancelAnimationFrame(solo.frame);
     solo.frame = casinoFrame(drawPlinko);
   }
 }
 
 async function onPlinkoClick(e) {
-  if (onSoloBet(e)) return;
+  if (onSoloBet(e)) return renderPlinko();
   const risk = e.target.closest('[data-risk]');
   if (risk && !risk.disabled) {
     solo.risk = risk.dataset.risk;
@@ -160,7 +273,7 @@ async function onPlinkoClick(e) {
   try {
     const r = await api(casinoApi('/plinko'), { method: 'POST', body: { bet: solo.bet, risk: solo.risk } });
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    solo.balls.push({ path: r.path, slot: r.slot, multiplier: r.multiplier, start: performance.now() - (still ? 1e6 : 0) });
+    solo.balls.push({ path: r.path, slot: r.slot, multiplier: r.multiplier, won: r.won, start: performance.now() - (still ? 1e6 : 0) });
     renderPlinko();
     setWallet(r.wallet);
   } catch (err) { toast(err.message); }
