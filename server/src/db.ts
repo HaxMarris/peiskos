@@ -450,6 +450,21 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
   { why: 'Chips on roulette and craps tables', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN in_play INTEGER NOT NULL DEFAULT 0') },
   // A Mines board in progress (casino-solo.ts): its bet, where the mines are and what's turned over.
   { why: 'Mines boards', run: (db) => db.exec('ALTER TABLE casino_wallets ADD COLUMN mines TEXT') },
+  // Holiday gifts (gifts.ts): left at someone's seat in a hearth, waiting there until they open it.
+  { why: 'Holiday gifts left at a seat', run: (db) => db.exec(`
+    CREATE TABLE gifts (
+      id         INTEGER PRIMARY KEY,
+      server_id  INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+      from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind       TEXT NOT NULL,
+      note       TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      opened_at  INTEGER
+    );
+    CREATE INDEX gifts_waiting ON gifts (server_id, opened_at);
+    CREATE INDEX gifts_by_sender ON gifts (from_id, created_at);
+  `) },
   // Casino tournaments (casino-tournaments.ts): scheduled hold 'em and slots at a fire, and who's in.
   { why: 'Casino tournaments', run: (db) => db.exec(`
     CREATE TABLE casino_tournaments (

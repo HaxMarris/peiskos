@@ -18,7 +18,8 @@ const q = new URLSearchParams(location.search);
 const id = location.pathname.split('/').pop();
 let state = -1, time = Number(q.get('start')) || 0, asked = 0, listening = false, tapped = false;
 const send = (m) => parent.postMessage(JSON.stringify({ ...m, id: 'burrow', channel: 'widget' }), '*');
-const info = () => send({ event: 'infoDelivery', info: { playerState: state, currentTime: time, videoData: { title: 'Song ' + id } } });
+// Like YouTube's player, it says nothing until asked to (a 'listening' it took).
+const info = () => listening && send({ event: 'infoDelivery', info: { playerState: state, currentTime: time, videoData: { title: 'Song ' + id } } });
 const play = () => { if (${blocked} && !tapped) return; state = 1; info(); };
 addEventListener('message', (e) => {
   const d = JSON.parse(e.data);

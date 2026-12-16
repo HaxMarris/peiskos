@@ -110,7 +110,7 @@ const FIRE_ART = (() => {
   const sh = (rx = 56, op = .35) => `<ellipse cx="65" cy="54" rx="${rx}" ry="7" fill="#000" opacity="${op}"/>`;
   const SEATS = {
     shadow: `<ellipse cx="65" cy="44" rx="56" ry="11" fill="#000" opacity=".4"/>`,
-    stump: `${sh()}<path d="M17 40Q6 50 0 54Q14 54 26 49ZM113 40Q124 50 130 54Q116 54 104 49ZM60 52Q58 58 54 60Q66 60 72 53Z" fill="#4a2c16"/><path d="M17 22v20q0 12 48 12t48-12V22Z" fill="#5a3820"/><path d="M28 30v18M44 34v18M62 35v19M80 34v18M98 30v17" stroke="#3a2210" stroke-width="3" stroke-linecap="round"/><ellipse cx="65" cy="22" rx="48" ry="13" fill="#d6ad78"/><ellipse cx="65" cy="22" rx="36" ry="9.5" fill="none" stroke="#b08250" stroke-width="1.8"/><ellipse cx="65" cy="22" rx="24" ry="6.3" fill="none" stroke="#b08250" stroke-width="1.8"/><ellipse cx="65" cy="22" rx="11" ry="3" fill="none" stroke="#b08250" stroke-width="1.8"/><ellipse cx="65" cy="22" rx="48" ry="13" fill="none" stroke="#7a4e2a" stroke-width="3"/>`,
+    stump: `${sh()}<path d="M17 40Q6 50 0 54Q14 54 26 49ZM113 40Q124 50 130 54Q116 54 104 49ZM60 52Q58 58 54 60Q66 60 72 53Z" fill="#4a2c16"/><path d="M17 22v20q0 12 48 12t48-12V22Z" fill="#5a3820"/><path d="M28 30v18M44 34v18M62 35v19M80 34v18M98 30v17" stroke="#3a2210" stroke-width="3" stroke-linecap="round"/><ellipse cx="65" cy="22" rx="48" ry="13" fill="#d6ad78"/><ellipse cx="65" cy="22" rx="36" ry="9.5" fill="none" stroke="#b08250" stroke-width="1.8"/><ellipse cx="65" cy="22" rx="24" ry="6.3" fill="none" stroke="#b08250" stroke-width="1.8"/><ellipse cx="65" cy="22" rx="11" ry="3" fill="none" stroke="#b08250" stroke-width="1.8"/><ellipse cx="65" cy="22" rx="48" ry="13" fill="none" stroke="#7a4e2a" stroke-width="3"/><path class="seat-snow" d="M16 22Q18 7 65 6Q112 7 114 22Q104 14 88 17Q77 11 65 15Q50 10 40 16Q26 13 16 22ZM16 24Q38 39 65 38Q92 39 114 24V30Q104 38 94 37Q92 45 87 38Q72 42 58 40Q54 47 49 39Q32 38 16 31Z" fill="#f6f9fc"/><path class="seat-snow" d="M20 30Q40 39 65 38.5Q90 39 110 30" stroke="#d6e2ec" stroke-width="1.6" fill="none"/>`,
     rock: `${sh(58)}<path d="M12 42Q8 20 34 13Q62 5 94 11Q122 19 118 42Q114 57 65 57Q16 57 12 42Z" fill="#6e6a64"/><path d="M14 44Q20 54 65 55Q110 54 116 44Q112 57 65 58Q18 57 14 44Z" fill="#000" opacity=".25"/><path d="M20 27Q38 11 66 11Q98 11 112 27Q94 36 66 36Q36 36 20 27Z" fill="#908b83"/><path d="M28 23Q46 12 70 13Q92 15 100 23Q82 30 60 29Q40 29 28 23Z" fill="#5f7a3a"/><circle cx="48" cy="20" r="2" fill="#86a352"/><circle cx="74" cy="17" r="2.5" fill="#86a352"/><circle cx="88" cy="23" r="1.6" fill="#86a352"/><path d="M34 40l6 6 4-2M88 38l-4 7 5 4" stroke="#4a4640" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
     bench: `${sh(60)}<path d="M24 30h20v20q-10 4-20 0Z M86 30h20v20q-10 4-20 0Z" fill="#5a3820"/><path d="M28 34v14M34 34v15M90 34v14M98 34v15" stroke="#3a2210" stroke-width="2"/><path d="M4 26L126 26L124 36Q65 46 6 36Z" fill="#5a3820"/><path d="M8 33Q65 42 122 33" stroke="#3a2210" stroke-width="2" fill="none"/><path d="M4 26L126 26L120 12L10 12Z" fill="#d2a46c"/><path d="M14 16Q40 14 60 18T112 16M10 21Q44 19 70 22T120 21" stroke="#a8784a" stroke-width="1.4" fill="none"/><path d="M126 26L120 12L122 12L128 25Z" fill="#7a4e2a"/>`,
     cushion: `${sh(58, .3)}<path d="M8 24v12q0 16 57 16t57-16V24Z" fill="#a8461f"/><path d="M8 34q0 16 57 16t57-16" fill="none" stroke="#7a2e12" stroke-width="2.5"/><ellipse cx="65" cy="24" rx="57" ry="14" fill="#d9703c"/><ellipse cx="65" cy="24" rx="57" ry="14" fill="none" stroke="#f2b06a" stroke-width="2" stroke-dasharray="3 4"/><g fill="#8a3a1a"><circle cx="42" cy="22" r="2.4"/><circle cx="88" cy="22" r="2.4"/><circle cx="65" cy="17" r="2.4"/><circle cx="65" cy="29" r="2.4"/></g><path d="M42 22L65 17L88 22L65 29Z" fill="none" stroke="#b8532a" stroke-width="1.2"/><path d="M6 30l-6 10h10ZM124 30l6 10h-10Z" fill="#e8b04a"/><path d="M14 30q2 6 8 9" stroke="#fff" stroke-width="2" opacity=".18" fill="none"/>`,
@@ -303,12 +303,12 @@ function fireLogs(kind) {
 function fireGroundLayout(ring, geo) {
   const wrap = ring.parentElement;
   const sky = FIRE_GROUND.has(geo.backdrop) ? daylight() : null;
-  const key = [geo.W, geo.H, Math.round(geo.g), geo.total, geo.backdrop, geo.phone, wrap.clientWidth, wrap.clientHeight, sky ? Math.round(sky.light * 8) : ''].join();
+  const key = [geo.W, geo.H, Math.round(geo.g), geo.total, geo.backdrop, geo.phone, wrap.clientWidth, wrap.clientHeight, sky ? Math.round(sky.light * 8) : '', festive()].join();
   fireGround.ring = ring;
   fireGround.geo = geo;
   if (key === fireGround.key && ring.querySelector('.fire-pool')) return;
   fireGround.key = key;
-  ring.querySelectorAll('.fire-ground, .fire-pool, .fire-pit, .fire-table').forEach((e) => e.remove());
+  ring.querySelectorAll('.fire-ground, .fire-pool, .fire-pit, .fire-table, .fire-snowfield').forEach((e) => e.remove());
   const { W, H, g, rx, ry, fire, phone, total, backdrop } = geo;
   if (sky) {
     const ox = -ring.offsetLeft, oy = -ring.offsetTop, gw = wrap.clientWidth, gh = wrap.clientHeight;
@@ -316,6 +316,7 @@ function fireGroundLayout(ring, geo) {
     const el = ring.querySelector('.fire-ground');
     if (el) Object.assign(el.style, { left: `${ox}px`, top: `${oy}px` });
   }
+  holidaySnowfield(ring, g, rx, ry, backdrop);
   ring.insertAdjacentHTML('beforeend', `<div class="fire-pool" style="top:${g}px;width:${rx * 2.7}px;height:${ry * 2.9}px"></div>`);
   if (backdrop === 'lounge') {
     ring.insertAdjacentHTML('beforeend', FIRE_ART.table(W, H, g, rx, ry, total));
