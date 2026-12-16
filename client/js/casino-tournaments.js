@@ -204,7 +204,7 @@ function renderSlotRace() {
   if (race) {
     const ranked = Object.entries(race.credits).sort((a, b) => b[1] - a[1]);
     const place = ranked.findIndex(([id]) => Number(id) === state.me.id) + 1;
-    box.innerHTML = `<b>Slots race</b><span><span id="race-clock">${clockText(race.endsAt - Date.now())}</span> left</span>
+    box.innerHTML = `<b>Slots race</b><span><span id="race-clock" role="timer" aria-live="off">${clockText(race.endsAt - Date.now())}</span> left</span>
       <span>You're ${place} of ${ranked.length}</span><span class="small">Leading: ${escapeHtml(namesText([Number(ranked[0][0])]))} ${chipsText(ranked[0][1])}</span>`;
   }
   const led = $('#slot-credits');

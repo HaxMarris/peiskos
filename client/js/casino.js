@@ -488,7 +488,7 @@ function renderPokerBar() {
   const tour = t.tournament;
   const banner = $('#poker-tour');
   banner.classList.toggle('hidden', !tour);
-  if (tour) banner.innerHTML = `<b>Tournament</b><span>Level ${tour.level} · blinds ${tour.blinds.join('/')}</span>${tour.next ? `<span>${tour.next.join('/')} in <span id="poker-tour-next">${clockText(tour.levelAt - Date.now())}</span></span>` : ''}<span>Pool ${chipsText(tour.pool)}</span>`;
+  if (tour) banner.innerHTML = `<b>Tournament</b><span>Level ${tour.level} · blinds ${tour.blinds.join('/')}</span>${tour.next ? `<span>${tour.next.join('/')} in <span id="poker-tour-next" role="timer" aria-live="off">${clockText(tour.levelAt - Date.now())}</span></span>` : ''}<span>Pool ${chipsText(tour.pool)}</span>`;
   if (mine < 0 && tour) {
     bar.innerHTML = `<p class="poker-hint">A tournament is on at this fire. The table opens again when it's over.</p>`;
     return;
