@@ -13,6 +13,7 @@ import {
   linePays, type Rarity, type Skin,
 } from './casino-items.ts';
 import { casinoTables } from './casino-tables.ts';
+import { casinoSolo, PLINKO_PAYS, PLINKO_ROWS, MINES_TILES, SOLO_MIN_BET, SOLO_MAX_BET } from './casino-solo.ts';
 
 export const START_CHIPS = 10_000;
 const DAILY_MS = 20 * 3600_000;
@@ -67,16 +68,18 @@ export interface CasinoContext {
   can: (serverId: number, userId: number, perm: 'burrow') => boolean;
   sendServerUpdate: (serverId: number) => void;
   /** Someone won something (the league's points). */
-  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps') => void;
+  won?: (serverId: number, userId: number, what: 'slots' | 'blackjack' | 'poker' | 'battle' | 'roulette' | 'craps' | 'plinko' | 'mines') => void;
   /** Shorter waits, for tests. */
   timing?: { turnMs: number; awayTurnMs: number; pauseMs: number; dealMs: number; battleRoundMs?: number; rouletteBetMs?: number; rouletteSpinMs?: number };
   deck?: () => Card[];
   /** Fixed roulette spins and craps rolls, for tests. */
   spin?: () => number;
   dice?: () => [number, number];
+  plinkoPath?: () => number[];
+  minesAt?: (mines: number) => number[];
 }
 
-type Wallet = { chips: number; atTable: number; inBattle: number; inPlay: number; blackjack: string | null; freeAt: number; streak: number; streakAt: number };
+type Wallet = { chips: number; atTable: number; inBattle: number; inPlay: number; blackjack: string | null; mines: string | null; freeAt: number; streak: number; streakAt: number };
 type BjHand = { cards: Card[]; bet: number; done: boolean; doubled: boolean; splitAces: boolean; result: string; paid: number };
 type Blackjack = { deck: Card[]; dealer: Card[]; hands: BjHand[]; active: number; over: boolean; natural: boolean };
 
@@ -96,7 +99,7 @@ export function casino(ctx: CasinoContext) {
   const wallet = (userId: number, h: number): Wallet => {
     db.prepare('INSERT OR IGNORE INTO casino_wallets (user_id, server_id, chips, created_at) VALUES (?, ?, ?, ?)').run(userId, h, START_CHIPS, Date.now());
     return db
-      .prepare('SELECT chips, at_table AS atTable, in_battle AS inBattle, in_play AS inPlay, blackjack, free_at AS freeAt, streak, streak_at AS streakAt FROM casino_wallets WHERE user_id = ? AND server_id = ?')
+      .prepare('SELECT chips, at_table AS atTable, in_battle AS inBattle, in_play AS inPlay, blackjack, mines, free_at AS freeAt, streak, streak_at AS streakAt FROM casino_wallets WHERE user_id = ? AND server_id = ?')
       .get(userId, h) as Wallet;
   };
   /** Daily claims in a row so far: none once the streak has lapsed. */
@@ -116,7 +119,7 @@ export function casino(ctx: CasinoContext) {
     if (now < daily) {
       // Skins count as chips too, or keeping them instead of selling would make anyone "broke".
       const skins = (db.prepare('SELECT COALESCE(SUM(value), 0) AS v FROM casino_items WHERE user_id = ? AND server_id = ?').get(userId, h) as { v: number }).v;
-      if (w.chips + w.atTable + w.inBattle + w.inPlay + skins < BROKE_BELOW && !openBlackjack(w)) {
+      if (w.chips + w.atTable + w.inBattle + w.inPlay + skins < BROKE_BELOW && !openBlackjack(w) && !solo.openMines(w.mines)) {
         const broke = w.freeAt + BROKE_MS;
         if (broke < daily) return { at: broke, amount: BROKE_CHIPS, daily: false, day, run };
       }
@@ -159,6 +162,12 @@ export function casino(ctx: CasinoContext) {
     return n;
   };
 
+  // Plinko and Mines, in casino-solo.ts.
+  const solo = casinoSolo({
+    db, route, hearth, play, take, give, wallet, walletChanged, walletView,
+    won: ctx.won, plinkoPath: ctx.plinkoPath, minesAt: ctx.minesAt,
+  });
+
   route('GET', '/api/servers/:id/casino', ({ user, params }) => {
     const h = hearth(params[0], user.id);
     return {
@@ -171,6 +180,9 @@ export function casino(ctx: CasinoContext) {
       slots: { strips: SLOT_STRIPS, lines: SLOT_LINES, pays: SLOT_PAYS, twoCherries: SLOT_TWO_CHERRIES, bets: SLOT_BETS },
       poker: POKER,
       blackjackBets: { min: BLACKJACK_MIN, max: BLACKJACK_MAX },
+      plinko: { rows: PLINKO_ROWS, pays: PLINKO_PAYS },
+      mines: { tiles: MINES_TILES, game: solo.minesView(user.id, h) },
+      soloBets: { min: SOLO_MIN_BET, max: SOLO_MAX_BET },
       caseCounts: CASE_COUNTS,
       tradeUp: { count: TRADE_UP_COUNT, next: TRADE_UP_NEXT },
       upgrade: { maxItems: UPGRADE_MAX_ITEMS, edge: UPGRADE_EDGE, maxChance: UPGRADE_MAX_CHANCE },

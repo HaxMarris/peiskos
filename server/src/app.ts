@@ -109,7 +109,7 @@ export interface AppOptions {
   /** Fires shared with other Peiskos servers (see joint-fires.ts); off without it. */
   jointFires?: JointFireOptions;
   /** Tests make the casino's poker table quicker, and stack its decks. */
-  casino?: Pick<CasinoContext, 'timing' | 'deck' | 'spin' | 'dice'>;
+  casino?: Pick<CasinoContext, 'timing' | 'deck' | 'spin' | 'dice' | 'plinkoPath' | 'minesAt'>;
   /** Tests move the league's clock (seasons are calendar months). */
   league?: { now?: () => number };
 }

@@ -24,6 +24,8 @@ const CASINO_TABS = [
   ['slots', 'Slots'],
   ['roulette', 'Roulette'],
   ['craps', 'Craps'],
+  ['plinko', 'Plinko'],
+  ['mines', 'Mines'],
   ['cases', 'Cases'],
   ['battles', 'Battles'],
 ];
@@ -116,6 +118,7 @@ async function loadCasino(fresh = false) {
       casino.blackjack = d.blackjack;
       casino.inventory = d.inventory;
       casino.found = d.found ?? [];
+      solo.mines = d.mines?.game ?? null;
       renderCasino();
       return d;
     })
@@ -165,6 +168,8 @@ function buildCasino() {
   buildSlots();
   buildRoulette();
   buildCraps();
+  buildPlinko();
+  buildMines();
   buildCases();
   buildBattles();
 }
@@ -180,6 +185,8 @@ function renderCasino() {
   renderSlotControls();
   renderRoulette();
   renderCraps();
+  renderPlinko();
+  renderMines();
   renderCases();
   renderBattles();
 }
