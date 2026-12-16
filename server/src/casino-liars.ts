@@ -8,7 +8,7 @@ import { inTransaction } from './db.ts';
 import { HttpError, type Json } from './http.ts';
 import { tableChips, TABLE_MAX_BET, type TablesContext } from './casino-tables.ts';
 
-export const LIARS_MAX_PLAYERS = 6;
+export const LIARS_MAX_PLAYERS = 4;
 export const LIARS_DICE = 5;
 const LIARS_MIN_STAKE = 10;
 

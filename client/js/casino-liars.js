@@ -23,7 +23,7 @@ function renderLiars() {
       ${g?.phase === 'done' ? `<div class="ld-banner">${g.winner ? `<b>${escapeHtml(ldName(g.winner))} ${g.winner === me ? 'win' : 'wins'} ${chipsText(g.pot)}</b>` : '<b>Nobody won</b>'}</div>` : ''}
       <div class="ld-felt ld-open">
         <h3>Liar's dice</h3>
-        <p class="small">Two to six players, five dice each. Bid how many of a face are on the whole table; ones are wild. Call "Liar" on a bid you don't believe. Lose a call, lose a die. The last one with dice takes the pot.</p>
+        <p class="small">Two to four players, five dice each. Bid how many of a face are on the whole table; ones are wild. Call "Liar" on a bid you don't believe. Lose a call, lose a die. The last one with dice takes the pot.</p>
       </div>
       <div class="table-controls">
         ${soloLikeStake()}

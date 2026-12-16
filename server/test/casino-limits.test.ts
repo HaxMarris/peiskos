@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import { openDb } from '../src/db.ts';
 import { createApp } from '../src/app.ts';
 import { ROULETTE_MAX_PLAYERS } from '../src/casino-tables.ts';
+import { LIARS_MAX_PLAYERS } from '../src/casino-liars.ts';
 import { caller, listening } from './helpers.ts';
 
 // A long betting clock, so a crowd can get its chips down before the wheel turns.
@@ -11,15 +12,16 @@ const app = createApp({
   db: openDb(':memory:'),
   publicDir: '/nonexistent',
   voice: { apiKey: 'devkey', apiSecret: 'a-secret-that-is-at-least-32-characters-long', apiUrl: 'http://127.0.0.1:9' },
-  casino: { timing: { turnMs: 5000, awayTurnMs: 5000, pauseMs: 150, dealMs: 20, rouletteBetMs: 60_000, rouletteSpinMs: 60 } },
+  casino: { timing: { turnMs: 5000, awayTurnMs: 5000, pauseMs: 150, dealMs: 20, rouletteBetMs: 60_000, rouletteSpinMs: 60, liarsTurnMs: 5000, liarsRevealMs: 60 } },
 });
 let base = '';
 listening(app, (url) => (base = url));
 const call = caller(() => base);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-test('roulette takes 24 players on a spin', async (t) => {
+test('roulette takes 24 players on a spin and liar\'s dice 4', async (t) => {
   assert.equal(ROULETTE_MAX_PLAYERS, 24);
+  assert.equal(LIARS_MAX_PLAYERS, 4);
   const people: any[] = [];
   for (let i = 0; i <= ROULETTE_MAX_PLAYERS; i++) people.push((await call('/api/register', { body: { username: `crowd${i}`, password: 'password1' } })).data);
   const hearth = (await call('/api/servers', { body: { name: 'Crowd' }, token: people[0].token })).data;
@@ -45,4 +47,10 @@ test('roulette takes 24 players on a spin', async (t) => {
   // Someone already in can still add to their bets.
   assert.equal((await call(R, { token: people[0].token, body: { action: 'bet', spot: 'black', chips: 10 } })).status, 200);
 
+  const L = `/api/channels/${fire.id}/liars`;
+  await call(L, { token: people[0].token, body: { action: 'open', stake: 100 } });
+  for (const p of people.slice(1, LIARS_MAX_PLAYERS)) assert.equal((await call(L, { token: p.token, body: { action: 'join' } })).status, 200);
+  const fifth = await call(L, { token: people[LIARS_MAX_PLAYERS].token, body: { action: 'join' } });
+  assert.equal(fifth.status, 400);
+  assert.match(fifth.data.error, /full \(4 players\)/);
 });
