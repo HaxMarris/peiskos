@@ -22,6 +22,8 @@ const CASINO_TABS = [
   ['poker', "Hold 'em"],
   ['blackjack', 'Blackjack'],
   ['slots', 'Slots'],
+  ['roulette', 'Roulette'],
+  ['craps', 'Craps'],
   ['cases', 'Cases'],
   ['battles', 'Battles'],
 ];
@@ -88,6 +90,8 @@ function stopCasino() {
   casino.tableRoom = null;
   battles.list = [];
   battles.watching = null;
+  roulette.table = null;
+  craps.table = null;
   slotNeighbors.clear();
   renderSlotNeighbors();
   stopBattle();
@@ -159,6 +163,8 @@ function buildCasino() {
   buildPoker();
   buildBlackjack();
   buildSlots();
+  buildRoulette();
+  buildCraps();
   buildCases();
   buildBattles();
 }
@@ -172,6 +178,8 @@ function renderCasino() {
   renderPoker();
   renderBlackjack();
   renderSlotControls();
+  renderRoulette();
+  renderCraps();
   renderCases();
   renderBattles();
 }
@@ -184,7 +192,7 @@ function renderWallet() {
   $('#casino-chips').textContent = w ? chipsText(w.chips) : '…';
   const credits = $('#slot-credits');
   if (credits) credits.textContent = w ? chipsText(w.chips) : '0';
-  $('#casino-at-table').textContent = [w?.atTable && `+${chipsText(w.atTable)} at the table`, w?.inBattle && `+${chipsText(w.inBattle)} in a battle`].filter(Boolean).join(' · ');
+  $('#casino-at-table').textContent = [w?.atTable && `+${chipsText(w.atTable)} at the table`, w?.inPlay && `+${chipsText(w.inPlay)} on bets`, w?.inBattle && `+${chipsText(w.inBattle)} in a battle`].filter(Boolean).join(' · ');
   const free = $('#casino-free');
   const ready = !!w && !w.freeAt;
   free.disabled = !ready;
