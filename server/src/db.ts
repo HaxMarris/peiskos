@@ -439,6 +439,13 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
     );
   `) },
   { why: 'Listening to a fire from nearby on the map, on by default', run: (db) => db.exec('ALTER TABLE channels ADD COLUMN listen_nearby INTEGER NOT NULL DEFAULT 1') },
+  // The casino's daily claim climbs for a week (casino.ts). The last daily claim moves to its own
+  // column, so a top-up for the nearly broke doesn't push the next day's claim back.
+  { why: 'Daily casino streaks', run: (db) => db.exec(`
+    ALTER TABLE casino_wallets ADD COLUMN streak INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE casino_wallets ADD COLUMN streak_at INTEGER NOT NULL DEFAULT 0;
+    UPDATE casino_wallets SET streak_at = free_at;
+  `) },
   // Holiday gifts (gifts.ts): left at someone's seat in a hearth, waiting there until they open it.
   { why: 'Holiday gifts left at a seat', run: (db) => db.exec(`
     CREATE TABLE gifts (

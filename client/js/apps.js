@@ -592,6 +592,8 @@ if (isPhoneApp) {
   // The buttons on the call notification (Android) and the lock screen (iPhone).
   window.Capacitor.addListener('VoiceCall', 'leave', () => leaveVoice());
   window.Capacitor.addListener('VoiceCall', 'mute', () => toggleMute());
+  // A phone call or Siri gave the sound and microphone back (iPhone).
+  window.Capacitor.addListener('VoiceCall', 'audioBack', () => wakeVoiceAudio());
 }
 
 // Where a call's sound plays: the phone's earpiece, its speaker, headphones, the car. The Output
@@ -738,12 +740,26 @@ function openAppPushAlert() {
 
 let swipe = null;
 let peekEnd = 0;
+/** Puts back whatever the swipe had moved, without acting on it. */
+function dropSwipe() {
+  if (swipe?.line) { swipe.line.classList.remove('dragging'); swipe.line.style.transform = ''; }
+  if (swipe?.edge && swipe.moved) {
+    $('.chat').classList.remove('dragging');
+    $('.chat').style.transform = '';
+    clearTimeout(peekEnd);
+    peekEnd = setTimeout(() => $('#app').classList.remove('peek-back'), 170);
+  }
+  swipe = null;
+}
 document.addEventListener('touchstart', (e) => {
-  if (!isPhone() || e.touches.length !== 1) return (swipe = null);
+  // A second finger ends the swipe. Its touchend comes with the swipe already gone, so the room
+  // would otherwise stay pushed aside with the rooms showing down its edge.
+  if (!isPhone() || e.touches.length !== 1) return dropSwipe();
   const t = e.touches[0];
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');
-  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full');
+  // Not on the map: a thumb holding the phone rests near the edge there, and the map has a back button.
+  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full') && !e.target.closest?.('#hearthland');
   swipe = { x: t.clientX, y: t.clientY, line, header, edge, moved: false };
 }, { passive: true });
 document.addEventListener('touchmove', (e) => {
@@ -793,14 +809,14 @@ document.addEventListener('touchend', () => {
     chat.classList.remove('dragging');
     const app = $('#app');
     if (s.dx > 70) {
-      // Finish the slide, then show the rooms. They're already in place, so they don't slide in again.
+      // Finish the slide, then show the rooms. They're already in place, so they don't slide in again
+      // (`swiped` stays until you leave the rooms: taking it off sooner would start the slide-in late).
       chat.style.transform = 'translateX(100%)';
       peekEnd = setTimeout(() => {
         app.classList.add('swiped');
         showView('rooms');
         app.classList.remove('peek-back');
         chat.style.transform = '';
-        peekEnd = setTimeout(() => app.classList.remove('swiped'), 300);
       }, 160);
       return;
     }
@@ -815,11 +831,7 @@ document.addEventListener('touchend', () => {
   }
   if (s.header && Math.abs(s.dx) > 70) stepRoom(s.dx < 0 ? 1 : -1, false);
 });
-document.addEventListener('touchcancel', () => {
-  if (swipe?.line) { swipe.line.classList.remove('dragging'); swipe.line.style.transform = ''; }
-  if (swipe?.edge) { $('.chat').classList.remove('dragging'); $('.chat').style.transform = ''; $('#app').classList.remove('peek-back'); }
-  swipe = null;
-});
+document.addEventListener('touchcancel', dropSwipe);
 
 // Hold a message for a sheet of everything you can do with it: react, reply, copy, pin and the rest
 // of its ⋯ menu.

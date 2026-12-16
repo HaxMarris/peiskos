@@ -35,15 +35,15 @@ test('chips on your own: free chips, a hand of blackjack, a spin of the slots, a
   let have = await chips(maya);
   assert.equal(have, 10_000, 'everyone starts with 10,000');
 
-  // Free chips, once; then the button says when there's more.
+  // The day's free chips, once; then the button says when the next day's are.
   const free = page.locator('#casino-free');
   if (await free.isEnabled()) {
     const r = await answer(maya, '/casino/free', () => free.click());
     have += r.got;
     await hasChips(maya, have);
-    await sees(maya.toast(), `+${r.got.toLocaleString()} chips.`);
+    await sees(maya.toast(), `Day ${r.day}: +${r.got.toLocaleString()} chips.`);
   }
-  await sees(free, /^More in /);
+  await sees(free, /^Day 2 in /);
   assert.equal(await free.isDisabled(), true);
 
   // Blackjack: bet 150, stand on whatever comes, and the chips move by exactly what the hand paid.

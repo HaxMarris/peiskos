@@ -16,6 +16,24 @@
 #casino-free.ready { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 4px var(--accent-soft); }
 #casino-free:disabled { opacity: .75; cursor: default; }
 
+/* The daily streak: seven pips beside the claim button (day 7, the case, is square), and the week in a dialog. */
+.streak-pips { display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 10px 4px; cursor: pointer; border-radius: 10px; }
+.streak-pips:hover { background: var(--hover); }
+.streak-pips i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--field-line, var(--muted)); }
+.streak-pips i.case { border-radius: 3px; width: 11px; height: 11px; }
+.streak-pips i.done { background: var(--accent); border-color: var(--accent); }
+.streak-pips i.next { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.streak-week { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.streak-week li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px; border-radius: 12px; border: 2px solid var(--line); text-align: center; color: var(--text); }
+.streak-week b { font-family: var(--font-head); font-size: 16px; color: var(--text-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.1; }
+.streak-week li.done { background: var(--accent-soft); border-color: transparent; color: var(--muted); }
+.streak-week li.done b { color: var(--muted); }
+.streak-week li.next { border-color: var(--accent); }
+.streak-week li.case { background: linear-gradient(160deg, #2e4a2a, #1d2f1b); border-color: #c8d98a; color: #e6efc4; }
+.streak-week li.case b { color: #f2f7dc; font-size: 13px; }
+.streak-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 520px) { .streak-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
 /* A poker chip, drawn: striped edge, ember ring, cream middle. */
 .chip-icon { display: inline-block; flex: none; width: 30px; height: 30px; border-radius: 50%; vertical-align: -0.35em;
   background: radial-gradient(circle, #fff6e6 0 34%, var(--ember) 35% 52%, transparent 53%), repeating-conic-gradient(var(--ember) 0 22.5deg, #fff6e6 22.5deg 45deg);
@@ -458,6 +476,9 @@
   .casino-top { padding: 10px 14px 2px; gap: 8px; flex-wrap: nowrap; }
   .casino-top .chip-icon:not(.sm) { width: 24px; height: 24px; }
   #casino-free { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+  .streak-pips { gap: 3px; padding: 10px 2px; }
+  .streak-pips i { width: 7px; height: 7px; }
+  .streak-pips i.case { width: 9px; height: 9px; }
   .chip-text b { font-size: 22px; }
   .casino-tabs { padding: 6px 12px; }
   .casino-tabs button { padding: 8px 11px; }

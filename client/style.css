@@ -1368,9 +1368,12 @@ img.emoji { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 .listen-panel.hidden { display: none; }
 .listen-video { grid-area: video; width: 192px; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: #000; }
 .listen-panel.video-hidden { grid-template-areas: "info" "controls" "queue"; grid-template-columns: minmax(0, 1fr); }
-/* Hidden, the video keeps playing (and is heard), just out of sight. */
-.listen-panel.video-hidden .listen-video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* Hidden, the video keeps playing (and is heard), just out of sight. YouTube won't reliably play in
+   a player smaller than 200 by 200, so it keeps that size rather than shrinking to a dot. */
+.listen-panel.video-hidden .listen-video { position: fixed; left: 0; bottom: 0; width: 200px; height: 200px; opacity: 0; pointer-events: none; z-index: -1; }
 .listen-frame { width: 100%; height: 100%; border: 0; display: block; }
+.listen-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--text-strong); }
+.listen-start { padding: 4px 12px; font-size: 13px; }
 .listen-info { grid-area: info; display: flex; flex-direction: column; min-width: 0; }
 .listen-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
 .listen-controls { grid-area: controls; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -2904,7 +2907,10 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
   .map-head .map-close { display: none; }
   .map-head .btn { padding-left: 12px; padding-right: 12px; }
   .map-hint { display: none; }
-  .map-options { padding: 8px 12px 12px; }
+  /* Below the clock and the notch, and clear of the home bar. */
+  .map-head { padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); gap: 6px; }
+  .map-head h1 { font-size: 20px; }
+  .map-options { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 761px) { .map-head .back-btn { display: none; } }
 /* Your look */
