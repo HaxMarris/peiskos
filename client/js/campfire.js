@@ -277,7 +277,7 @@ async function onRoomData(voice, payload, participant) {
     watchersOf(voice).set(from, new Set(msg.ids.map(Number)));
     renderStage();
   } else if (msg.t === 'thumb') {
-    if (typeof msg.img === 'string' && msg.img.startsWith('data:image/jpeg;base64,') && msg.img.length < 20000) thumbsOf(voice).set(from, msg.img);
+    if (typeof msg.img === 'string' && msg.img.length < 20000 && SCREEN_THUMB_RE.test(msg.img)) thumbsOf(voice).set(from, msg.img);
     else thumbsOf(voice).delete(from);
     refreshPeek(from);
   } else if (msg.t === 'draw') onDrawData(from, msg);
@@ -291,6 +291,9 @@ function roomKeyReady(voice) {
   if (voice.thumbTimer) sendThumb(voice);
 }
 const watchersOf = (voice) => (voice.watching ??= new Map()); // who -> ids of the screens they're watching
+// Anyone at the fire can send a thumbnail, so only a whole base64 JPEG gets in: a check on the start
+// alone let the rest of the string carry HTML into the preview.
+const SCREEN_THUMB_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 const thumbsOf = (voice) => (voice.thumbs ??= new Map());     // who -> a small picture of their screen
 
 // ---- who's watching
@@ -389,8 +392,9 @@ function showPeek(anchor, id) {
 function fillPeek(peek, id) {
   const img = peekImage(id);
   const name = id === state.me.id ? 'Your screen' : `${nameOf(id)}'s screen`;
-  peek.innerHTML = (img ? `<img src="${img}" alt="" />` : '<div class="peek-wait">The preview shows up in a moment</div>')
+  peek.innerHTML = (img ? '<img alt="" />' : '<div class="peek-wait">The preview shows up in a moment</div>')
     + `<span>${escapeHtml(name)}${viewersOf(id).length ? ` · ${viewersOf(id).length} watching` : ''}</span>`;
+  if (img) peek.querySelector('img').src = img;
 }
 function refreshPeek(id) {
   const peek = $('#stream-peek');

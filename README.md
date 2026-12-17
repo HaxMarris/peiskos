@@ -120,7 +120,7 @@ Data goes to `server/data/chat.db`.
 | `MAIL_FROM`         | the SMTP username      | Who those emails come from, like `Peiskos <you@example.com>`.        |
 | `PUBLIC_URL`        | unset                  | The address friends open Peiskos at, for links in emails.            |
 | `PUSH_CONTACT`      | Peiskos's GitHub page | A `mailto:` or `https:` address the phone push services can reach you at if something goes wrong. |
-| `ADMIN_USERS`       | the first account made | Usernames (comma-separated) that can open the admin page. See *The admin page*. |
+| `ADMIN_USERS`       | the oldest account     | Usernames (comma-separated) that can open the admin page. Set it: without it, if the oldest account is deleted the next oldest becomes admin. See *The admin page*. |
 | `HEARTBEAT_URL`     | unset                  | An address Peiskos pings every five minutes, for uptime alerts. See *Uptime alerts*. |
 | `JOINT_FIRES`       | unset (off)            | `on` lets hearths here open a fire to a group on another Peiskos server. Needs `PUBLIC_URL`. See *Joint fires*. |
 | `JOINT_FIRE_SERVERS` | unset (off)           | Other Peiskos servers (comma-separated, like `https://their-peiskos.example`) whose fires hearths here may join. See *Joint fires*. |
@@ -329,7 +329,7 @@ Send them the link it prints (it uses `PUBLIC_URL`). Add `--two-step-off` if the
 
 ### Security
 
-- Everything travels encrypted: Caddy serves HTTPS (and Peiskos then tells browsers to always use it), and voice uses WebRTC's built-in encryption. Passwords are stored hashed with scrypt.
+- Everything travels encrypted: Caddy serves HTTPS (and Peiskos then tells browsers to always use it), and voice uses WebRTC's built-in encryption. Passwords are stored hashed with scrypt (N=2^16, r=8, p=2); older hashes are upgraded the next time that person logs in.
 - Too many wrong passwords lock that account's login for 15 minutes; registration code guesses are limited per address the same way.
 - Logins expire after 30 days without use. Changing your password logs you out everywhere else, and *Your devices* in the account shows every login and can sign any of them out. The database only keeps a hash of each login, so a copy of it (a backup, say) can't be used to log in as anyone.
 - Two-step login is optional: each person can turn it on in their account, after which their password also needs a code from an authenticator app (or one of 10 one-time recovery codes).

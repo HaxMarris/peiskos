@@ -110,18 +110,26 @@ export function recap(ctx: RecapContext) {
       .filter((c) => c && ctx.canSee(c as never, user.id));
     const ids = channels.map((c) => c.id);
     const roomOf = new Map(channels.map((c) => [c.id, c.kind === 'thread' && c.parentId ? c.parentId : c.id]));
-    const inList = ids.length ? ids.join(',') : 'NULL';
-    const inYear = `m.channel_id IN (${inList}) AND m.created_at >= ${from} AND m.created_at < ${to}`;
-    const nameOf = `COALESCE((SELECT nickname FROM members WHERE server_id = ${serverId} AND user_id = u.id), u.display_name, u.username)`;
+    // The year's rooms, dates and hearth go in as named parameters, never as text in the SQL, so a
+    // later change can't turn one of them into injection. Each query gets only the names it uses
+    // (node:sqlite refuses unknown ones).
+    const named: Record<string, string | number> = { rooms: JSON.stringify(ids), from, to, hearth: serverId };
+    const sql = (text: string) => {
+      const st = db.prepare(text);
+      const own = Object.fromEntries(Object.entries(named).filter(([k]) => new RegExp(`:${k}\\b`).test(text)));
+      return { get: (...args: number[]) => st.get(own, ...args), all: (...args: number[]) => st.all(own, ...args) };
+    };
+    const inYear = 'm.channel_id IN (SELECT value FROM json_each(:rooms)) AND m.created_at >= :from AND m.created_at < :to';
+    const nameOf = 'COALESCE((SELECT nickname FROM members WHERE server_id = :hearth AND user_id = u.id), u.display_name, u.username)';
     const nameById = (id: number) =>
-      (db.prepare(`SELECT ${nameOf} AS name FROM users u WHERE u.id = ?`).get(id) as { name: string } | undefined)?.name ?? 'Someone';
-    const count = (sql: string, ...args: number[]) => (db.prepare(sql).get(...args) as { n: number }).n;
+      (sql(`SELECT ${nameOf} AS name FROM users u WHERE u.id = ?`).get(id) as { name: string } | undefined)?.name ?? 'Someone';
+    const count = (text: string, ...args: number[]) => (sql(text).get(...args) as { n: number }).n;
 
     // ---- words
     const messages = count(`SELECT COUNT(*) AS n FROM messages m WHERE ${inYear}`);
     const roomCounts = (extra = '', ...args: number[]) => {
       const rooms = new Map<number, number>();
-      for (const r of db.prepare(`SELECT m.channel_id AS id, COUNT(*) AS n FROM messages m WHERE ${inYear} ${extra} GROUP BY m.channel_id`).all(...args) as { id: number; n: number }[]) {
+      for (const r of sql(`SELECT m.channel_id AS id, COUNT(*) AS n FROM messages m WHERE ${inYear} ${extra} GROUP BY m.channel_id`).all(...args) as { id: number; n: number }[]) {
         const room = roomOf.get(r.id)!;
         rooms.set(room, (rooms.get(room) ?? 0) + r.n);
       }
@@ -131,24 +139,19 @@ export function recap(ctx: RecapContext) {
         .sort((a, b) => b.messages - a.messages);
     };
     const topRooms = roomCounts().slice(0, 5);
-    const topReactions = db
-      .prepare(`SELECT r.emoji, COUNT(*) AS n FROM reactions r JOIN messages m ON m.id = r.message_id WHERE ${inYear} GROUP BY r.emoji ORDER BY n DESC, MIN(r.created_at) LIMIT 8`)
+    const topReactions = sql(`SELECT r.emoji, COUNT(*) AS n FROM reactions r JOIN messages m ON m.id = r.message_id WHERE ${inYear} GROUP BY r.emoji ORDER BY n DESC, MIN(r.created_at) LIMIT 8`)
       .all();
-    const talkers = db
-      .prepare(`SELECT u.id, ${nameOf} AS name, COUNT(*) AS n FROM messages m JOIN users u ON u.id = m.author_id
+    const talkers = sql(`SELECT u.id, ${nameOf} AS name, COUNT(*) AS n FROM messages m JOIN users u ON u.id = m.author_id
                 WHERE ${inYear} AND u.bot = 0 AND u.deleted_at IS NULL GROUP BY u.id ORDER BY n DESC, MIN(m.id)`)
       .all() as { id: number; name: string; n: number }[];
     const topPeople = talkers.slice(0, 5);
-    const mostLoved = db
-      .prepare(`SELECT m.id, m.channel_id AS channelId, substr(m.content, 1, 160) AS content, ${nameOf} AS author, COUNT(r.user_id) AS reactions
+    const mostLoved = sql(`SELECT m.id, m.channel_id AS channelId, substr(m.content, 1, 160) AS content, ${nameOf} AS author, COUNT(r.user_id) AS reactions
                 FROM messages m JOIN reactions r ON r.message_id = m.id JOIN users u ON u.id = m.author_id
                 WHERE ${inYear} AND m.content != '' GROUP BY m.id ORDER BY reactions DESC, m.id LIMIT 1`)
       .get() ?? null;
-    const busiestDay = db
-      .prepare(`SELECT date(m.created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM messages m WHERE ${inYear} GROUP BY day ORDER BY n DESC, day LIMIT 1`)
+    const busiestDay = sql(`SELECT date(m.created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM messages m WHERE ${inYear} GROUP BY day ORDER BY n DESC, day LIMIT 1`)
       .get() ?? null;
-    const busiestMonth = db
-      .prepare(`SELECT CAST(strftime('%m', m.created_at / 1000, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n FROM messages m WHERE ${inYear} GROUP BY month ORDER BY n DESC, month LIMIT 1`)
+    const busiestMonth = sql(`SELECT CAST(strftime('%m', m.created_at / 1000, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n FROM messages m WHERE ${inYear} GROUP BY month ORDER BY n DESC, month LIMIT 1`)
       .get() ?? null;
     const newPeople = count('SELECT COUNT(*) AS n FROM members WHERE server_id = ? AND joined_at >= ? AND joined_at < ?', serverId, from, to);
 
@@ -221,11 +224,9 @@ export function recap(ctx: RecapContext) {
     const myCatches = catches.filter((c) => c.userId === me);
     const myRank = talkers.findIndex((t) => t.id === me);
     const myFireRank = fireRank.findIndex(([id]) => id === me);
-    const firstWords = db
-      .prepare(`SELECT substr(m.content, 1, 160) AS content, m.created_at AS at FROM messages m WHERE ${inYear} AND m.author_id = ? AND m.content != '' ORDER BY m.id LIMIT 1`)
+    const firstWords = sql(`SELECT substr(m.content, 1, 160) AS content, m.created_at AS at FROM messages m WHERE ${inYear} AND m.author_id = ? AND m.content != '' ORDER BY m.id LIMIT 1`)
       .get(me) ?? null;
-    const myEmoji = db
-      .prepare(`SELECT r.emoji, COUNT(*) AS n FROM reactions r JOIN messages m ON m.id = r.message_id WHERE ${inYear} AND r.user_id = ? GROUP BY r.emoji ORDER BY n DESC, MIN(r.created_at) LIMIT 1`)
+    const myEmoji = sql(`SELECT r.emoji, COUNT(*) AS n FROM reactions r JOIN messages m ON m.id = r.message_id WHERE ${inYear} AND r.user_id = ? GROUP BY r.emoji ORDER BY n DESC, MIN(r.created_at) LIMIT 1`)
       .get(me) ?? null;
     const myWallet = chipLead ? (db.prepare('SELECT chips FROM casino_wallets WHERE user_id = ? AND server_id = ?').get(me, serverId) as { chips: number } | undefined) : undefined;
     const you = {
@@ -248,7 +249,7 @@ export function recap(ctx: RecapContext) {
       chips: myWallet?.chips ?? null,
     };
 
-    const first = (db.prepare(`SELECT MIN(m.created_at) AS t FROM messages m WHERE m.channel_id IN (${inList})`).get() as { t: number | null }).t;
+    const first = (sql('SELECT MIN(m.created_at) AS t FROM messages m WHERE m.channel_id IN (SELECT value FROM json_each(:rooms))').get() as { t: number | null }).t;
     const thisYear = new Date(clock()).getUTCFullYear();
     const years = [];
     for (let y = thisYear; y >= new Date(first ?? clock()).getUTCFullYear(); y--) years.push(y);
