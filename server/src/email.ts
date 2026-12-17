@@ -128,7 +128,7 @@ export function emailAddress(ctx: EmailContext) {
       // Not waited for, so how long the answer takes doesn't give away who has an email on file either.
       void mailTo(u.email, `Your Peiskos password code: ${code}`, {
         username: u.username,
-        intro: 'Someone (hopefully you) asked to reset your Peiskos password. Here is your code.',
+        intro: 'Someone asked to reset your Peiskos password. Here is the code.',
         code,
         minutes: RESET_MINUTES,
         note: "If it wasn't you, ignore this email: your password stays the same.",

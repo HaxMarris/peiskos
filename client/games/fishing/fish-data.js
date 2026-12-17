@@ -11,7 +11,7 @@ const FISHING_DATA = (() => {
 
   // Each water and its fish: F(id, name, min size, max size, base worth, rarity 1-5, tags, rod tier, look).
   const PONDS = [
-    { id: 'mill', name: 'Millpond', cost: 0, idle: 1, blurb: 'Reeds, a leaky dock, and fish that are happy to see you.',
+    { id: 'mill', name: 'Millpond', cost: 0, idle: 1, blurb: 'The first water. Its grazers go for bread paste.',
       sky: ['#f2b98a', '#f7dcb8'], water: ['#6f8f86', '#3e5a55'], far: '#8a9a6e', near: '#4b5a37', feature: 'reeds',
       fish: [
         F('minnow', 'Minnow', 3, 9, 2, 1, ['small'], 1, L('#9aa89a', '#e9e4d2', '#7d8a7b', .28)),
@@ -38,7 +38,7 @@ const FISHING_DATA = (() => {
         F('ghostcarp', 'Ghost Carp', 40, 100, 47, 4, ['grazer', 'bottom'], 2, L('#e8e4d8', '#ffffff', '#c8b8a0', .4, { whiskers: 1, spots: '#e0a050' })),
         F('orfe', 'Golden Orfe', 25, 60, 130, 5, ['rare'], 2, L('#f0a040', '#ffe8c0', '#e07030', .3)),
       ] },
-    { id: 'birch', name: 'Birch Lake', cost: 1200, idle: .92, blurb: 'Pale trunks, cold clear water, and the first real predators.',
+    { id: 'birch', name: 'Birch Lake', cost: 1200, idle: .92, blurb: 'Mostly predators: live minnows work.',
       sky: ['#e9a77f', '#f4d4b3'], water: ['#5f8494', '#2d4b59'], far: '#d9cfc0', near: '#3b4a3b', feature: 'birches',
       fish: [
         F('dace', 'Dace', 12, 30, 13, 1, ['small'], 1, L('#a7b3b6', '#f1efe6', '#8c979a', .26)),
@@ -65,7 +65,7 @@ const FISHING_DATA = (() => {
         F('muskie', 'Muskellunge', 80, 150, 160, 4, ['predator'], 2, L('#7a8a5a', '#e8e4c0', '#5a6a3a', .2, { stripes: '#4a5a30' })),
         F('bowfin', 'Bowfin', 40, 90, 130, 4, ['predator', 'bottom'], 1, L('#5a6a4a', '#c8c8a0', '#3a4a2a', .24, { sail: 1 })),
       ] },
-    { id: 'fjord', name: 'Grey Fjord', cost: 6000, idle: .85, blurb: 'Salt water under steep cliffs. Bring shrimp.',
+    { id: 'fjord', name: 'Grey Fjord', cost: 6000, idle: .85, blurb: 'Salt water: shrimp works on every fish here.',
       sky: ['#b9a6a8', '#e8d2c0'], water: ['#486b7c', '#1d3442'], far: '#6e7477', near: '#3a3f42', feature: 'cliffs',
       fish: [
         F('herring', 'Herring', 20, 40, 45, 1, ['sea'], 1, L('#5c8ba0', '#eef2f4', '#3f6476', .26)),
@@ -92,7 +92,7 @@ const FISHING_DATA = (() => {
         F('salmon', 'Atlantic Salmon', 50, 120, 450, 4, ['sea', 'predator'], 2, L('#7a8a98', '#f2f0ec', '#5a6a78', .27, { spots: '#2a3440' })),
         F('tuna', 'Bluefin Tuna', 150, 300, 820, 5, ['sea', 'predator', 'rare'], 4, L('#1f3a5a', '#d8e0e8', '#e0c040', .3)),
       ] },
-    { id: 'frozen', name: 'Frozen Lake', cost: 30000, idle: .78, blurb: 'Drill a hole, sit on a bucket, wait for something pale and silver.',
+    { id: 'frozen', name: 'Frozen Lake', cost: 30000, idle: .78, blurb: 'Cold water: glow grubs work on every fish here.',
       sky: ['#9fb4cc', '#e2e8ee'], water: ['#9fc2d4', '#4e7d97'], far: '#cfd9e2', near: '#8aa1b3', feature: 'ice',
       fish: [
         F('smelt', 'Smelt', 10, 25, 210, 1, ['cold', 'small'], 1, L('#b6c8cc', '#f6fafa', '#9bb0b4', .22)),
@@ -119,7 +119,7 @@ const FISHING_DATA = (() => {
         F('glacierpike', 'Glacier Pike', 70, 140, 1600, 4, ['cold', 'predator'], 3, L('#8ab0c8', '#eef8ff', '#5a88a8', .22, { spots: '#d8f0ff' })),
         F('icesturgeon', 'Ice Sturgeon', 120, 300, 3700, 5, ['cold', 'deep', 'rare'], 4, L('#9ab4c4', '#eef6fa', '#6a8a9e', .2, { whiskers: 1, stripes: '#cfe6f2' })),
       ] },
-    { id: 'aurora', name: 'Aurora Deep', cost: 120000, idle: .7, blurb: 'A black lake under green skies. The fish here glow back at you.',
+    { id: 'aurora', name: 'Aurora Deep', cost: 120000, idle: .7, blurb: 'Mostly deep fish: glow grubs work. The giants need an Aurora Rod.',
       sky: ['#0d1626', '#1d3040'], water: ['#163844', '#081a22'], far: '#152530', near: '#0b141a', feature: 'aurora',
       fish: [
         F('lantern', 'Lanternfish', 5, 15, 760, 1, ['deep'], 1, L('#2f4c63', '#9fd8e6', '#22394b', .32, { glow: '#9ff0ff' })),
@@ -146,7 +146,7 @@ const FISHING_DATA = (() => {
         F('coelacanth', 'Coelacanth', 120, 200, 7100, 4, ['deep', 'rare'], 5, L('#2f4a6a', '#a8c0d8', '#1f3450', .3, { spots: '#e8f0ff', glow: '#a8d0ff' })),
         F('auroraserpent', 'Aurora Serpent', 400, 1200, 33000, 5, ['ember', 'deep', 'rare'], 5, L('#2a6a5a', '#bff0e0', '#7ff0c8', .08, { shape: 'eel', glow: '#7ff0c8' })),
       ] },
-    { id: 'river', name: 'Misty River', cost: 7500000, idle: .66, blurb: 'Fog on fast water. Big trout hold in the riffles, older things in the deep pools.',
+    { id: 'river', name: 'Misty River', cost: 7500000, idle: .66, blurb: 'Mostly predators: crayfish work.',
       sky: ['#b9c4c2', '#e3e6df'], water: ['#6f8a86', '#3c524f'], far: '#8e9c93', near: '#47584a', feature: 'mist',
       fish: [
         F('mistdace', 'Mist Dace', 10, 25, 2300, 1, ['small'], 1, L('#b5bfbd', '#f2f3ee', '#93a09d', .26)),
@@ -173,7 +173,7 @@ const FISHING_DATA = (() => {
         F('fogkoi', 'Fog Koi', 40, 100, 37000, 5, ['ember', 'rare'], 6, L('#f2efe8', '#ffffff', '#e0703a', .34, { spots: '#e0703a', glow: '#fff4e0', whiskers: 1 })),
         F('arapaima', 'Arapaima', 200, 400, 120000, 5, ['predator', 'rare'], 6, L('#5a6a4a', '#e8d8b0', '#b8352b', .2, { spots: '#d8603a' })),
       ] },
-    { id: 'marsh', name: 'Mangrove Marsh', cost: 25000000, idle: .62, blurb: 'Warm brown water between the roots. Some things here bite back.',
+    { id: 'marsh', name: 'Mangrove Marsh', cost: 25000000, idle: .62, blurb: 'Predators, bottom feeders and some salt-water fish: crayfish work.',
       sky: ['#c7b98a', '#e9dfb8'], water: ['#5a6e48', '#26382a'], far: '#4d5a32', near: '#3a3a22', feature: 'mangrove',
       fish: [
         F('killifish', 'Killifish', 4, 10, 8400, 1, ['small'], 1, L('#4a8a9a', '#e0f0f0', '#d8603a', .3, { spots: '#e0a830' })),
@@ -200,7 +200,7 @@ const FISHING_DATA = (() => {
         F('giantstingray', 'Giant Stingray', 150, 300, 130000, 5, ['bottom', 'rare'], 6, L('#7a6a50', '#e8dcc4', '#5a4a30', .3, { shape: 'ray' })),
         F('mangroveking', 'Mangrove King', 120, 250, 420000, 5, ['predator', 'ember', 'rare'], 6, L('#2a4a2a', '#e0c070', '#c4561c', .3, { spots: '#e0a830', glow: '#ffd080', whiskers: 1 })),
       ] },
-    { id: 'lagoon', name: 'Coral Lagoon', cost: 90000000, idle: .58, blurb: 'Clear turquoise water over a reef, and a fish in every color.',
+    { id: 'lagoon', name: 'Coral Lagoon', cost: 90000000, idle: .58, blurb: 'Salt water: squid strips work on every fish here.',
       sky: ['#7fc8e0', '#d8f0f0'], water: ['#3fc0bc', '#1a6a80'], far: '#5aa070', near: '#e3cf98', feature: 'coral',
       fish: [
         F('damselfish', 'Blue Damselfish', 5, 10, 25000, 1, ['sea', 'small'], 1, L('#2a6ad8', '#8ab8f0', '#1a4ab0', .42)),
@@ -227,7 +227,7 @@ const FISHING_DATA = (() => {
         F('opalmoray', 'Opal Moray', 150, 300, 390000, 5, ['sea', 'rare'], 7, L('#e8d8f0', '#ffffff', '#c0a0e0', .1, { shape: 'eel', glow: '#f0e0ff', spots: '#80e0d0' })),
         F('reefdragon', 'Reef Dragon', 200, 400, 1200000, 5, ['sea', 'ember', 'rare'], 7, L('#2ab0a0', '#f8e0a0', '#f0802a', .3, { stripes: '#f0c040', glow: '#80f0d0', sail: 1 })),
       ] },
-    { id: 'harbor', name: 'Sunken Harbor', cost: 325000000, idle: .55, blurb: 'Old masts stick out of the water. Something big lives in the wreck.',
+    { id: 'harbor', name: 'Sunken Harbor', cost: 325000000, idle: .55, blurb: 'Salt water, with deep fish in the wreck: squid strips work.',
       sky: ['#6e6a7e', '#c9b6a2'], water: ['#3a5260', '#16242c'], far: '#4a4e56', near: '#3a3028', feature: 'harbor',
       fish: [
         F('blenny', 'Shanny Blenny', 6, 14, 89000, 1, ['sea', 'bottom', 'small'], 1, L('#8a7a5a', '#d8ccb0', '#6a5a3a', .28, { spots: '#4a3a20' })),
@@ -254,7 +254,7 @@ const FISHING_DATA = (() => {
         F('goblinshark', 'Goblin Shark', 250, 400, 1400000, 5, ['sea', 'deep', 'rare'], 7, L('#d8a0a0', '#f8e0e0', '#b88080', .18)),
         F('wrecksovereign', 'Wreck Sovereign', 150, 350, 4400000, 5, ['sea', 'ember', 'rare'], 7, L('#e0a830', '#fff0c0', '#8a5a20', .36, { stripes: '#c4561c', glow: '#ffd080', whiskers: 1 })),
       ] },
-    { id: 'tarn', name: 'Glacier Tarn', cost: 1200000000, idle: .52, blurb: 'A blue pool at the foot of the ice, cold enough to keep the oldest fish alive.',
+    { id: 'tarn', name: 'Glacier Tarn', cost: 1200000000, idle: .52, blurb: 'Cold water: glow grubs work on every fish here.',
       sky: ['#a8c8e0', '#eef4f8'], water: ['#5a9ab8', '#1e4a64'], far: '#e8f2f8', near: '#c8d8e2', feature: 'glacier',
       fish: [
         F('troutperch', 'Trout-perch', 8, 15, 260000, 1, ['cold', 'small'], 1, L('#c0c8b8', '#f6f8f0', '#a0a898', .28, { spots: '#6a7060' })),
@@ -281,7 +281,7 @@ const FISHING_DATA = (() => {
         F('ancientchar', 'Ancient Char', 80, 160, 4200000, 5, ['cold', 'rare'], 8, L('#2a4a5a', '#f0c080', '#e06030', .3, { spots: '#d8f0ff', glow: '#ffd8a0' })),
         F('glacierleviathan', 'Glacier Leviathan', 500, 1200, 13000000, 5, ['cold', 'deep', 'rare'], 8, L('#8ab8d8', '#f0f8ff', '#5a8ab0', .24, { stripes: '#d8f0ff', glow: '#c8eaff' })),
       ] },
-    { id: 'springs', name: 'Ember Springs', cost: 4500000000, idle: .5, blurb: 'Hot water over glowing stones. The fish here were born in the fire.',
+    { id: 'springs', name: 'Ember Springs', cost: 4500000000, idle: .5, blurb: 'Ember fish: the ember fly works on every fish here.',
       sky: ['#2a1612', '#7a3220'], water: ['#d8703a', '#5a1a0a'], far: '#2a1a16', near: '#1e1410', feature: 'springs',
       fish: [
         F('hearthtetra', 'Hearth Tetra', 4, 9, 940000, 1, ['ember', 'small'], 1, L('#c4561c', '#ffd8a0', '#f2c230', .34, { glow: '#ffc46b', stripes: '#ffe08a' })),
