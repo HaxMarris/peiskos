@@ -281,7 +281,7 @@ export function moderation(ctx: ModerationContext) {
     if (db.prepare('SELECT 1 FROM admin_reports WHERE message_id = ? AND reporter_id = ? AND resolved_at IS NULL').get(message.id as number, user.id))
       throw new HttpError(409, "You've already reported this message");
     if ((db.prepare('SELECT COUNT(*) AS n FROM admin_reports WHERE reporter_id = ? AND resolved_at IS NULL').get(user.id) as { n: number }).n >= 20)
-      throw new HttpError(429, "You have 20 reports waiting already. They'll be looked at soon.");
+      throw new HttpError(429, 'You have 20 reports waiting already. Wait until some are looked at.');
     db.prepare(
       `INSERT INTO admin_reports (message_id, channel_id, place, author_id, content, files, reporter_id, category, reason, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

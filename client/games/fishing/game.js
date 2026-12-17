@@ -55,14 +55,14 @@ const MAP = [
 ];
 
 const RODS = [
-  { id: 'willow', name: 'Willow Stick', tier: 1, cost: 0, luck: 0, size: 0, zone: 0, speed: 1, color: '#6b4a2a', desc: 'A branch, some string, and optimism.' },
-  { id: 'glass', name: 'Fiberglass Rod', tier: 2, cost: 750, luck: .3, size: .15, zone: .03, speed: .92, color: '#c8b48a', desc: 'Bends instead of breaks. Lands Mirror Carp, Barbel, Monkfish and more.' },
-  { id: 'carbon', name: 'Carbon Rod', tier: 3, cost: 12000, luck: .7, size: .3, zone: .05, speed: .85, color: '#2a2a2a', desc: 'Light and stiff. Strong enough for catfish, halibut and taimen.' },
-  { id: 'ember', name: 'Ember Rod', tier: 4, cost: 150000, luck: 1.2, size: .5, zone: .07, speed: .78, color: '#c4561c', desc: 'Warm to the touch. Ice Pike, Frost Eels and Oarfish will bite.' },
-  { id: 'auroraRod', name: 'Aurora Rod', tier: 5, cost: 750000, luck: 2, size: .8, zone: .09, speed: .7, color: '#7ff0c8', desc: 'Hums faintly at night. Needed for the giants of Aurora Deep.' },
-  { id: 'mistwood', name: 'Mistwood Rod', tier: 6, cost: 30000000, luck: 2.4, size: 1, zone: .1, speed: .64, color: '#9ab0a8', desc: 'Grown in the river fog. Lands Golden Dorado, Arapaima and the giants of the marsh.' },
-  { id: 'coralRod', name: 'Coral Rod', tier: 7, cost: 350000000, luck: 2.8, size: 1.2, zone: .11, speed: .58, color: '#f08aa0', desc: 'Pink and harder than steel. Manta rays, sailfish and the harbor sharks will bite.' },
-  { id: 'hearthRod', name: 'Hearthfire Rod', tier: 8, cost: 4500000000, luck: 3.2, size: 1.4, zone: .12, speed: .52, color: '#ffb35c', desc: 'Still warm from the forge. Needed for the oldest fish of Glacier Tarn and Ember Springs.' },
+  { id: 'willow', name: 'Willow Stick', tier: 1, cost: 0, luck: 0, size: 0, zone: 0, speed: 1, color: '#6b4a2a', desc: 'The rod you start with.' },
+  { id: 'glass', name: 'Fiberglass Rod', tier: 2, cost: 750, luck: .3, size: .15, zone: .03, speed: .92, color: '#c8b48a', desc: 'Lands Mirror Carp, Barbel, Monkfish and more.' },
+  { id: 'carbon', name: 'Carbon Rod', tier: 3, cost: 12000, luck: .7, size: .3, zone: .05, speed: .85, color: '#2a2a2a', desc: 'Lands catfish, halibut and taimen.' },
+  { id: 'ember', name: 'Ember Rod', tier: 4, cost: 150000, luck: 1.2, size: .5, zone: .07, speed: .78, color: '#c4561c', desc: 'Ice Pike, Frost Eels and Oarfish will bite.' },
+  { id: 'auroraRod', name: 'Aurora Rod', tier: 5, cost: 750000, luck: 2, size: .8, zone: .09, speed: .7, color: '#7ff0c8', desc: 'Needed for the giants of Aurora Deep.' },
+  { id: 'mistwood', name: 'Mistwood Rod', tier: 6, cost: 30000000, luck: 2.4, size: 1, zone: .1, speed: .64, color: '#9ab0a8', desc: 'Lands Golden Dorado, Arapaima and the giants of the marsh.' },
+  { id: 'coralRod', name: 'Coral Rod', tier: 7, cost: 350000000, luck: 2.8, size: 1.2, zone: .11, speed: .58, color: '#f08aa0', desc: 'Manta rays, sailfish and the harbor sharks will bite.' },
+  { id: 'hearthRod', name: 'Hearthfire Rod', tier: 8, cost: 4500000000, luck: 3.2, size: 1.4, zone: .12, speed: .52, color: '#ffb35c', desc: 'Needed for the oldest fish of Glacier Tarn and Ember Springs.' },
 ];
 const ROD = Object.fromEntries(RODS.map(r => [r.id, r]));
 
@@ -410,7 +410,7 @@ function payDerby() {
   S.derby.wins = Math.max(S.derby.wins, derby.wins || 0);
   HATS.filter(h => h.derby && S.derby.wins >= h.derby && !S.hats.includes(h.id)).forEach(h => { S.hats.push(h.id); S.hatsNew = true; addRecent({ chest: true, hat: h.id, area: true }); lines.push(`<div><span>New hat</span><b>${h.name}</b></div>`); });
   const won = fresh.some(a => a.place === 1);
-  modal(won ? 'You won the derby!' : 'Derby results', `<p style="margin:0">${won ? 'Your winning fish is mounted on your dock, and your catches sell for 10% more until the next derby ends.' : 'Thanks for fishing in it. Here is what you earned.'}</p><div class="lines">${lines.join('')}</div>`, `<button class="buy" data-act="close">${total ? 'Collect' : 'Nice'}</button>`);
+  modal(won ? 'You won the derby!' : 'Derby results', `<p style="margin:0">${won ? 'Your winning fish is mounted on your dock, and your catches sell for 10% more until the next derby ends.' : 'What you earned:'}</p><div class="lines">${lines.join('')}</div>`, `<button class="buy" data-act="close">${total ? 'Collect' : 'Nice'}</button>`);
   save(); renderAll();
 }
 function onDerby(d) {

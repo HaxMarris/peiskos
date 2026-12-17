@@ -799,7 +799,7 @@ async function spin() {
   lever.getBoundingClientRect();
   lever.classList.add('pulled');
   $('#slot-win').textContent = '0';
-  $('#slot-result').textContent = 'Good luck…';
+  $('#slot-result').textContent = 'Spinning…';
   $('#slot-result').className = 'slot-result';
   casinoPanes.slots.querySelectorAll('.slot-sym.hit').forEach((x) => x.classList.remove('hit'));
   let r;
@@ -850,7 +850,7 @@ function countUp(el, to) {
 function showSlotWins(r, strips) {
   const res = $('#slot-result');
   if (!r.won) {
-    res.textContent = 'No luck this time.';
+    res.textContent = 'No win.';
     return;
   }
   const lines = casino.data.slots.lines;

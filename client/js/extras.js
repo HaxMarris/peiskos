@@ -555,7 +555,7 @@ function renderToday(s) {
   const birthdays = (s.members ?? []).filter((m) => !m.deleted && isBirthdayToday(m.birthday));
   for (const m of birthdays.slice(0, 3)) {
     const mine = m.id === state.me.id;
-    parts.push(`<div class="today-birthday"><span class="today-cake" aria-hidden="true">🎂</span><span>${mine ? '<b>Happy birthday!</b> from everyone here' : `It's <b>${escapeHtml(nameOfPerson(m))}</b>'s birthday today`}</span>
+    parts.push(`<div class="today-birthday"><span class="today-cake" aria-hidden="true">🎂</span><span>${mine ? 'It\'s <b>your</b> birthday today' : `It's <b>${escapeHtml(nameOfPerson(m))}</b>'s birthday today`}</span>
       ${mine ? '' : `<button type="button" class="btn secondary tiny-btn" data-wish="${m.id}">Wish them well</button>`}</div>`);
   }
   if (birthdays.length > 3) parts.push(`<div class="small muted">and ${birthdays.length - 3} more birthdays today</div>`);
@@ -609,7 +609,7 @@ function openMotd(serverId) {
         <span class="motd-text">${m.text ? escapeHtml(m.text) : '<span class="muted">Just the photo</span>'}${i === dayNumber() % list.length ? ' <span class="small muted">· today</span>' : ''}</span>
         <button type="button" class="btn secondary tiny-btn" data-edit="${m.id}">Edit</button>
         <button type="button" class="icon-btn" data-delete="${m.id}" title="Delete" aria-label="Delete">✕</button>
-      </li>`).join('') || '<li class="small muted">None yet. Add a joke, a quote, a reminder or a favourite photo.</li>'}</ul>
+      </li>`).join('') || '<li class="small muted">None yet. One shows at the top of the hearth each day, taking turns.</li>'}</ul>
     <form id="motd-new">
       <input id="motd-text" maxlength="200" placeholder="Write a message of the day" />
       <div class="admin-row">
@@ -666,7 +666,7 @@ async function openBestOf(serverId) {
     const list = $('#best-list');
     if (!list) return;
     $('#best-note').textContent = `Messages that ${r.needs} or more people put 🔥 on land here.`;
-    if (first && !r.results.length) return (list.innerHTML = emptyNote('Nothing yet', `React 🔥 to a message you love. Once ${r.needs} people do, it's kept here.`));
+    if (first && !r.results.length) return (list.innerHTML = emptyNote('Nothing yet', `Once ${r.needs} people react 🔥 to a message, it's kept here.`));
     const cards = r.results.map((x) => messageCard(x.message, x.place, { onOpen: () => { closeModal(); jumpTo(x.message.channelId, x.message.id); } }));
     first ? list.replaceChildren(...cards) : list.append(...cards);
     offset += r.results.length;

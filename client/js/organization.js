@@ -385,7 +385,7 @@ function openRules(s) {
     try {
       handleEvent({ type: 'server_updated', server: await api(`/api/servers/${s.id}/rules/accept`, { method: 'POST' }) });
       closeModal();
-      toast(`Welcome to ${s.name}!`);
+      toast(`You can now write in ${s.name}.`);
     } catch (err) { $('#modal-error').textContent = err.message; }
   });
 }
