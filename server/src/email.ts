@@ -11,7 +11,7 @@ import { looksLikeEmail, sendMail } from './mail.ts';
 export interface EmailContext {
   checkTries: (keys: string[], limit: number) => void;
   clearTries: (key: string) => boolean;
-  confirmIdentity: (user: User, body: Json, { needCode }?: { needCode?: boolean | undefined; }) => void;
+  confirmIdentity: (user: User, body: Json, { needCode }?: { needCode?: boolean | undefined; }) => Promise<void>;
   db: Db;
   failedTry: (keys: string[], windowMs?: number) => void;
   knownAddress: (userId: number | undefined, ip: string) => boolean;
@@ -58,7 +58,7 @@ export function emailAddress(ctx: EmailContext) {
     if (!looksLikeEmail(email)) throw new HttpError(400, "That doesn't look like an email address");
     // Whoever has the email can reset the password, so changing it takes the password (and code) too:
     // a login someone got hold of for a while can't be turned into the account for good.
-    confirmIdentity(user, body);
+    await confirmIdentity(user, body);
     checkTries([`email:${user.id}`], 5);
     failedTry([`email:${user.id}`], 60 * 60 * 1000); // every code sent counts, so nobody's inbox is flooded
     const code = sixDigitCode();
@@ -90,8 +90,8 @@ export function emailAddress(ctx: EmailContext) {
     db.prepare('UPDATE users SET email_verified = 1, email_code = NULL, email_code_expires = NULL WHERE id = ?').run(user.id);
     return meJson(user);
   });
-  route('DELETE', '/api/me/email', ({ user, body }) => {
-    confirmIdentity(user, body);
+  route('DELETE', '/api/me/email', async ({ user, body }) => {
+    await confirmIdentity(user, body);
     const before = db.prepare('SELECT email, email_verified FROM users WHERE id = ?').get(user.id) as { email: string | null; email_verified: number };
     if (before.email && before.email_verified) emailRemovedNotice(user, before.email);
     db.prepare('UPDATE users SET email = NULL, email_verified = 0, email_code = NULL, email_code_expires = NULL, reset_code = NULL WHERE id = ?').run(user.id);
@@ -142,7 +142,7 @@ export function emailAddress(ctx: EmailContext) {
   route(
     'POST',
     '/api/password/reset',
-    ({ body, ip, ua }) => {
+    async ({ body, ip, ua }) => {
       const name = String(body.username ?? '').trim();
       checkTries([`reset-ip:${ip}`], 10);
       const u = db.prepare(`SELECT id, username, ${avatarUrl('avatar')} AS avatar, reset_code, reset_expires, reset_tries FROM users WHERE username = ?`).get(name) as
@@ -162,7 +162,10 @@ export function emailAddress(ctx: EmailContext) {
         else db.prepare('UPDATE users SET reset_tries = reset_tries + 1 WHERE id = ?').run(u.id);
         throw new HttpError(400, u.reset_tries + 1 >= 5 ? 'Too many wrong codes. Ask for a new one.' : "That code isn't right");
       }
-      db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hashPassword(newPassword(body)), u.id);
+      const hash = await hashPassword(newPassword(body));
+      // Only if the code is still the one checked: hashing takes a moment, and it's for one use.
+      const changed = db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ? AND reset_code = ?`).run(hash, u.id, u.reset_code);
+      if (!changed.changes) throw new HttpError(400, 'That code has run out. Ask for a new one.');
       // Signed out everywhere, as when you change it yourself.
       signOutOthers(u.id, null, 'Password changed');
       clearTries(`login-user:${name.toLowerCase()}|${ip}`);

@@ -405,7 +405,15 @@ export function hosting(ctx: HostingContext) {
       { ok: !!h && h.backupKeep > 0, text: h && h.backupKeep > 0 ? `Daily backups, keeping ${h.backupKeep}` : 'Daily backups are off', key: 'backups' },
       { ok: !!h?.offsite && !off?.lastError, text: !h?.offsite ? 'Backups stay on this server only (set up off-site copies)' : off?.lastError && (off.lastErrorAt ?? 0) > (off.lastOk ?? 0) ? `Off-site copy failed: ${off.lastError}` : 'Backups are copied off-site', key: 'offsite' },
       { ok: !!ctx.hosting?.heartbeatUrl, text: ctx.hosting?.heartbeatUrl ? 'An uptime monitor hears from this server' : 'No uptime monitor (see Uptime alerts in the README)', key: 'uptime' },
-      { ok: !unclaimed.length, text: `ADMIN_USERS names ${unclaimed.join(', ')}, which no account has yet: whoever signs up with it first becomes an admin`, key: 'admins', hidden: !unclaimed.length },
+      {
+        ok: !!adminNames().length && !unclaimed.length,
+        text: !adminNames().length
+          ? "ADMIN_USERS isn't set, so the oldest account is the admin. If it's deleted, the next oldest becomes admin. Set ADMIN_USERS to your username."
+          : unclaimed.length
+            ? `ADMIN_USERS names ${unclaimed.join(', ')}, which no account has yet: whoever signs up with it first becomes an admin`
+            : 'Admins are set by ADMIN_USERS',
+        key: 'admins',
+      },
       { ok: !!updater?.running, text: updater?.running ? 'Updates can be installed from here' : 'Updating needs SSH (the updater is off)', key: 'updater' },
     ].filter((c) => !c.hidden);
   };

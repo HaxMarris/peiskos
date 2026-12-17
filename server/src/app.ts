@@ -5,7 +5,7 @@ import { unlink } from 'node:fs/promises';
 import { WebSocketServer, WebSocket } from 'ws';
 import { addModeratorRole, inTransaction, tokenHash, withStatementCache, type Db } from './db.ts';
 import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, readBody, sameText, send, type Json } from './http.ts';
-import { hashPassword, verifyPassword, newToken, newInviteCode } from './auth.ts';
+import { hashPassword, verifyPassword, needsRehash, newToken, newInviteCode } from './auth.ts';
 import { setCanSpeak, type VoiceOptions } from './voice.ts';
 import { jointFires, type JointFireOptions } from './joint-fires.ts';
 import { staticFiles } from './static.ts';
@@ -202,6 +202,10 @@ export function createApp(opts: AppOptions): Server {
     if (failures.size > 10000) for (const [k, f] of failures) if (f.until <= t) failures.delete(k);
   };
   const clearTries = (key: string) => failures.delete(key);
+  /** Takes back a try counted ahead of a slow check that then passed. */
+  const undoTry = (keys: string[]) => {
+    for (const key of keys) { const f = failures.get(key); if (f && f.count > 0) f.count--; }
+  };
 
   const USER_COLS = `id, username, display_name AS displayName, ${avatarUrl('avatar')} AS avatar`;
   const userById = (id: number) => db.prepare(`SELECT ${USER_COLS} FROM users WHERE id = ?`).get(id) as User | undefined;
@@ -944,7 +948,7 @@ export function createApp(opts: AppOptions): Server {
   route(
     'POST',
     '/api/register',
-    ({ body, ip, ua }) => {
+    async ({ body, ip, ua }) => {
       checkTries([`register-ip:${ip}`], 10);
       // New accounts from one address: 20 an hour, so nobody can script thousands (each costs a
       // password hash). Not from this machine itself (tests, or a server nobody proxies).
@@ -964,9 +968,13 @@ export function createApp(opts: AppOptions): Server {
       const email = opts.mail && typeof body.email === 'string' ? body.email.trim() : '';
       if (opts.mail && !looksLikeEmail(email)) throw new HttpError(400, "Enter your email, so you can reset a forgotten password");
       checkNameFree(username);
+      const hash = await hashPassword(body.password);
+      // Hashing takes a moment, so check again: the name or a one-use link may have gone meanwhile.
+      if (link && link !== 'code') admin.checkSignup(body);
+      checkNameFree(username);
       const r = db
         .prepare('INSERT INTO users (username, password_hash, created_at, email, email_verified) VALUES (?, ?, ?, ?, ?)')
-        .run(username, hashPassword(body.password), now(), email || null, email ? 1 : 0);
+        .run(username, hash, now(), email || null, email ? 1 : 0);
       if (link && link !== 'code') admin.useSignupLink(link);
       if (!local) failedTry([`signup-ip:${ip}`], 60 * 60 * 1000);
       return startSession(userById(Number(r.lastInsertRowid))!, { ip, ua });
@@ -977,7 +985,7 @@ export function createApp(opts: AppOptions): Server {
   route(
     'POST',
     '/api/login',
-    ({ body, ip, ua }) => {
+    async ({ body, ip, ua }) => {
       const name = String(body.username ?? '').toLowerCase();
       checkTries([`login-ip:${ip}`], 30);
       const row = db
@@ -989,11 +997,17 @@ export function createApp(opts: AppOptions): Server {
       const keys = loginKeys(name, ip, row?.id);
       checkTries([keys.here], 10);
       if (keys.anywhere) checkTries([keys.anywhere], 100);
-      if (!row || !verifyPassword(String(body.password ?? ''), row.password_hash)) {
-        failedTry([keys.here, `login-ip:${ip}`]);
-        if (keys.anywhere) failedTry([keys.anywhere], 60 * 60 * 1000);
-        throw new HttpError(401, 'Wrong username or password');
-      }
+      // Counted before the password is checked (which takes a moment), so guesses sent all at once
+      // can't all get past the limits; taken back below if it's right.
+      failedTry([keys.here, `login-ip:${ip}`]);
+      if (keys.anywhere) failedTry([keys.anywhere], 60 * 60 * 1000);
+      const password = String(body.password ?? '');
+      if (!row || !(await verifyPassword(password, row.password_hash))) throw new HttpError(401, 'Wrong username or password');
+      undoTry([`login-ip:${ip}`, ...(keys.anywhere ? [keys.anywhere] : [])]);
+      if (needsRehash(row.password_hash))
+        hashPassword(password)
+          .then((hash) => db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(hash, row.id, row.password_hash))
+          .catch((err) => console.warn(`Couldn't upgrade a password hash: ${err.message}`));
       clearTries(keys.here);
       return loginOrAskCode(row.id, { ip, ua });
     },
@@ -1008,16 +1022,15 @@ export function createApp(opts: AppOptions): Server {
   route('GET', '/api/me', ({ user }) => ({ ...meJson(user), folders: foldersOf(user.id) }));
 
   // Changing your password signs you out everywhere else.
-  route('POST', '/api/me/password', ({ user, body, session }) => {
+  route('POST', '/api/me/password', async ({ user, body, session }) => {
     const key = `password-user:${user.id}`;
     checkTries([key], 10);
+    const next = newPassword(body);
+    failedTry([key]); // counted first, as at login
     const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string };
-    if (!verifyPassword(String(body.currentPassword ?? ''), row.password_hash)) {
-      failedTry([key]);
-      throw new HttpError(403, 'Your current password is wrong');
-    }
+    if (!(await verifyPassword(String(body.currentPassword ?? ''), row.password_hash))) throw new HttpError(403, 'Your current password is wrong');
     clearTries(key);
-    db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hashPassword(newPassword(body)), user.id);
+    db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(await hashPassword(next), user.id);
     signOutOthers(user.id, session ?? null, 'Password changed');
     return { ok: true };
   });

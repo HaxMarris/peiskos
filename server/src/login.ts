@@ -62,18 +62,15 @@ export function login(ctx: LoginContext) {
   // ---- your login: username, devices, two-step login, passkeys ------------
 
   /** Checks your password (and with two-step login on, a code) before something big. */
-  const confirmIdentity = (user: User, body: Json, { needCode = true } = {}) => {
+  const confirmIdentity = async (user: User, body: Json, { needCode = true } = {}) => {
     const key = `confirm-user:${user.id}`;
     checkTries([key], 10);
+    // Counted before the slow password check, so guesses sent all at once can't all get past the
+    // limit; a right password and code clear it.
+    failedTry([key]);
     const row = db.prepare('SELECT password_hash, totp_secret FROM users WHERE id = ?').get(user.id) as { password_hash: string; totp_secret: string | null };
-    if (!verifyPassword(String(body.password ?? ''), row.password_hash)) {
-      failedTry([key]);
-      throw new HttpError(403, 'Your password is wrong');
-    }
-    if (needCode && row.totp_secret && !useSecondFactor(user.id, String(body.code ?? ''))) {
-      failedTry([key]);
-      throw new HttpError(403, 'That code from your authenticator app isn\'t right');
-    }
+    if (!(await verifyPassword(String(body.password ?? ''), row.password_hash))) throw new HttpError(403, 'Your password is wrong');
+    if (needCode && row.totp_secret && !useSecondFactor(user.id, String(body.code ?? ''))) throw new HttpError(403, 'That code from your authenticator app isn\'t right');
     clearTries(key);
   };
 
@@ -84,8 +81,8 @@ export function login(ctx: LoginContext) {
     for (const ws of sockets.get(userId) ?? []) if (socketTokens.get(ws) !== keepToken) ws.close(4001, reason);
   };
 
-  route('POST', '/api/me/username', ({ user, body }) => {
-    confirmIdentity(user, body);
+  route('POST', '/api/me/username', async ({ user, body }) => {
+    await confirmIdentity(user, body);
     const username = cleanUsername(body.username);
     // Keeping your own name in a different case is fine, reserved or not.
     if (username.toLowerCase() !== user.username.toLowerCase()) {
@@ -182,8 +179,8 @@ export function login(ctx: LoginContext) {
     false,
   );
   // Setting it up: a secret for the authenticator app (shown as a QR code), then a code to prove it works.
-  route('POST', '/api/me/two-step/setup', ({ user, body }) => {
-    confirmIdentity(user, body, { needCode: false });
+  route('POST', '/api/me/two-step/setup', async ({ user, body }) => {
+    await confirmIdentity(user, body, { needCode: false });
     const secret = newTotpSecret();
     db.prepare('UPDATE users SET totp_pending = ? WHERE id = ?').run(secret, user.id);
     const label = encodeURIComponent(`Peiskos:${user.username}`);
@@ -205,14 +202,14 @@ export function login(ctx: LoginContext) {
     sendTo([user.id], { type: 'me_updated', me: meJson(user) });
     return { recoveryCodes: codes, me: meJson(user) };
   });
-  route('POST', '/api/me/two-step/disable', ({ user, body }) => {
-    confirmIdentity(user, body);
+  route('POST', '/api/me/two-step/disable', async ({ user, body }) => {
+    await confirmIdentity(user, body);
     db.prepare("UPDATE users SET totp_secret = NULL, totp_pending = NULL, recovery_codes = '[]' WHERE id = ?").run(user.id);
     sendTo([user.id], { type: 'me_updated', me: meJson(user) });
     return meJson(user);
   });
-  route('POST', '/api/me/two-step/recovery', ({ user, body }) => {
-    confirmIdentity(user, body);
+  route('POST', '/api/me/two-step/recovery', async ({ user, body }) => {
+    await confirmIdentity(user, body);
     const codes = newRecoveryCodes();
     db.prepare('UPDATE users SET recovery_codes = ? WHERE id = ? AND totp_secret IS NOT NULL').run(JSON.stringify(codes.map(hashRecovery)), user.id);
     return { recoveryCodes: codes, me: meJson(user) };
@@ -244,8 +241,8 @@ export function login(ctx: LoginContext) {
     db.prepare('SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM passkeys WHERE user_id = ? ORDER BY created_at').all(userId);
 
   route('GET', '/api/me/passkeys', ({ user }) => passkeysOf(user.id));
-  route('POST', '/api/me/passkeys/options', ({ user, body, host }) => {
-    confirmIdentity(user, body);
+  route('POST', '/api/me/passkeys/options', async ({ user, body, host }) => {
+    await confirmIdentity(user, body);
     const rpId = rpIdFor(host);
     const challenge = newChallenge(`add:${user.id}`, rpId, user.id);
     return {
@@ -340,12 +337,15 @@ export function login(ctx: LoginContext) {
     try { return { username: resetLinkUser(url.searchParams.get('token')).username }; }
     catch (err) { failedTry([`reset-link-ip:${ip}`]); throw err; }
   }, false);
-  route('POST', '/api/password/link', ({ body, ip, ua }) => {
+  route('POST', '/api/password/link', async ({ body, ip, ua }) => {
     checkTries([`reset-link-ip:${ip}`], 20);
     let u;
     try { u = resetLinkUser(body.token); }
     catch (err) { failedTry([`reset-link-ip:${ip}`]); throw err; }
-    db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hashPassword(newPassword(body)), u.id);
+    const hash = await hashPassword(newPassword(body));
+    // Checked again: hashing takes a moment, and the link is for one use.
+    u = resetLinkUser(body.token);
+    db.prepare(`UPDATE users SET password_hash = ?, ${CLEAR_RESETS} WHERE id = ?`).run(hash, u.id);
     signOutOthers(u.id, null, 'Password changed');
     clearTries(`login-user:${u.username.toLowerCase()}|${ip}`);
     clearTries(`login-user:${u.username.toLowerCase()}`);
@@ -356,8 +356,8 @@ export function login(ctx: LoginContext) {
 
   // Deleting your account: burrows you host with other people in them have to be handed over first.
   // Your messages stay (as "Deleted user") or go, as you choose.
-  route('DELETE', '/api/me', ({ user, body }) => {
-    confirmIdentity(user, body);
+  route('DELETE', '/api/me', async ({ user, body }) => {
+    await confirmIdentity(user, body);
     const busy = busyHearths(user.id);
     if (busy.length)
       throw new HttpError(409, `Hand over or delete ${busy.map((s) => s.name).join(', ')} first: you're the host${busy.length > 1 ? ' of those burrows' : ''}.`);
