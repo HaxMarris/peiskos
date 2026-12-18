@@ -49,6 +49,8 @@ test('picture and video sizes, video thumbnails, and fetching part of a file', a
   assert.equal((await raw(`/api/attachments/${doc.id}/thumb`, max.token, webp(), 'image/webp')).status, 400);
   assert.equal((await raw(`/api/attachments/${pic.id}/thumb`, max.token, webp(), 'image/webp')).status, 200);
   assert.equal((await raw(thumbAt, max.token, new TextEncoder().encode('<svg/>'), 'image/webp')).status, 400);
+  // A type named after something on every object isn't a picture type either.
+  for (const type of ['constructor', 'toString']) assert.equal((await raw(thumbAt, max.token, new TextEncoder().encode('<svg/>'), type)).status, 400);
   assert.equal((await raw(thumbAt, max.token, new Uint8Array(400 * 1024), 'image/webp')).status, 413);
   const added = await raw(thumbAt, max.token, webp(), 'image/webp');
   assert.equal(added.status, 200);

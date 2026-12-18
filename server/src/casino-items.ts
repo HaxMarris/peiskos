@@ -483,3 +483,6 @@ export const BACKDROPS = [
   { id: 'space', name: 'Outer space', price: 200_000 },
   { id: 'lounge', name: 'Casino lounge', price: 250_000 },
 ];
+
+/** One skin out of a case, before it goes to anyone. */
+export type Roll = { skinId: string; float: number; stattrak: boolean; value: number };
