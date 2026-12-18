@@ -760,12 +760,18 @@ export function casino(ctx: CasinoContext) {
   const offlineSince = new Map<number, number>();
   const outSince = new Map<number, number>();
 
-  /** The fire someone is sitting at, which is the only one whose table they can play at. */
-  const fireOf = (channelId: number, userId: number, what: 'poker' | 'battle' = 'poker') => {
+  /** The fire someone is sitting at, which is the only one whose games they can play. */
+  const fireOf = (channelId: number, userId: number, what: 'poker' | 'battle' | 'play' = 'poker') => {
     const channel = ctx.channelById(channelId);
     if (!channel || channel.kind !== 'voice' || ctx.inVoice.get(userId) !== channelId)
-      throw new HttpError(400, what === 'poker' ? 'Join the fire to play poker there' : 'Join the fire to battle there');
+      throw new HttpError(400, what === 'poker' ? 'Join the fire to play poker there' : what === 'battle' ? 'Join the fire to battle there' : 'Join the fire to play there');
     return channel;
+  };
+  /** Everyone at a fire and everyone looking at its casino. */
+  const audience = (channelId: number) => {
+    const ids = new Set<number>(ctx.usersInVoice(channelId));
+    for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
+    return ids;
   };
   const tableEvent = (channelId: number, userId: number) => {
     // While a tournament is played at a fire, its table is the one there.
@@ -781,8 +787,7 @@ export function casino(ctx: CasinoContext) {
   /** Everyone at the fire, and everyone sitting at its table, sees the table as it is now. */
   const tableChanged = (channelId: number) => {
     const t = tours.tableAt(channelId) ?? tables.get(channelId);
-    const ids = new Set<number>(ctx.usersInVoice(channelId));
-    for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
+    const ids = audience(channelId);
     for (const s of t?.seats ?? []) if (s) ids.add(s.userId);
     for (const id of ids) ctx.sendTo([id], tableEvent(channelId, id));
   };
@@ -824,16 +829,8 @@ export function casino(ctx: CasinoContext) {
   // Roulette and craps: one wheel and one craps table at each fire, in casino-tables.ts.
   const fireCtx = {
     db, route, play, inVoice: ctx.inVoice, sendTo: ctx.sendTo, wallet, walletChanged,
-    fireOf: (channelId: number, userId: number) => {
-      const channel = ctx.channelById(channelId);
-      if (!channel || channel.kind !== 'voice' || ctx.inVoice.get(userId) !== channelId) throw new HttpError(400, 'Join the fire to play there');
-      return channel;
-    },
-    audience: (channelId: number) => {
-      const ids = new Set<number>(ctx.usersInVoice(channelId));
-      for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
-      return ids;
-    },
+    fireOf: (channelId: number, userId: number) => fireOf(channelId, userId, 'play'),
+    audience,
   };
   const rounds = casinoTables({ ...fireCtx, won: ctx.won, timing: ctx.timing, spin: ctx.spin, dice: ctx.dice });
   // Liar's dice: a pot at the fire, in casino-liars.ts.
@@ -940,9 +937,7 @@ export function casino(ctx: CasinoContext) {
     [...battles.values()].filter((b) => b.channelId === channelId).sort((a, b) => b.id - a.id).map(battleView);
   /** Everyone at the fire, and everyone looking at its casino, sees its battles as they are now. */
   const battlesChanged = (channelId: number) => {
-    const ids = new Set<number>(ctx.usersInVoice(channelId));
-    for (const w of watching.values()) if (w.channelId === channelId) ids.add(w.userId);
-    ctx.sendTo(ids, { type: 'case_battles', channelId, battles: battlesAt(channelId) });
+    ctx.sendTo(audience(channelId), { type: 'case_battles', channelId, battles: battlesAt(channelId) });
   };
   const battleOf = (userId: number) => [...battles.values()].find((b) => !b.startedAt && b.seats.some((s) => s?.userId === userId));
   const hold = (userId: number, h: number, chips: number) => {
@@ -1231,6 +1226,10 @@ export function casino(ctx: CasinoContext) {
       if (b?.channelId === channelId) leaveBattle(b, userId);
     },
     sweep,
+    /** A fire is being deleted (its tournaments go with it). */
+    fireDeleted(channelId: number) {
+      tours.fireDeleted(channelId);
+    },
     stop() {
       clearInterval(sweeper);
       for (const t of tables.values()) t.stopTimers();

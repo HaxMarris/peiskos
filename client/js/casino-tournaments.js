@@ -42,7 +42,9 @@ function onCasinoTournaments(ev, first = false) {
 }
 
 function onTourneyMissed(ev) {
-  toast("A tournament you signed up for started while you weren't at its fire. Your buy-in is back.", { timeout: 9000 });
+  toast(ev.reason === 'busy'
+    ? 'A tournament you signed up for was called off: another one was still being played at its fire. Your buy-in is back.'
+    : "A tournament you signed up for started while you weren't at its fire. Your buy-in is back.", { timeout: 9000 });
   loadTourneys(ev.serverId);
 }
 

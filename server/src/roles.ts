@@ -17,6 +17,8 @@ export interface RolesContext {
   cleanName: (value: unknown, field: string, max?: number) => string;
   cleanUploadMb: (value: unknown) => number | null;
   closeVoiceRoom: (channelId: number) => void;
+  /** A fire is being deleted: the casino calls off its tournaments, buy-ins back. */
+  fireDeleted: (channelId: number) => void;
   db: Db;
   dmBlockCheck: (serverId: number, userId: number) => void;
   /** A pass to a fire joined from another server (joint-fires.ts), or null for this server's own fires. */
@@ -49,7 +51,7 @@ export interface RolesContext {
 export function customRoles(ctx: RolesContext) {
   const {
     accessChanged, accessList, allowed, audit, can, channelById, checkSeat, cleanName, cleanUploadMb,
-    closeVoiceRoom, db, dmBlockCheck, fireside, groupIn, jointPass, isBotUser, isMember, manageableThread, now, opts,
+    closeVoiceRoom, db, dmBlockCheck, fireDeleted, fireside, groupIn, jointPass, isBotUser, isMember, manageableThread, now, opts,
     removeBot, removeFiles, removeMember, renameThread, roleList, roleName, route, sendServerUpdate, sendTo,
     serverMuted, serverSummary, setAccess, standing, threadDeleted, visibleRoom, voiceTokens,
   } = ctx;
@@ -297,7 +299,10 @@ export function customRoles(ctx: RolesContext) {
     // Nor can the last room people can still write in go, leaving only archived ones.
     const openRooms = db.prepare("SELECT COUNT(*) AS n FROM channels WHERE server_id = ? AND kind = 'text' AND archived_at IS NULL").get(channel.serverId) as { n: number };
     if (channel.kind === 'text' && channel.archivedAt === null && openRooms.n <= 1) throw new HttpError(400, "A hearth needs at least one text room that isn't archived");
-    if (channel.kind === 'voice') closeVoiceRoom(channel.id);
+    if (channel.kind === 'voice') {
+      closeVoiceRoom(channel.id);
+      fireDeleted(channel.id);
+    }
     if (channel.kind !== 'thread') audit(channel.serverId, user.id, 'room_delete', null, `#${channel.name}`);
     removeFiles(
       db.prepare('SELECT id FROM attachments WHERE channel_id = ? OR channel_id IN (SELECT id FROM channels WHERE parent_id = ?)').all(channel.id, channel.id) as Json[],
