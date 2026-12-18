@@ -175,7 +175,7 @@ export function uploads(ctx: UploadsContext) {
     if (!a.type.startsWith('video/') && !/^image\/(png|jpeg|webp)$/.test(a.type)) throw new HttpError(400, 'Only videos and photos have previews');
     const data = await readLimited(req, MAX_THUMB_BYTES, new HttpError(413, 'That thumbnail is too big'));
     const kind = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-    if (!THUMB_TYPES[kind]?.(data)) throw new HttpError(400, 'Send the thumbnail as a WebP or JPEG picture');
+    if (!Object.hasOwn(THUMB_TYPES, kind) || !THUMB_TYPES[kind](data)) throw new HttpError(400, 'Send the thumbnail as a WebP or JPEG picture');
     await writeFile(thumbPath(id), data);
     db.prepare('UPDATE attachments SET thumb = 1 WHERE id = ?').run(id);
     send(res, 200, { thumb: `/api/attachments/${id}/thumb` });

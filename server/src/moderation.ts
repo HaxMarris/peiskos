@@ -273,7 +273,7 @@ export function moderation(ctx: ModerationContext) {
   route('POST', '/api/messages/:id/report-to-admin', ({ user, params, body }) => {
     const { channel, authorId } = visibleMessage(user, Number(params[0]));
     if (authorId === user.id) throw new HttpError(400, "That's your own message");
-    const category = typeof body.category === 'string' && SAFETY_CATEGORIES[body.category] ? body.category : null;
+    const category = typeof body.category === 'string' && Object.hasOwn(SAFETY_CATEGORIES, body.category) ? body.category : null;
     if (!category) throw new HttpError(400, 'Pick what the report is about');
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
     if (reason.length > 500) throw new HttpError(400, 'The details can be at most 500 characters');

@@ -65,7 +65,7 @@ export function casinoSolo(ctx: SoloContext) {
     const h = ctx.hearth(params[0], user.id);
     ctx.play(user);
     const risk = String(body.risk);
-    if (!PLINKO_PAYS[risk]) throw new HttpError(400, 'Pick low, medium or high risk');
+    if (!Object.hasOwn(PLINKO_PAYS, risk)) throw new HttpError(400, 'Pick low, medium or high risk');
     const chips = bet(body.bet);
     ctx.take(user.id, h, chips);
     const path = ctx.plinkoPath ? ctx.plinkoPath() : Array.from({ length: PLINKO_ROWS }, () => randomInt(2));
