@@ -111,6 +111,7 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
       .on(LK.RoomEvent.TrackUnpublished, renderStage)
       .on(LK.RoomEvent.LocalTrackPublished, (pub) => {
         if (pub.source === LK.Track.Source.ScreenShare) {
+          playSound('share');
           state.ws?.send(JSON.stringify({ type: 'voice_live', live: true }));
           startThumbs(voice);
         }
@@ -120,7 +121,11 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
         if (pub.source === LK.Track.Source.ScreenShare) {
           stopAppAudio(voice);
           stopThumbs(voice);
-          if (state.voice === voice) state.ws?.send(JSON.stringify({ type: 'voice_live', live: false }));
+          // Leaving the fire ends the stream too, and plays the leave sound instead.
+          if (state.voice === voice) {
+            playSound('shareEnd');
+            state.ws?.send(JSON.stringify({ type: 'voice_live', live: false }));
+          }
           strokes.delete(state.me.id);
           window.burrowDesktop?.drawOverlay?.(null);
           sendRoomData(voice, { t: 'thumb', img: null });
@@ -969,10 +974,17 @@ function renderStage() {
   $('#voice-watch').classList.toggle('on', state.stageOpen);
   $('#voice-watch').title = state.stageOpen ? 'Back to chat' : 'Open the fire';
   $('#stage-video').classList.toggle('hidden', !sharing.size);
-  // A friend starting to share their screen gets a sound, but not the shares already going when you sit down.
+  // A friend starting or stopping a stream gets a sound, but not the streams already going when you sit
+  // down, and not a stream that ends because they left (the leave sound covers that). Your own plays
+  // from the LocalTrack events.
   if (state.voice) {
     const screens = new Set([...sharing].filter(([id, s]) => s.screen && id !== state.me?.id).map(([id]) => id));
-    if (state.voice.screens && Date.now() - state.voice.connectedAt > 3000 && [...screens].some((id) => !state.voice.screens.has(id))) playSound('share');
+    const was = state.voice.screens;
+    if (was && Date.now() - state.voice.connectedAt > 3000) {
+      const here = new Set(people.map((p) => pidOf(p.identity)));
+      if ([...screens].some((id) => !was.has(id))) playSound('share');
+      else if ([...was].some((id) => !screens.has(id) && here.has(id))) playSound('shareEnd');
+    }
     if (state.voice.connected) state.voice.screens = screens;
   }
   if (JSON.stringify([...sharing]) !== JSON.stringify([...state.sharing])) {
