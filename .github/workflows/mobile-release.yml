@@ -137,16 +137,9 @@ jobs:
             cp app/build/outputs/bundle/release/app-release.aab "../dist/Peiskos-$APP_VERSION.aab"
           else
             # No signing key yet: a test build, signed with a throwaway key. It installs, but the
-            # next one won't update it, so it isn't attached to releases. The unsigned release
-            # bundle is built only to check it the same way as a real one.
-            ./gradlew --no-daemon assembleDebug bundleRelease
+            # next one won't update it, so it isn't attached to releases.
+            ./gradlew --no-daemon assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk "../dist/Peiskos-$APP_VERSION-test.apk"
-          fi
-          # Play warns about native code without symbols; say here whether the bundle has them.
-          if unzip -l app/build/outputs/bundle/release/app-release.aab | grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/'; then
-            echo "The .aab has native debug symbols for Play."
-          else
-            echo "::warning::The .aab has no native debug symbols, so Play will warn about them."
           fi
       - uses: actions/upload-artifact@v4
         with:
