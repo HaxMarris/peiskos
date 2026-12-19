@@ -998,13 +998,27 @@ document.addEventListener('visibilitychange', () => { if (state.voice) renderFir
 // Streams start muted until you turn them up; whatever you pick for someone is remembered.
 const streamVolumes = (() => { try { return JSON.parse(store.get('streamVolumes')) ?? {}; } catch { return {}; } })();
 const streamVolumeFor = (userId) => streamVolumes[userId] ?? 0;
+// A stream's sound only plays while you're watching it (the video grid, or it popped out), where
+// its volume control is. Back at the fire it goes quiet, so nobody hears a stream they can't see.
+const watchingStream = (userId) => (state.stageOpen && state.stageShow === 'video') || poppedOutKey() === `${userId}:screen`;
+const streamHeardFor = (userId) => (watchingStream(userId) ? streamVolumeFor(userId) : 0);
+let streamsWatched = '';
+/** Turns streams' sound on or off when you start or stop watching them. */
+function syncStreamSound() {
+  const room = state.voice?.room;
+  if (!room) { streamsWatched = ''; return; }
+  const watched = [...room.remoteParticipants.values()].map((p) => pidOf(p.identity)).filter(watchingStream).join();
+  if (watched === streamsWatched) return;
+  streamsWatched = watched;
+  for (const p of room.remoteParticipants.values()) applyVolume(p, window.LivekitClient.Track.Source.ScreenShareAudio, streamHeardFor(pidOf(p.identity)));
+}
 
 function setStreamVolume(userId, value) {
   if (value === 0) delete streamVolumes[userId];
   else streamVolumes[userId] = value;
   store.set('streamVolumes', JSON.stringify(streamVolumes));
   const p = state.voice?.room?.remoteParticipants.get(identityOf(userId));
-  if (p) applyVolume(p, window.LivekitClient.Track.Source.ScreenShareAudio, value);
+  if (p) applyVolume(p, window.LivekitClient.Track.Source.ScreenShareAudio, streamHeardFor(userId));
 }
 
 /**
@@ -1027,7 +1041,7 @@ function applyAllVolumes() {
   for (const p of state.voice?.room?.remoteParticipants.values() ?? []) {
     const id = pidOf(p.identity);
     applyVolume(p, LK.Track.Source.Microphone, volumeFor(id));
-    applyVolume(p, LK.Track.Source.ScreenShareAudio, streamVolumeFor(id));
+    applyVolume(p, LK.Track.Source.ScreenShareAudio, streamHeardFor(id));
   }
 }
 
@@ -1362,7 +1376,8 @@ const SOUNDS = {
   unmute: { pref: 'mute', notes: [[C5, 0, 0.18, 0.6], [E5, 0.07, 0.25, 0.6]] },
   deafen: { pref: 'mute', notes: [[G4, 0, 0.2, 0.6], [D4, 0.08, 0.3, 0.6]] },
   undeafen: { pref: 'mute', notes: [[D4, 0, 0.2, 0.6], [G4, 0.08, 0.3, 0.6]] },
-  share: { pref: 'share', notes: [[G4, 0, 0.35, 0.8], [C5, 0.1, 0.35, 0.8], [G5, 0.2, 0.6, 0.8]] },
+  share: { pref: 'share', notes: [[E5, 0, 0.25, 1], [A5, 0.1, 0.25, 1], [E6, 0.2, 0.7, 0.95]] },
+  shareEnd: { pref: 'share', notes: [[E6, 0, 0.25, 0.7], [A5, 0.1, 0.25, 0.7], [E5, 0.2, 0.55, 0.65]] },
   mention: { pref: 'mention', notes: [[G5, 0, 0.3, 1], [C6, 0.08, 0.3, 0.9], [E6, 0.16, 0.5, 0.8]] },
   lost: { pref: 'connection', notes: [[E4, 0, 0.35, 0.8], [C4, 0.22, 0.6, 0.8]] },
   back: { pref: 'connection', notes: [[C4, 0, 0.25, 0.8], [E4, 0.08, 0.25, 0.8], [G4, 0.16, 0.45, 0.8]] },

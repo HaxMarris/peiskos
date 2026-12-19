@@ -1088,7 +1088,7 @@ const SOUND_SWITCHES = [
   ['voice', 'People joining and leaving your fire', 'join'],
   ['you', 'You joining a fire', 'joined'],
   ['mute', 'Muting and deafening yourself', 'mute'],
-  ['share', 'Someone starting to share their screen', 'share'],
+  ['share', 'Streams starting and ending', 'share'],
   ['connection', 'Losing your voice connection, and getting it back', 'lost'],
   ['win', 'Big wins and rare drops in the casino', 'win'],
   ['bite', 'A fish biting', 'bite'],
