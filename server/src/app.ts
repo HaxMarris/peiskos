@@ -1220,6 +1220,7 @@ export function createApp(opts: AppOptions): Server {
     setAccess, standing, visibleRoom, voiceTokens,
     audit: (...a) => audit(...a),
     checkSeat: (...a) => checkSeat(...a),
+    fireDeleted: (...a) => casinoTables.fireDeleted(...a),
     cleanUploadMb: (...a) => cleanUploadMb(...a),
     dmBlockCheck: (...a) => dmBlockCheck(...a),
     groupIn: (...a) => groupIn(...a),

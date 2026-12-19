@@ -118,3 +118,44 @@ test('a slots race: the same credits each, the most at the end wins; calling one
   assert.equal(total, 1000);
   assert.equal(done.results[0].score >= done.results[1].score, true);
 });
+
+test('deleting the fire under a slots race and an open tournament hands every buy-in back', async (t) => {
+  const { hearth, fire, people: [max, sam] } = await hearthWith(t, ['maxg', 'samg']);
+  const T = `/api/servers/${hearth.id}/casino/tournaments`;
+  const chips = async (u: any) => (await call(`/api/servers/${hearth.id}/casino`, { token: u.token })).data.wallet.chips;
+  const race = (await call(T, { token: max.token, body: { game: 'slots', channelId: fire.id, startsAt: Date.now() + 50, buyIn: 1000 } })).data;
+  await call(`${T}/${race.id}`, { token: sam.token, body: { action: 'join' } });
+  await call(T, { token: max.token, body: { game: 'slots', channelId: fire.id, startsAt: Date.now() + 3600_000, buyIn: 500 } });
+  await wait(150);
+  assert.equal((await call(`${T}/${race.id}/spin`, { token: sam.token, body: { bet: 50 } })).status, 200);
+  assert.equal((await call(`/api/channels/${fire.id}`, { method: 'DELETE', token: max.token })).status, 200);
+  // The race's clock runs out after its fire is gone: nothing breaks, and nobody is paid twice.
+  await wait(500);
+  assert.equal(await chips(max), START_CHIPS);
+  assert.equal(await chips(sam), START_CHIPS);
+  assert.deepEqual((await call(T, { token: max.token })).data, []);
+});
+
+test("two hold 'em tournaments can't be set at one fire within 3 hours of each other", async (t) => {
+  const { hearth, fire, people: [max] } = await hearthWith(t, ['maxh2']);
+  const T = `/api/servers/${hearth.id}/casino/tournaments`;
+  const at = Date.now() + 3600_000;
+  assert.equal((await call(T, { token: max.token, body: { game: 'holdem', channelId: fire.id, startsAt: at, buyIn: 100 } })).status, 200);
+  const clash = await call(T, { token: max.token, body: { game: 'holdem', channelId: fire.id, startsAt: at + 3600_000, buyIn: 100 } });
+  assert.equal(clash.status, 400);
+  assert.match(clash.data.error, /3 hours apart/);
+  // A slots race there, or hold 'em later on, is fine.
+  assert.equal((await call(T, { token: max.token, body: { game: 'slots', channelId: fire.id, startsAt: at, buyIn: 100 } })).status, 200);
+  assert.equal((await call(T, { token: max.token, body: { game: 'holdem', channelId: fire.id, startsAt: at + 4 * 3600_000, buyIn: 100 } })).status, 200);
+});
+
+test('a hearth deleted during a slots race: the race just stops', async (t) => {
+  const { hearth, fire, people: [max, sam] } = await hearthWith(t, ['maxd', 'samd']);
+  const T = `/api/servers/${hearth.id}/casino/tournaments`;
+  const race = (await call(T, { token: max.token, body: { game: 'slots', channelId: fire.id, startsAt: Date.now() + 50, buyIn: 1000 } })).data;
+  await call(`${T}/${race.id}`, { token: sam.token, body: { action: 'join' } });
+  await wait(150);
+  assert.equal((await call(`/api/servers/${hearth.id}/leave`, { token: max.token, body: {} })).status, 200);
+  await wait(500); // past the race's end, which used to throw
+  assert.equal((await call('/api/me', { token: sam.token })).status, 200);
+});

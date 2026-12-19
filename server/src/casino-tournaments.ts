@@ -25,6 +25,8 @@ const MAX_AHEAD_MS = 14 * 24 * 3600_000;
 const MAX_UPCOMING = 10; // per hearth
 const SHOWN_AFTER_MS = 24 * 3600_000; // a winner is shown at the fire this long
 const LATE_START_MS = 10 * 60_000; // a server down at start time still starts it this long after
+const HOLDEM_APART_MS = 3 * 3600_000; // two hold 'em tournaments at one fire start at least this far apart
+const RACE_UPDATE_MS = 1000; // during a slots race, the standings go out at most this often
 
 type Row = { id: number; serverId: number; channelId: number; game: Game; startsAt: number; buyIn: number; createdBy: number | null; state: string; endedAt: number | null; winnerId: number | null };
 type Live = {
@@ -39,6 +41,7 @@ type Live = {
   credits?: Map<number, number>;
   endsAt?: number;
   timer: NodeJS.Timeout | null;
+  update?: NodeJS.Timeout | null; // a slots race's standings, waiting to go out
 };
 
 export interface TournamentContext {
@@ -163,8 +166,11 @@ export function casinoTournaments(ctx: TournamentContext) {
           ctx.sendTo([p.userId], { type: 'casino_tournament_missed', serverId: t.serverId, id });
         }
     const people = entrants(id);
-    if (people.length < 2) {
+    // One table at a fire: a hold 'em tournament still being played there keeps it.
+    const busy = t.game === 'holdem' && [...live.values()].some((g) => g.channelId === t.channelId && g.table);
+    if (people.length < 2 || busy) {
       callOff(t);
+      if (busy) ctx.sendTo(people.map((p) => p.userId), { type: 'casino_tournament_missed', serverId: t.serverId, id, reason: 'busy' });
       return changed(t.serverId);
     }
     db.prepare("UPDATE casino_tournaments SET state = 'running' WHERE id = ?").run(id);
@@ -205,6 +211,7 @@ export function casinoTournaments(ctx: TournamentContext) {
   function levelClock(g: Live) {
     if (g.timer) clearTimeout(g.timer);
     g.timer = setTimeout(() => {
+      if (!byId(g.id)) return gone(g);
       if (g.level < BLIND_LEVELS.length - 1) g.level++;
       g.table!.setBlinds(...BLIND_LEVELS[g.level]);
       g.levelAt = Date.now() + LEVEL_MS;
@@ -219,6 +226,7 @@ export function casinoTournaments(ctx: TournamentContext) {
   function afterHand(g: Live) {
     const table = g.table;
     if (!table || !live.has(g.id)) return;
+    if (!byId(g.id)) return gone(g);
     const busted = table.seats.filter((s) => s && s.stack <= 0).map((s) => s!.userId);
     if (busted.length) {
       g.out.push(busted);
@@ -239,10 +247,10 @@ export function casinoTournaments(ctx: TournamentContext) {
 
   /** Pays the places, writes them down, and shows the winner at the fire. */
   function finish(g: Live, places: number[][]) {
-    if (g.timer) clearTimeout(g.timer);
-    live.delete(g.id);
-    g.table?.stopTimers();
-    const t = byId(g.id)!;
+    stopLive(g);
+    const t = byId(g.id);
+    // Its hearth was deleted while it was played, chips and all.
+    if (!t) return gone(g);
     const pool = t.buyIn * entrants(g.id).length;
     const pay = prizes(pool, places);
     let place = 1;
@@ -259,6 +267,20 @@ export function casinoTournaments(ctx: TournamentContext) {
     for (const id of pay.keys()) ctx.walletChanged(id, t.serverId);
     if (places[0]?.[0] !== undefined) ctx.won?.(t.serverId, places[0][0], 'tournament');
     changed(t.serverId);
+    ctx.tableChanged(g.channelId);
+  }
+
+  function stopLive(g: Live) {
+    if (g.timer) clearTimeout(g.timer);
+    if (g.update) clearTimeout(g.update);
+    g.timer = g.update = null;
+    live.delete(g.id);
+    g.table?.stopTimers();
+  }
+  /** A tournament whose hearth was deleted while it was played. */
+  function gone(g: Live) {
+    stopLive(g);
+    changed(g.serverId);
     ctx.tableChanged(g.channelId);
   }
 
@@ -284,6 +306,8 @@ export function casinoTournaments(ctx: TournamentContext) {
     if (startsAt > Date.now() + MAX_AHEAD_MS) throw new HttpError(400, 'Pick a start time in the next two weeks');
     const buyIn = Number(body.buyIn);
     if (!Number.isInteger(buyIn) || buyIn < MIN_BUY_IN || buyIn > MAX_BUY_IN) throw new HttpError(400, `The buy-in goes from ${MIN_BUY_IN} to ${MAX_BUY_IN.toLocaleString('en')} chips`);
+    if (game === 'holdem' && db.prepare("SELECT 1 FROM casino_tournaments WHERE channel_id = ? AND game = 'holdem' AND (state = 'running' OR (state = 'open' AND ABS(starts_at - ?) < ?))").get(fire.id, startsAt, HOLDEM_APART_MS))
+      throw new HttpError(400, "There's another hold 'em tournament at this fire around then. Pick a time 3 hours apart, or another fire.");
     const upcoming = (db.prepare("SELECT COUNT(*) AS n FROM casino_tournaments WHERE server_id = ? AND state = 'open'").get(h) as { n: number }).n;
     if (upcoming >= MAX_UPCOMING) throw new HttpError(400, `This hearth already has ${MAX_UPCOMING} tournaments coming up`);
     const id = inTransaction(db, () => {
@@ -354,7 +378,11 @@ export function casinoTournaments(ctx: TournamentContext) {
     g.credits.set(user.id, after);
     // Everyone out of credits: no need to wait for the clock.
     if ([...g.credits.values()].every((c) => c < SLOT_BETS[0])) setImmediate(() => finishSlots(g));
-    changed(h);
+    else if (!g.update) {
+      // Spins come fast, and every spin would send the whole list to the hearth: once a second is enough.
+      g.update = setTimeout(() => { g.update = null; if (live.has(g.id)) changed(h); }, RACE_UPDATE_MS);
+      g.update.unref?.();
+    }
     return { ...r, credits: after };
   });
 
@@ -368,15 +396,24 @@ export function casinoTournaments(ctx: TournamentContext) {
     infoAt(channelId: number): Json | null {
       for (const g of live.values())
         if (g.channelId === channelId && g.table) {
-          const t = byId(g.id)!;
+          const t = byId(g.id);
+          if (!t) return null;
           return { id: g.id, pool: t.buyIn * entrants(g.id).length, level: g.level + 1, blinds: BLIND_LEVELS[g.level], next: BLIND_LEVELS[g.level + 1] ?? null, levelAt: g.levelAt };
         }
       return null;
+    },
+    /** A fire is being deleted: its tournaments are called off and everyone gets their buy-in back. */
+    fireDeleted(channelId: number) {
+      for (const g of [...live.values()]) if (g.channelId === channelId) stopLive(g);
+      const rows = db.prepare(`SELECT ${COLS} FROM casino_tournaments WHERE channel_id = ? AND state IN ('open', 'running')`).all(channelId) as Row[];
+      for (const t of rows) callOff(t);
+      if (rows.length) changed(rows[0].serverId);
     },
     stop() {
       for (const w of waits.values()) clearTimeout(w);
       for (const g of live.values()) {
         if (g.timer) clearTimeout(g.timer);
+        if (g.update) clearTimeout(g.update);
         g.table?.stopTimers();
       }
     },

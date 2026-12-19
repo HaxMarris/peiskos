@@ -45,7 +45,8 @@ for (const ns of [[0, 1], [0, 2], [0, 3], [0, 1, 2], [0, 2, 3], [0, 1, 2, 3]]) a
 
 /** The numbers a bet covers, or nothing if it isn't a bet on this table. */
 export function betNumbers(spot: string): number[] | undefined {
-  return OUTSIDE[spot] ?? INSIDE.get(spot);
+  // Own keys only: 'toString' or '__proto__' would otherwise come back from the object's prototype.
+  return (Object.hasOwn(OUTSIDE, spot) ? OUTSIDE[spot] : undefined) ?? INSIDE.get(spot);
 }
 
 /** What a bet of `chips` on `spot` gives back (stake included) when `result` comes up. */
