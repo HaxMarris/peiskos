@@ -33,8 +33,13 @@ android {
     buildTypes {
         release {
             if (keystore) signingConfig signingConfigs.release
+            // R8 stays off, so there's no deobfuscation (mapping) file for Play: Java stack traces are
+            // already readable. Turning it on would need keep rules for every Capacitor plugin.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // The .so files from the plugins' libraries: put their symbol tables in the .aab, so
+            // Play can name the functions in native crashes. Play reads them from the bundle.
+            ndk { debugSymbolLevel 'SYMBOL_TABLE' }
         }
     }
 }
