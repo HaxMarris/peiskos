@@ -998,13 +998,27 @@ document.addEventListener('visibilitychange', () => { if (state.voice) renderFir
 // Streams start muted until you turn them up; whatever you pick for someone is remembered.
 const streamVolumes = (() => { try { return JSON.parse(store.get('streamVolumes')) ?? {}; } catch { return {}; } })();
 const streamVolumeFor = (userId) => streamVolumes[userId] ?? 0;
+// A stream's sound only plays while you're watching it (the video grid, or it popped out), where
+// its volume control is. Back at the fire it goes quiet, so nobody hears a stream they can't see.
+const watchingStream = (userId) => (state.stageOpen && state.stageShow === 'video') || poppedOutKey() === `${userId}:screen`;
+const streamHeardFor = (userId) => (watchingStream(userId) ? streamVolumeFor(userId) : 0);
+let streamsWatched = '';
+/** Turns streams' sound on or off when you start or stop watching them. */
+function syncStreamSound() {
+  const room = state.voice?.room;
+  if (!room) { streamsWatched = ''; return; }
+  const watched = [...room.remoteParticipants.values()].map((p) => pidOf(p.identity)).filter(watchingStream).join();
+  if (watched === streamsWatched) return;
+  streamsWatched = watched;
+  for (const p of room.remoteParticipants.values()) applyVolume(p, window.LivekitClient.Track.Source.ScreenShareAudio, streamHeardFor(pidOf(p.identity)));
+}
 
 function setStreamVolume(userId, value) {
   if (value === 0) delete streamVolumes[userId];
   else streamVolumes[userId] = value;
   store.set('streamVolumes', JSON.stringify(streamVolumes));
   const p = state.voice?.room?.remoteParticipants.get(identityOf(userId));
-  if (p) applyVolume(p, window.LivekitClient.Track.Source.ScreenShareAudio, value);
+  if (p) applyVolume(p, window.LivekitClient.Track.Source.ScreenShareAudio, streamHeardFor(userId));
 }
 
 /**
@@ -1027,7 +1041,7 @@ function applyAllVolumes() {
   for (const p of state.voice?.room?.remoteParticipants.values() ?? []) {
     const id = pidOf(p.identity);
     applyVolume(p, LK.Track.Source.Microphone, volumeFor(id));
-    applyVolume(p, LK.Track.Source.ScreenShareAudio, streamVolumeFor(id));
+    applyVolume(p, LK.Track.Source.ScreenShareAudio, streamHeardFor(id));
   }
 }
 

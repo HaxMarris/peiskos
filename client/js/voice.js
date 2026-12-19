@@ -90,7 +90,7 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
         if (pub.source === LK.Track.Source.Camera) cameraQuality(pub);
         if (track.kind !== 'audio') return renderStage();
         const id = pidOf(participant.identity);
-        const volume = heard(pub.source === LK.Track.Source.ScreenShareAudio ? streamVolumeFor(id) : volumeFor(id));
+        const volume = heard(pub.source === LK.Track.Source.ScreenShareAudio ? streamHeardFor(id) : volumeFor(id));
         if (volume === 0) pub.setSubscribed(false); // muted by you
         else {
           $('#voice-audio').append(track.attach());
@@ -1127,5 +1127,6 @@ function renderStage() {
   if (chatTile && !chatTile.el.classList.contains('focus') && fullTile() !== chatTile.el) restoreStreamChat();
   syncAppFull();
   reportWatching();
+  syncStreamSound();
   renderFire();
 }
