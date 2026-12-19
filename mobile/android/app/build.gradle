@@ -2,6 +2,10 @@ apply plugin: 'com.android.application'
 
 android {
     namespace = "app.peiskos"
+    // Stripping .so files and pulling out their symbols for Play needs the NDK. GitHub's runners
+    // have one installed, but not the exact version this Android plugin asks for by default.
+    def ndkHome = System.getenv('ANDROID_NDK_HOME')
+    if (ndkHome) ndkPath = ndkHome
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "app.peiskos"
