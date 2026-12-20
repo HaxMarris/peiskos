@@ -465,7 +465,7 @@ function leaveVoice(quiet) {
   stopListen();
   stopTheater();
   stopGame();
-  stopCasino();
+  ifCasino(() => stopCasino());
   stopFishing();
   pttHeld = false;
   stopAppAudio(voice);

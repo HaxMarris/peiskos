@@ -552,6 +552,11 @@ label.check input { width: auto; }
   /* Pop-ups become sheets that slide up from the bottom. */
   .modal { place-items: end stretch; padding: 0; }
   .modal-card { max-width: none; border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top) - 12px)); padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); animation: sheet-up .2s ease-out; }
+  /* Pulling a sheet down (apps.js): the dim behind it lifts as it goes. */
+  .modal:not(.ask) { background: rgba(20, 14, 10, calc(.55 * (1 - var(--sheet-drag, 0)))); transition: background .18s ease-out; }
+  .modal.sheet-closing { background: transparent; }
+  .modal:not(.ask) > .modal-card { transition: transform .18s ease-out; }
+  .modal-card.dragging, .modal:has(> .dragging) { transition: none !important; }
   .modal-card::before { content: ""; align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: -10px 0 4px; flex: none; }
   .modal-card.wide { width: 100%; }
   .modal-row .btn { flex: 1; padding: 12px; }
@@ -1441,6 +1446,18 @@ body.game-pop > :is(.game-view, .casino-view, .fishing-view) { flex: 1; min-heig
 body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none; }
 .game-frame { flex: 1; min-height: 0; display: flex; }
 .game-iframe { flex: 1; width: 100%; border: 0; display: block; background: #180f28; }
+.game-frame { position: relative; }
+.game-iframe { transition: opacity .25s ease-out; }
+.game-iframe.arriving { opacity: 0; }
+/* A game's page loading: its icon over a slow ember glow, its name, and a thin bar. */
+.game-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--ember) 22%, #180f28), #180f28 46%); color: #f6ead8; transition: opacity .25s ease-out; }
+.game-loading.gone { opacity: 0; pointer-events: none; }
+.game-loading-icon { font-size: 56px; line-height: 1; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--ember) 60%, transparent)); animation: fire-breathe 1.6s ease-in-out infinite; }
+.game-loading b { font-family: var(--font-head); font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.game-loading-bar { width: 120px; height: 3px; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / .12); }
+.game-loading-bar::after { content: ''; display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--ember); animation: game-loading-bar 1.1s ease-in-out infinite; }
+@keyframes game-loading-bar { from { translate: -100% 0; } to { translate: 250% 0; } }
 .fishing-iframe { background: var(--bg); }
 .game-panel { flex: none; display: flex; align-items: center; gap: 12px; width: min(640px, calc(100% - 24px)); align-self: center; margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); }
 .game-panel.hidden { display: none; }
@@ -2680,6 +2697,19 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .league-final { color: var(--accent-text); font-weight: 800; }
 .league-off { padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-weight: 700; }
 .league-standings li.me { box-shadow: inset 0 0 0 2px var(--accent-soft); }
+/* Shared with the casino (casino.css loads only when it opens): a chip, and ranked rows (the league uses them). */
+/* A poker chip, drawn: striped edge, ember ring, cream middle. */
+.chip-icon { display: inline-block; flex: none; width: 30px; height: 30px; border-radius: 50%; vertical-align: -0.35em;
+  background: radial-gradient(circle, #fff6e6 0 34%, var(--ember) 35% 52%, transparent 53%), repeating-conic-gradient(var(--ember) 0 22.5deg, #fff6e6 22.5deg 45deg);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .18), 0 1px 2px rgba(0, 0, 0, .3); }
+.chip-icon.sm { width: 15px; height: 15px; margin-right: 4px; vertical-align: -0.2em; }
+.leaders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.leaders li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: var(--surface-2); }
+.leader-rank { width: 22px; text-align: center; font-weight: 900; color: var(--muted); }
+.leaders li:first-child .leader-rank { color: #c98a12; }
+.leader-name { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leader-chips { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.leader-name b, .leader-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .league-standings .leader-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .league-standings .leader-name > .league-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; gap: 2px; }
 .league-part { display: block; min-width: 4px; }

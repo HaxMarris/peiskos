@@ -8,7 +8,7 @@
 
 const GAME_POPS = {
   game: { view: '.game-view', title: () => FIRE_GAMES[gamePlay?.name]?.title ?? 'Game', live: () => !!gamePlay, show: () => showGame() },
-  casino: { view: '.casino-view', title: () => 'Casino', live: () => casino.channelId !== null, show: () => openCasino() },
+  casino: { view: '.casino-view', title: () => 'Casino', live: () => !!ifCasino(() => casino.channelId !== null), show: () => whenCasino(() => openCasino()) },
   fishing: { view: '.fishing-view', title: () => 'Fireside Angler', live: () => !!fishing.play, show: () => openFishing() },
 };
 const gamePopSupported = !!window.burrowDesktop?.popout || (!isApp && matchMedia('(hover: hover) and (pointer: fine)').matches);
