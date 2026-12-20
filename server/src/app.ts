@@ -59,6 +59,7 @@ import { casino, type CasinoContext } from './casino.ts';
 import { fireTapes, type TapeOptions } from './tapes.ts';
 import { fishing, fishingDock } from './fishing.ts';
 import { league } from './league.ts';
+import { dailyPuzzle } from './puzzle.ts';
 import { hearthland, readLook } from './hearthland.ts';
 import { camp } from './camp.ts';
 import { childSafetyPage, fallbackContact, privacyPage, termsPage, type LegalOptions } from './legal.ts';
@@ -113,6 +114,8 @@ export interface AppOptions {
   casino?: Pick<CasinoContext, 'timing' | 'deck' | 'spin' | 'dice' | 'plinkoPath' | 'minesAt' | 'liarsRoll'>;
   /** Tests move the league's clock (seasons are calendar months). */
   league?: { now?: () => number };
+  /** Tests move the puzzle's clock (a new puzzle each day). */
+  puzzle?: { now?: () => number };
   /** Holiday gifts (see gifts.ts): 'on' or 'off' holds the season whatever the date; tests move the clock. */
   gifts?: { now?: () => number; season?: string };
 }
@@ -143,6 +146,8 @@ export type PostExtras = {
   forwarded?: Json; poll?: PollInput; list?: { title: string; items: string[] }; scheduled?: boolean; live?: Json; webhook?: boolean;
   /** A time capsule being opened: posted as its author, with the files sealed in it (capsules.ts). */
   capsule?: { id: number; sealedAt: number; opensAt: number; openedBy: number };
+  /** A hearth's post for a day's puzzle, made by the first there to solve it (puzzle.ts). */
+  puzzle?: string;
 };
 
 export type StatusRow = { status: string; status_text: string | null; status_emoji: string | null; status_until: number | null };
@@ -327,11 +332,12 @@ export function createApp(opts: AppOptions): Server {
   /** Adds attachments, reactions, reply previews, polls, link previews and threads to a list of message rows. */
   const withAttachments = (rows: Json[]): Json[] => {
     if (!rows.length) return rows;
-    rows = rows.map(({ replyToId, stickerId, embedsOff, forwarded, pings, live, capsule, authorBot, ...r }) => ({
+    rows = rows.map(({ replyToId, stickerId, embedsOff, forwarded, pings, live, capsule, puzzle, authorBot, ...r }) => ({
       ...r,
       ...(authorBot ? { authorBot: true } : {}),
       ...(live ? { live: JSON.parse(live as string) } : {}),
       ...(capsule ? { capsule: JSON.parse(capsule as string) } : {}),
+      ...(puzzle ? { puzzle: puzzles.card(puzzle as string, r.channelId as number) } : {}),
       pings: pings ? JSON.parse(pings as string) : null,
       pinnedAt: r.pinnedAt ?? null,
       replyTo: replyPreview(replyToId),
@@ -355,7 +361,7 @@ export function createApp(opts: AppOptions): Server {
 
   // Every message is read with these columns, then filled in by withAttachments.
   const MESSAGE_SELECT = `SELECT m.id, m.channel_id AS channelId, m.content, m.created_at AS createdAt, m.edited_at AS editedAt,
-      m.reply_to AS replyToId, m.pinned_at AS pinnedAt, m.forwarded, m.sticker_id AS stickerId, m.embeds_off AS embedsOff, m.pings, m.live, m.capsule,
+      m.reply_to AS replyToId, m.pinned_at AS pinnedAt, m.forwarded, m.sticker_id AS stickerId, m.embeds_off AS embedsOff, m.pings, m.live, m.capsule, m.puzzle,
       u.id AS authorId, ${nameSql('u', '(SELECT c.server_id FROM channels c WHERE c.id = m.channel_id)')} AS author, u.username AS authorUsername,
       ${avatarUrl('u.avatar')} AS authorAvatar, u.bot AS authorBot
     FROM messages m JOIN users u ON u.id = m.author_id`;
@@ -463,7 +469,7 @@ export function createApp(opts: AppOptions): Server {
       sounds: soundsOf(serverId),
       serverMuted: serverMuted(serverId, viewerId),
       ...(server.kind === 'burrow' ? moderationSummary(serverId, viewerId) : {}),
-      ...(server.kind === 'burrow' ? { motd: fun.motdOf(serverId), league: hearthLeague.summary(serverId) } : {}),
+      ...(server.kind === 'burrow' ? { motd: fun.motdOf(serverId), league: hearthLeague.summary(serverId), puzzle: puzzles.summary(serverId, viewerId) } : {}),
       ...(server.kind === 'dm' ? { seen: dmSeen(serverId, viewerId) } : {}),
       roles,
       members: members.map((m) => {
@@ -765,13 +771,15 @@ export function createApp(opts: AppOptions): Server {
     const problem = extras.webhook || sealed ? null : postProblem(channel, user.id);
     if (problem) throw new HttpError(403, problem);
     dmBlockCheck(channel.serverId, user.id);
-    if (!extras.scheduled && !extras.webhook && !sealed && !postAllowance.take(user.id))
+    // A day's puzzle post comes once a day per hearth, so it isn't held back by the pace of chat.
+    const daily = extras.puzzle !== undefined;
+    if (!extras.scheduled && !extras.webhook && !sealed && !daily && !postAllowance.take(user.id))
       throw new HttpError(429, "You're sending messages very fast. Wait a moment.");
     const flagged = filterCheck(channel, user.id, typeof input.content === 'string' ? withoutBidi(input.content) : '');
     // Slow mode: people who manage rooms or messages aren't held back, and nor are scheduled messages.
     // A thread goes at its room's pace, counting the room and all its threads together.
     const paced = channel.kind === 'thread' && channel.parentId !== null ? channelById(channel.parentId) ?? channel : channel;
-    if (paced.slow && !extras.scheduled && !sealed && !can(channel.serverId, user.id, 'rooms') && !can(channel.serverId, user.id, 'messages')) {
+    if (paced.slow && !extras.scheduled && !sealed && !daily && !can(channel.serverId, user.id, 'rooms') && !can(channel.serverId, user.id, 'messages')) {
       const last = (db.prepare('SELECT MAX(created_at) AS t FROM messages WHERE channel_id IN (SELECT id FROM channels WHERE id = ? OR parent_id = ?) AND author_id = ?')
         .get(paced.id, paced.id, user.id) as { t: number | null }).t;
       const wait = last === null ? 0 : Math.ceil((last + paced.slow * 1000 - now()) / 1000);
@@ -811,7 +819,7 @@ export function createApp(opts: AppOptions): Server {
       if (!sticker || !isMember(sticker.server_id, user.id)) throw new HttpError(400, "That sticker isn't available");
       stickerId = Number(input.stickerId);
     }
-    if (looksBlank(content) && !usable.length && !stickerId && !extras.poll && !extras.list && !extras.forwarded && !extras.live && !sealed) throw new HttpError(400, 'Write something first');
+    if (looksBlank(content) && !usable.length && !stickerId && !extras.poll && !extras.list && !extras.forwarded && !extras.live && !sealed && !daily) throw new HttpError(400, 'Write something first');
     let replyId: number | null = null;
     const replyTo = input.replyTo;
     if (replyTo != null) {
@@ -826,12 +834,12 @@ export function createApp(opts: AppOptions): Server {
     const r = db
       // Numbered above any message ever deleted, so an id is never used twice (see addIdFloor in db.ts).
       .prepare(
-        `INSERT INTO messages (id, channel_id, author_id, content, created_at, reply_to, sticker_id, forwarded, live, capsule)
-         VALUES (MAX(COALESCE((SELECT MAX(id) FROM messages), 0), COALESCE((SELECT value FROM id_floor WHERE name = 'messages'), 0)) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO messages (id, channel_id, author_id, content, created_at, reply_to, sticker_id, forwarded, live, capsule, puzzle)
+         VALUES (MAX(COALESCE((SELECT MAX(id) FROM messages), 0), COALESCE((SELECT value FROM id_floor WHERE name = 'messages'), 0)) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         channelId, user.id, content, now(), replyId, stickerId, extras.forwarded ? JSON.stringify(extras.forwarded) : null, extras.live ? JSON.stringify(extras.live) : null,
-        sealed ? JSON.stringify({ sealedAt: sealed.sealedAt, opensAt: sealed.opensAt, openedBy: sealed.openedBy }) : null,
+        sealed ? JSON.stringify({ sealedAt: sealed.sealedAt, opensAt: sealed.opensAt, openedBy: sealed.openedBy }) : null, extras.puzzle ?? null,
       );
     const messageId = Number(r.lastInsertRowid);
     // Sent: the draft for this room is done with, on every device. (Not when someone else opened their capsule.)
@@ -1401,6 +1409,14 @@ export function createApp(opts: AppOptions): Server {
     db, route, isMember, can, channelById, sendServerUpdate,
     isBurrow: (serverId) => isBurrow(serverId),
     now: opts.league?.now,
+  });
+
+  // ---- the daily puzzle (puzzle.ts): one a day for everyone, with each hearth's results in a room
+
+  const puzzles = dailyPuzzle({
+    db, route, now: opts.puzzle?.now ?? now, isMember, canSee, channelById, postMessage, messageById, broadcastToChannel, sendTo,
+    postProblem: (...a) => postProblem(...a),
+    isBurrow: (serverId) => isBurrow(serverId),
   });
 
   // ---- games at the fire

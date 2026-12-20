@@ -29,6 +29,7 @@ go by.
 | `holidays.test.mjs` | The holiday season: a gift left at the fire waiting at a friend's seat and opened there, and the map under snow in December and green after New Year's |
 | `casino.test.mjs` | Chips, blackjack, slots, cases, the poker table, a case battle |
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |
+| `puzzle.test.mjs` | Kindling, the daily puzzle: opened from the hearth's today box, solved, the day's post in the room, a friend playing from it on a phone |
 
 ## Running them
 

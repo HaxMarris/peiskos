@@ -1085,6 +1085,9 @@ function handleEvent(ev) {
     case 'league_points':
       onLeaguePoints(ev);
       break;
+    case 'puzzle_solved':
+      onPuzzleSolved(ev);
+      break;
     case 'fishing_dock':
       onFishingDock(ev);
       break;
@@ -1213,7 +1216,7 @@ function notify(m) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const who = authorName(m);
   const title = isDm(server) ? (server.group ? `${who} in ${dmTitle(server)}` : `${who} (direct message)`) : `${who} in ${channel?.name ?? 'Peiskos'}`;
-  const body = plainText(m.content).slice(0, 200) || (m.poll ? `Poll: ${m.poll.question}` : m.live ? 'Is live, sharing their screen' : m.sticker ? 'Sent a sticker' : 'Sent a file');
+  const body = plainText(m.content).slice(0, 200) || (m.poll ? `Poll: ${m.poll.question}` : m.live ? 'Is live, sharing their screen' : m.puzzle ? `Solved Kindling #${m.puzzle.number}` : m.sticker ? 'Sent a sticker' : 'Sent a file');
   const n = new Notification(title, { body, silent: !mentioned });
   n.onclick = () => { window.focus(); jumpTo(m.channelId, m.id); };
 }

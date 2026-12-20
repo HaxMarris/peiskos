@@ -336,6 +336,7 @@ function renderLine(m) {
   if (m.poll) el.append(renderPoll(m));
   if (m.list) el.append(renderList(m));
   if (m.live) el.append(renderLiveCard(m));
+  if (m.puzzle) el.append(renderPuzzleCard(m));
   if (m.attachments?.length) el.append(renderAttachments(m.attachments));
   if (m.embeds?.length) el.append(renderEmbeds(m));
   if (m.thread) el.append(renderThreadChip(m.thread));
@@ -348,7 +349,7 @@ function renderLine(m) {
   const replyBtn = iconButton('', 'Reply', () => setReply(m));
   replyBtn.append(iconNode(REPLY_ICON));
   actions.append(reactBtn, replyBtn);
-  if (m.authorId === state.me.id && !m.poll && !m.list && !m.forwarded && !m.live && !m.capsule) actions.append(iconButton('Edit', 'Edit message', () => startEdit(m, content)));
+  if (m.authorId === state.me.id && !m.poll && !m.list && !m.forwarded && !m.live && !m.capsule && !m.puzzle) actions.append(iconButton('Edit', 'Edit message', () => startEdit(m, content)));
   const more = iconButton('', 'More', (e) => openMessageMenu(e.currentTarget, m));
   more.append(iconNode(MORE_ICON));
   more.setAttribute('aria-haspopup', 'menu');
@@ -1073,6 +1074,7 @@ function openHearthSettings(serverId, first) {
     { id: 'notify', group: 'You', label: 'Notifications', keywords: 'mute mentions alerts', value: notifyLabel.charAt(0).toUpperCase() + notifyLabel.slice(1), action: 'menu', run: () => openNotifyMenu($('#modal-card [data-section="notify"]'), s, null) },
     serverUnread(s) && { id: 'read', group: 'You', label: 'Mark as read', action: 'do', run: () => { markServerRead(s); closeModal(); } },
     { id: 'events', group: 'Together', label: 'Events', keywords: 'plan calendar game night', count: s.events?.length, run: () => openEventList(s.id) },
+    s.puzzle?.on && { id: 'puzzle', group: 'Together', label: 'Daily puzzle', keywords: 'kindling streak game', run: () => openPuzzle(s.id) },
     { id: 'league', group: 'Together', label: 'League', keywords: 'season points champion trophy standings', run: () => openLeague(s.id) },
     { id: 'best', group: 'Together', label: 'Best of', keywords: 'fire reactions favourite top messages', run: () => openBestOf(s.id) },
     { id: 'album', group: 'Together', label: 'Photo album', keywords: 'pictures photos videos gallery media', run: () => openAlbum(s.id) },
