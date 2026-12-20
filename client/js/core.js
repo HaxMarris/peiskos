@@ -1019,6 +1019,12 @@ function handleEvent(ev) {
     case 'gift_opened':
       onGiftOpened(ev);
       break;
+    case 'around':
+      onAroundEvent(ev);
+      break;
+    case 'around_alert':
+      onAroundAlert(ev);
+      break;
     case 'voice_elsewhere':
       // Sat down at a fire on another device, so this one gets up.
       if (state.voice) {

@@ -2094,6 +2094,22 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .birthday-row { display: flex; gap: 8px; align-items: flex-end; }
 .birthday-row label:first-child { flex: 1; }
 
+/* Around tonight (around.js): three seats under the fire card that fill with faces. Open seats are
+   dashed rings; once they're full the hearth has had its alert. */
+.hearth-around { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "seats line line" "sub sub btn"; align-items: center; gap: 6px 10px; margin: 8px 4px 4px; padding: 10px 12px; border-radius: var(--radius-lg); border: 1px dashed var(--line); font-size: 13px; }
+.hearth-around.mine { border-style: solid; border-color: var(--ember); background: var(--surface); }
+.around-seats { grid-area: seats; display: flex; align-items: center; }
+.around-seat { width: 22px; height: 22px; border-radius: var(--radius-sm); flex: none; }
+.around-seat + .around-seat { margin-left: -5px; }
+.around-seat.avatar { box-shadow: 0 0 0 2px var(--bg); }
+.hearth-around.mine .around-seat.avatar { box-shadow: 0 0 0 2px var(--surface); }
+.around-seat.open { border: 1.5px dashed var(--muted); }
+.around-more { margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.around-text { display: contents; }
+.around-line { grid-area: line; color: var(--text-strong); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.around-sub { grid-area: sub; color: var(--muted); font-size: 12px; line-height: 1.3; }
+.around-btn { grid-area: btn; justify-self: end; white-space: nowrap; }
+
 /* The hearth today: birthdays, the message of the day, and in December and January the year at the fire. */
 .hearth-today { display: flex; flex-direction: column; gap: 8px; margin: 2px 4px 12px; }
 .today-birthday, .today-motd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); font-size: 14px; }

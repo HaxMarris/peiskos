@@ -343,6 +343,7 @@ function drawChannels() {
   renderEvents(state.inDms ? null : s);
   renderEventPill();
   renderToday(state.inDms ? null : s);
+  renderAround(state.inDms ? null : s);
   renderMapRow(state.inDms ? null : s);
   if (state.inDms) {
     $('#archived-section').classList.add('hidden');

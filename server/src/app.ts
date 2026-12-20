@@ -49,6 +49,7 @@ import { threads } from './threads.ts';
 import { login } from './login.ts';
 import { capsules } from './capsules.ts';
 import { gifts as holidayGifts } from './gifts.ts';
+import { around } from './around.ts';
 import { EVENT_REMIND_MS, hearthEvents } from './events.ts';
 import { meetup } from './meetup.ts';
 import { friendships } from './friends.ts';
@@ -457,7 +458,7 @@ export function createApp(opts: AppOptions): Server {
       groups: db.prepare('SELECT id, name FROM room_groups WHERE server_id = ? ORDER BY position, id').all(serverId),
       events: server.kind === 'burrow' ? eventsIn(serverId, viewerId) : [],
       capsules: server.kind === 'burrow' ? capsulesIn(serverId, viewerId) : [],
-      ...(server.kind === 'burrow' ? { gifts: giftsIn(serverId, viewerId) } : {}),
+      ...(server.kind === 'burrow' ? { gifts: giftsIn(serverId, viewerId), around: aroundIn(serverId, viewerId) } : {}),
       threads: threadsIn(serverId, viewerId),
       emoji: emojiOf(serverId),
       sounds: soundsOf(serverId),
@@ -1826,6 +1827,14 @@ export function createApp(opts: AppOptions): Server {
     serverKind, statusRow, userIdle, usersInVoice,
     blocked: (...a) => blocked(...a),
     notifyPrefsOf: (...a) => notifyPrefsOf(...a),
+  });
+
+  // ---- around tonight: who's up for a fire, and one alert once enough are (around.ts)
+  const { aroundIn } = around({
+    db, inQuietHours, isMember, nameIn, notTooFast, now, online, pushTo, route, serverKind, serverMemberIds, statusRow, userIdle,
+    blocked: (...a) => blocked(...a),
+    notifyPrefsOf: (...a) => notifyPrefsOf(...a),
+    sendTo: (ids, event) => sendTo(ids, event),
   });
 
   // ---- the mentions inbox ----
