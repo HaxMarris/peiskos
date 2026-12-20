@@ -622,6 +622,7 @@ export function createApp(opts: AppOptions): Server {
       listen.joined(channelId);
       movies.joined(channelId, userId);
       games.joined(channelId, userId);
+      dock.joined(channelId, userId);
       tapes?.joined(channelId, userId);
       joint_.clipsJoined(channelId, userId);
       broadcastToChannel(channel, voiceStateEvent(channelId));

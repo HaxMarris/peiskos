@@ -18,6 +18,7 @@ go by.
 | `capsules.test.mjs` | A time capsule sealed from the + menu with a photo, then opened at the fire for everyone sitting there |
 | `party-games.test.mjs` | Same Page (and its result reaching the league), Odd One Out, Fireside Trivia |
 | `hearthland.test.mjs` | The hearth map: walking into a fire's ring joins its call and out leaves, Sit down and back, a new look showing for others |
+| `fishing.test.mjs` | Fishing together: a friend at the fire seeing who's fishing and joining them, the shared dock's bonus, a good catch stirring up the water and being cheered |
 | `camp.test.mjs` | The camp: fish caught putting builds on the map, the Camp panel, being told when something goes up |
 | `drawing-games.test.mjs` | Sketch & Guess, Sketchpad |
 | `smoke-signals.test.mjs` | Smoke Signals: three and four players, someone leaving mid-game |

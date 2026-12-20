@@ -792,6 +792,7 @@ function renderFire() {
   const voice = state.voice;
   const status = voiceWaitText();
   if (!voice || !state.stageOpen || state.stageShow !== 'fire') return clearSeats();
+  renderFishingPanel();
   const LK = window.LivekitClient;
   const room = voice.room;
   const ch = [...state.servers.values()].flatMap((s) => s.channels).find((c) => c.id === voice.channelId);
@@ -876,7 +877,7 @@ function renderFire() {
     const from = visitorTag(id);
     if (from) seat.el.querySelector('.seat-name').append(' ', from);
     const v = me ? 1 : volumeFor(id);
-    const statusText = modMuted ? 'Muted by a moderator' : deafened ? 'Deafened' : muted ? 'Muted' : speaking ? 'Talking' : camTrack ? 'Camera on' : v !== 1 ? `${Math.round(v * 100)}% volume` : '';
+    const statusText = modMuted ? 'Muted by a moderator' : deafened ? 'Deafened' : muted ? 'Muted' : speaking ? 'Talking' : camTrack ? 'Camera on' : v !== 1 ? `${Math.round(v * 100)}% volume` : isFishing(id) ? 'Fishing' : '';
     const statusEl = seat.el.querySelector('.seat-status');
     statusEl.textContent = statusText;
     statusEl.className = 'seat-status' + (speaking ? ' talking' : '');
