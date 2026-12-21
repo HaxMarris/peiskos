@@ -31,6 +31,7 @@ import { roomsAndHearths } from './rooms.ts';
 import { customRoles } from './roles.ts';
 import { emailAddress } from './email.ts';
 import { soundboard } from './soundboard.ts';
+import { fireReactions } from './fire-reactions.ts';
 import { theater } from './theater.ts';
 import { customEmoji } from './emoji.ts';
 import { linkPreviews } from './link-previews.ts';
@@ -1347,6 +1348,12 @@ export function createApp(opts: AppOptions): Server {
     uploader: (...a) => uploader(...a),
   });
 
+  // ---- seat reactions and poking the fire (fire-reactions.ts)
+  const reactions = fireReactions({
+    channelById, inVoice, lastActive, now, sendTo, usersInVoice,
+    timeoutLeft: (...a) => timeoutLeft(...a),
+  });
+
   // ---- listen together
 
   /** Whether someone may run things at a hearth's fires (end a clip, a movie, a song for everyone): its 'voice' permission. */
@@ -2369,6 +2376,8 @@ export function createApp(opts: AppOptions): Server {
           if (inVoice.has(user.id)) lastActive.set(user.id, Date.now());
         } else if (msg.type === 'soundboard') {
           playSound(user, Number(msg.soundId));
+        } else if (msg.type === 'fire_react') {
+          reactions.handle(user, msg);
         } else if (msg.type === 'tape') {
           const fail = (err: unknown) => ws.send(JSON.stringify({ type: 'error', error: err instanceof Error ? err.message : 'Error' }));
           const at = inVoice.get(user.id);

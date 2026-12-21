@@ -1055,6 +1055,12 @@ function handleEvent(ev) {
     case 'soundboard':
       onBoardSound(ev);
       break;
+    case 'fire_react':
+      onFireReact(ev);
+      break;
+    case 'fire_poke':
+      onFirePoke(ev);
+      break;
     case 'listen_state':
       onListenState(ev);
       break;
