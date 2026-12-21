@@ -68,8 +68,22 @@ import { callInvites } from './call-invites.ts';
 import { childSafetyPage, fallbackContact, privacyPage, termsPage, type LegalOptions } from './legal.ts';
 export type { Perm } from './common.ts';
 
+/**
+ * What's kept in memory only and should outlast a restart (an update, docker compose up), so the
+ * people still at a fire don't lose their chat or hear the hearth told again that they're gathering.
+ * index.ts writes it to the data folder when Peiskos stops and hands it back when it starts.
+ */
+export interface RestartState {
+  savedAt: number;
+  fireside: [number, Json[]][];
+  firesideId: number;
+  nudged: [number, number][];
+}
+
 export interface AppOptions {
   db: Db;
+  /** Saved by the Peiskos that ran before this one (saveForRestart). */
+  restored?: RestartState;
   publicDir: string;
   /** When set, new accounts must supply this code to register. */
   registrationCode?: string;
@@ -519,6 +533,7 @@ export function createApp(opts: AppOptions): Server {
   // ---- realtime -----------------------------------------------------------
 
   const sockets = new Map<number, Set<WebSocket>>(); // userId -> open sockets
+  let restarting = false; // stopping for a restart (sayRestarting)
   const socketTokens = new WeakMap<WebSocket, string>(); // which login (its token's hash) each socket belongs to
   const online = new Set<number>();
   const inVoice = new Map<number, number>(); // userId -> voice channel they are in
@@ -1856,7 +1871,7 @@ export function createApp(opts: AppOptions): Server {
   };
 
   // ---- push: alerts while Peiskos is closed (alerts.ts)
-  const { alertAway, nudgeGathered, pushTo } = alerts({
+  const { alertAway, nudgeGathered, pushTo, lastNudge } = alerts({
     channelAudience, db, inQuietHours, inVoice, isGroupDm, nameIn, now, online, opts, placeOf, route, sendTo,
     serverKind, statusRow, userIdle, usersInVoice,
     blocked: (...a) => blocked(...a),
@@ -2342,7 +2357,10 @@ export function createApp(opts: AppOptions): Server {
           const was = voiceSockets.get(user.id);
           voiceSockets.set(user.id, ws);
           if (was && was !== ws && was.readyState === WebSocket.OPEN) was.send(JSON.stringify({ type: 'voice_elsewhere', channelId: channel.id }));
+          const already = inVoice.get(user.id) === channel.id;
           setVoice(user.id, channel.id, flagsFrom(msg));
+          // Back after a restart, already seated on LiveKit's word: the app still needs the chat.
+          if (already) sendTo([user.id], { type: 'fireside_history', channelId: channel.id, messages: firesideHistory(channel) });
         } else if (!voiceDevice() && ['voice_status', 'voice_leave', 'voice_live', 'voice_speaking'].includes(msg.type as string)) {
           // From a device that isn't the one at the fire (or one that just lost it to another).
         } else if (msg.type === 'voice_status') {
@@ -2455,6 +2473,9 @@ export function createApp(opts: AppOptions): Server {
 
     ws.on('close', () => {
       clearInterval(ping);
+      // Peiskos is stopping, not this person leaving: they're still at the fire, and the next
+      // Peiskos finds them there (saveForRestart, sweepFires).
+      if (restarting) return;
       set!.delete(ws);
       const wasIdle = userIdle(user.id);
       idleSockets.get(user.id)?.delete(ws);
@@ -2480,8 +2501,35 @@ export function createApp(opts: AppOptions): Server {
     });
   };
 
+  // ---- carried over a restart (see RestartState)
+  const saveForRestart = (): RestartState => {
+    const t = now();
+    // A fire with friends at it now was announced already, as far as the next Peiskos is concerned.
+    for (const channelId of new Set(inVoice.values())) if (usersInVoice(channelId).length >= 2) lastNudge.set(channelId, t);
+    return { savedAt: t, fireside: [...fireside], firesideId, nudged: [...lastNudge] };
+  };
+  const RESTORE_FOR_MS = 10 * 60_000;
+  let restoredTimer: NodeJS.Timeout | undefined;
+  if (opts.restored && now() - opts.restored.savedAt < RESTORE_FOR_MS) {
+    const r = opts.restored;
+    for (const [channelId, list] of r.fireside) if (channelById(channelId)) fireside.set(channelId, list);
+    firesideId = Math.max(firesideId, r.firesideId);
+    for (const [channelId, at] of r.nudged) lastNudge.set(channelId, at);
+    // Fires nobody came back to are out, and their chat goes the way it would have.
+    restoredTimer = setTimeout(() => {
+      for (const channelId of r.fireside.map(([id]) => id)) if (!usersInVoice(channelId).length) fireside.delete(channelId);
+    }, 2 * 60_000);
+    restoredTimer.unref();
+  }
+
   // Tests set a due time in the past and then check the clock, rather than waiting for it.
-  Object.assign(server, { checkClock: tick, checkAfk, sweepFires, checkFire, tapes, sweepMeetups, checkCamp: camping.check });
+  // Stopping for a restart: apps are told so (1012), and try again every couple of seconds
+  // instead of backing off as they would from a dropped connection.
+  const sayRestarting = () => {
+    restarting = true;
+    for (const set of sockets.values()) for (const ws of set) ws.close(1012, 'Restarting');
+  };
+  Object.assign(server, { checkClock: tick, checkAfk, sweepFires, checkFire, tapes, sweepMeetups, checkCamp: camping.check, saveForRestart, sayRestarting });
   server.on('close', () => {
     wss.close();
     clearInterval(afkTimer);
@@ -2494,6 +2542,7 @@ export function createApp(opts: AppOptions): Server {
     camping.stop();
     for (const t of statusTimers.values()) clearTimeout(t);
     if (wakeTimer) clearTimeout(wakeTimer);
+    clearTimeout(restoredTimer);
   });
   return server;
 }

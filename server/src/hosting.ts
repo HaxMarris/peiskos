@@ -295,13 +295,14 @@ export function hosting(ctx: HostingContext) {
     const message = String(body.message ?? '').slice(0, 500);
     if (!message) return { ok: true };
     const stack = String(body.stack ?? '').slice(0, 4000);
-    const where = String(body.where ?? '').slice(0, 300);
+    // "server" marks Peiskos's own crashes (index.ts), which apps can't pass theirs off as.
+    const where = String(body.where ?? '').slice(0, 300).replace(/^server$/, 'app');
     const app = String(body.app ?? '').slice(0, 300);
     const hash = createHash('sha256').update(message + '\n' + stack.split('\n').slice(0, 3).join('\n')).digest('hex');
     db.prepare(`INSERT INTO client_errors (hash, message, stack, where_at, app, user_id, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(hash) DO UPDATE SET count = count + 1, last_at = excluded.last_at, app = excluded.app, where_at = excluded.where_at`)
       .run(hash, message, stack, where, app, user?.id ?? null, t, t);
-    db.prepare(`DELETE FROM client_errors WHERE user_id IS NULL AND id NOT IN (SELECT id FROM client_errors WHERE user_id IS NULL ORDER BY last_at DESC LIMIT ${MAX_ANON_ERRORS})`).run();
+    db.prepare(`DELETE FROM client_errors WHERE user_id IS NULL AND where_at != 'server' AND id NOT IN (SELECT id FROM client_errors WHERE user_id IS NULL AND where_at != 'server' ORDER BY last_at DESC LIMIT ${MAX_ANON_ERRORS})`).run();
     db.prepare(`DELETE FROM client_errors WHERE id NOT IN (SELECT id FROM client_errors ORDER BY last_at DESC LIMIT ${MAX_ERRORS})`).run();
     return { ok: true };
   }, false);

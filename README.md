@@ -445,7 +445,9 @@ Updating is normally `git pull && docker compose up -d --build` over SSH. To do 
 page instead, add `updates` to `COMPOSE_PROFILES` in `.env` (`COMPOSE_PROFILES=voice,updates`) and
 run `docker compose up -d`. That starts a small updater next to Peiskos that checks for new versions
 hourly; the admin page then lists what's new and has *Update now*, which pulls, rebuilds and
-restarts Peiskos (a minute or two away; voice reconnects after). The updater can control Docker on
+restarts Peiskos. It rebuilds while the old one keeps running, so Peiskos is only away for the few
+seconds the restart takes. People at a fire stay in the call and keep its fireside chat; games at
+the fire end. The updater can control Docker on
 the machine, which is what lets it rebuild Peiskos, so leave it off if you'd rather not.
 
 To have each new release installed by itself, also add `AUTO_UPDATE=releases` to `.env` and run
