@@ -330,13 +330,15 @@ function renderLine(m) {
     edited.onclick = () => openEditHistory(m);
     content.append(' ', edited);
   }
-  if (!m.content && !m.editedAt) content.classList.add('hidden');
+  // A call invite shows as its card; the words are for older apps and the conversation list.
+  if ((!m.content && !m.editedAt) || m.callInvite) content.classList.add('hidden');
   el.append(content);
   if (m.sticker) el.append(renderSticker(m.sticker));
   if (m.poll) el.append(renderPoll(m));
   if (m.list) el.append(renderList(m));
   if (m.live) el.append(renderLiveCard(m));
   if (m.puzzle) el.append(renderPuzzleCard(m));
+  if (m.callInvite) el.append(renderCallInvite(m));
   if (m.attachments?.length) el.append(renderAttachments(m.attachments));
   if (m.embeds?.length) el.append(renderEmbeds(m));
   if (m.thread) el.append(renderThreadChip(m.thread));
@@ -349,7 +351,7 @@ function renderLine(m) {
   const replyBtn = iconButton('', 'Reply', () => setReply(m));
   replyBtn.append(iconNode(REPLY_ICON));
   actions.append(reactBtn, replyBtn);
-  if (m.authorId === state.me.id && !m.poll && !m.list && !m.forwarded && !m.live && !m.capsule && !m.puzzle) actions.append(iconButton('Edit', 'Edit message', () => startEdit(m, content)));
+  if (m.authorId === state.me.id && !m.poll && !m.list && !m.forwarded && !m.live && !m.capsule && !m.puzzle && !m.callInvite) actions.append(iconButton('Edit', 'Edit message', () => startEdit(m, content)));
   const more = iconButton('', 'More', (e) => openMessageMenu(e.currentTarget, m));
   more.append(iconNode(MORE_ICON));
   more.setAttribute('aria-haspopup', 'menu');

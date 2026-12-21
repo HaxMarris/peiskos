@@ -64,6 +64,7 @@ import { league } from './league.ts';
 import { dailyPuzzle } from './puzzle.ts';
 import { hearthland, readLook } from './hearthland.ts';
 import { camp } from './camp.ts';
+import { callInvites } from './call-invites.ts';
 import { childSafetyPage, fallbackContact, privacyPage, termsPage, type LegalOptions } from './legal.ts';
 export type { Perm } from './common.ts';
 
@@ -146,6 +147,8 @@ export type PollInput = { question: string; options: string[]; multi: boolean; c
 /** What a posted message can carry besides its text. */
 export type PostExtras = {
   forwarded?: Json; poll?: PollInput; list?: { title: string; items: string[] }; scheduled?: boolean; live?: Json; webhook?: boolean;
+  /** An invite to a call, in a direct message (call-invites.ts). */
+  callInvite?: Json;
   /** A time capsule being opened: posted as its author, with the files sealed in it (capsules.ts). */
   capsule?: { id: number; sealedAt: number; opensAt: number; openedBy: number };
   /** A hearth's post for a day's puzzle, made by the first there to solve it (puzzle.ts). */
@@ -334,12 +337,13 @@ export function createApp(opts: AppOptions): Server {
   /** Adds attachments, reactions, reply previews, polls, link previews and threads to a list of message rows. */
   const withAttachments = (rows: Json[]): Json[] => {
     if (!rows.length) return rows;
-    rows = rows.map(({ replyToId, stickerId, embedsOff, forwarded, pings, live, capsule, puzzle, authorBot, ...r }) => ({
+    rows = rows.map(({ replyToId, stickerId, embedsOff, forwarded, pings, live, capsule, puzzle, callInvite, authorBot, ...r }) => ({
       ...r,
       ...(authorBot ? { authorBot: true } : {}),
       ...(live ? { live: JSON.parse(live as string) } : {}),
       ...(capsule ? { capsule: JSON.parse(capsule as string) } : {}),
       ...(puzzle ? { puzzle: puzzles.card(puzzle as string, r.channelId as number) } : {}),
+      ...(callInvite ? { callInvite: JSON.parse(callInvite as string) } : {}),
       pings: pings ? JSON.parse(pings as string) : null,
       pinnedAt: r.pinnedAt ?? null,
       replyTo: replyPreview(replyToId),
@@ -363,7 +367,7 @@ export function createApp(opts: AppOptions): Server {
 
   // Every message is read with these columns, then filled in by withAttachments.
   const MESSAGE_SELECT = `SELECT m.id, m.channel_id AS channelId, m.content, m.created_at AS createdAt, m.edited_at AS editedAt,
-      m.reply_to AS replyToId, m.pinned_at AS pinnedAt, m.forwarded, m.sticker_id AS stickerId, m.embeds_off AS embedsOff, m.pings, m.live, m.capsule, m.puzzle,
+      m.reply_to AS replyToId, m.pinned_at AS pinnedAt, m.forwarded, m.sticker_id AS stickerId, m.embeds_off AS embedsOff, m.pings, m.live, m.capsule, m.puzzle, m.call_invite AS callInvite,
       u.id AS authorId, ${nameSql('u', '(SELECT c.server_id FROM channels c WHERE c.id = m.channel_id)')} AS author, u.username AS authorUsername,
       ${avatarUrl('u.avatar')} AS authorAvatar, u.bot AS authorBot
     FROM messages m JOIN users u ON u.id = m.author_id`;
@@ -822,7 +826,7 @@ export function createApp(opts: AppOptions): Server {
       if (!sticker || !isMember(sticker.server_id, user.id)) throw new HttpError(400, "That sticker isn't available");
       stickerId = Number(input.stickerId);
     }
-    if (looksBlank(content) && !usable.length && !stickerId && !extras.poll && !extras.list && !extras.forwarded && !extras.live && !sealed && !daily) throw new HttpError(400, 'Write something first');
+    if (looksBlank(content) && !usable.length && !stickerId && !extras.poll && !extras.list && !extras.forwarded && !extras.live && !extras.callInvite && !sealed && !daily) throw new HttpError(400, 'Write something first');
     let replyId: number | null = null;
     const replyTo = input.replyTo;
     if (replyTo != null) {
@@ -837,12 +841,13 @@ export function createApp(opts: AppOptions): Server {
     const r = db
       // Numbered above any message ever deleted, so an id is never used twice (see addIdFloor in db.ts).
       .prepare(
-        `INSERT INTO messages (id, channel_id, author_id, content, created_at, reply_to, sticker_id, forwarded, live, capsule, puzzle)
-         VALUES (MAX(COALESCE((SELECT MAX(id) FROM messages), 0), COALESCE((SELECT value FROM id_floor WHERE name = 'messages'), 0)) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO messages (id, channel_id, author_id, content, created_at, reply_to, sticker_id, forwarded, live, capsule, puzzle, call_invite)
+         VALUES (MAX(COALESCE((SELECT MAX(id) FROM messages), 0), COALESCE((SELECT value FROM id_floor WHERE name = 'messages'), 0)) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         channelId, user.id, content, now(), replyId, stickerId, extras.forwarded ? JSON.stringify(extras.forwarded) : null, extras.live ? JSON.stringify(extras.live) : null,
         sealed ? JSON.stringify({ sealedAt: sealed.sealedAt, opensAt: sealed.opensAt, openedBy: sealed.openedBy }) : null, extras.puzzle ?? null,
+        extras.callInvite ? JSON.stringify(extras.callInvite) : null,
       );
     const messageId = Number(r.lastInsertRowid);
     // Sent: the draft for this room is done with, on every device. (Not when someone else opened their capsule.)
@@ -1087,7 +1092,7 @@ export function createApp(opts: AppOptions): Server {
   });
 
   // ---- direct messages and calls in them (dms.ts)
-  const { isGroupDm, leaveGroup, reopenDm } = directMessages({
+  const { addToGroup, dmPeople, isGroupDm, leaveGroup, openDmWith, reopenDm } = directMessages({
     channelById, db, isBotUser, isMember, kickFromVoice, notBot, now, opts, route, sendServerUpdate, sendTo,
     serverMemberIds, serverSummary, usersInVoice, voiceRoomIds,
     areFriends: (...a) => areFriends(...a),
@@ -1097,6 +1102,11 @@ export function createApp(opts: AppOptions): Server {
     markRead: (...a) => markRead(...a),
     removeBurrowPicture: (...a) => removeBurrowPicture(...a),
     removeFiles: (...a) => removeFiles(...a),
+    serverKind: (...a) => serverKind(...a),
+  });
+  callInvites({
+    addToGroup, canSee, channelById, db, dmPeople, inVoice, isGroupDm, isMember, notBot, now, openDmWith, opts, postMessage, route,
+    sendTo, usersInVoice,
     serverKind: (...a) => serverKind(...a),
   });
 

@@ -525,6 +525,8 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
     ALTER TABLE servers ADD COLUMN puzzle_off INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE servers ADD COLUMN puzzle_channel_id INTEGER REFERENCES channels(id) ON DELETE SET NULL;
   `) },
+  // An invite to a call, sent as a direct message (call-invites.ts): which fire, and how to get in.
+  { why: 'Call invites in direct messages', run: (db) => db.exec('ALTER TABLE messages ADD COLUMN call_invite TEXT') },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

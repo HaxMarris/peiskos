@@ -1676,6 +1676,14 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .live-badge { background: #c4473e; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .05em; border-radius: var(--radius-sm); padding: 2px 7px; }
 .live-card.over .live-badge { background: var(--muted); }
 .live-card.over .live-text { color: var(--muted); font-weight: 600; }
+/* An invite to a call, sent in a direct message (call-invites.ts). */
+.call-invite { display: flex; align-items: center; gap: 12px; margin-top: 4px; padding: 10px 12px; max-width: 420px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); }
+.call-invite-icon { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.call-invite-icon svg { width: 18px; height: 18px; fill: currentColor; }
+.call-invite-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.call-invite-text b { color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-invite-text span { font-size: 13px; color: var(--muted); }
+.call-invite .btn { flex: none; }
 /* Tabs inside a window: your account, friends. */
 .tabs { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius-md); background: var(--surface-2); overflow-x: auto; flex: none; }
 /* A row of tabs with more past an edge fades out there (shell.js markScrollEdges). */
