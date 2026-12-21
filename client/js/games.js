@@ -140,7 +140,7 @@ function openGamePicker() {
   card.querySelector('[data-fishing]').onclick = () => { closeModal(); fishWithFriends(); };
   card.querySelectorAll('[data-casino]').forEach((b) => (b.onclick = () => {
     closeModal();
-    openCasino(b.dataset.casino);
+    whenCasino(() => openCasino(b.dataset.casino));
   }));
 }
 
@@ -190,6 +190,24 @@ function postToGame(msg) {
   gamePlay.frame.contentWindow?.postMessage(msg, '*');
 }
 
+// While a game's page loads, its name sits where it will be instead of an empty panel, and the game
+// fades in once it says it's ready.
+function coverFrame(box, frame, icon) {
+  const cover = document.createElement('div');
+  cover.className = 'game-loading';
+  cover.setAttribute('role', 'status');
+  cover.innerHTML = `<span class="game-loading-icon" aria-hidden="true">${icon}</span><b>${escapeHtml(frame.title)}</b><span class="sr-only">Loading</span><span class="game-loading-bar" aria-hidden="true"></span>`;
+  frame.classList.add('arriving');
+  box.replaceChildren(frame, cover);
+}
+function uncoverFrame(frame) {
+  frame.classList.remove('arriving');
+  const cover = frame.parentElement?.querySelector(':scope > .game-loading');
+  if (!cover) return;
+  cover.classList.add('gone');
+  setTimeout(() => cover.remove(), 250);
+}
+
 function loadGame(name) {
   closeGame();
   const frame = document.createElement('iframe');
@@ -200,7 +218,7 @@ function loadGame(name) {
   gamePlay = { name, frame, queue: [], snapshot: null, busy: false };
   gameAsk = null;
   gamePhase.to('loading');
-  $('#game-frame').replaceChildren(frame);
+  coverFrame($('#game-frame'), frame, FIRE_GAMES[name]?.icon ?? '🎲');
   $('#game-view-title').textContent = frame.title;
   showGame();
 }
@@ -255,6 +273,7 @@ window.addEventListener('message', (e) => {
     const g = fireGame?.game;
     if (!g) return;
     gamePhase.to('playing');
+    uncoverFrame(gamePlay.frame);
     // The page loads again when it moves between windows (popping out); the host's game picks up
     // where it left off from the last snapshot it gave.
     const hearthId = roomById(fireGame.channelId)?.s.id ?? null;

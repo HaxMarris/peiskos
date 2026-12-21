@@ -13,6 +13,7 @@ go by.
 | --- | --- |
 | `chat.test.mjs` | A room (send, reply, edit, react, delete), an @mention showing the current name, a direct message, sitting at the fire and muting, and Fireside Angler opening |
 | `fire.test.mjs` | The game picker and the fire's game bar: start, join, full, leave, the host ending it. A Melon Bomber match reaching a second player. |
+| `fire-reactions.test.mjs` | Seat reactions: an emoji floating up from your seat for everyone, poking the fire, the picker by keyboard |
 | `fire-event.test.mjs` | An event on now at a fire: the lights and banner, a seat kept for someone going, the sidebar saying where it's on |
 | `meetup.test.mjs` | An event with a meeting place: sharing where you are on the way, others seeing how far off, sharing turning off on arrival |
 | `capsules.test.mjs` | A time capsule sealed from the + menu with a photo, then opened at the fire for everyone sitting there |
@@ -27,6 +28,7 @@ go by.
 | `tapes.test.mjs` | Clips at the fire: asking everyone, Clip that, the clips list, a no keeping them off |
 | `theater.test.mjs` | The movie theater: adding a movie, playing it for everyone, pausing from another window, stopping and removing it |
 | `listen.test.mjs` | Listen together with a stand-in YouTube player: Tap to play when the browser holds it back, the hidden player's size, a video that won't play |
+| `around.test.mjs` | Around tonight: saying you're up for a fire, others seeing the seats fill, the third person alerting the rest, taking it back |
 | `holidays.test.mjs` | The holiday season: a gift left at the fire waiting at a friend's seat and opened there, and the map under snow in December and green after New Year's |
 | `casino.test.mjs` | Chips, blackjack, slots, cases, the poker table, a case battle |
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |

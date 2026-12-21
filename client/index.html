@@ -17,7 +17,6 @@
   <link rel="preload" href="fonts/nunito-sans.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/fraunces-600.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="casino.css" />
   <script src="theme.js"></script>
 </head>
 <body>
@@ -169,6 +168,7 @@
           <span class="map-row-text"><span class="room-name">Hearth map</span><span class="fire-sub">Walk to the fires</span></span>
         </button>
         <ul id="fire-main"></ul>
+        <div id="hearth-around" class="hearth-around hidden"></div>
         <div id="hearth-today" class="hearth-today hidden"></div>
         <div id="events-section" class="hidden">
           <div class="section-title">
@@ -354,6 +354,7 @@
                 <div class="fire-holiday" aria-hidden="true"></div>
                 <div class="marshmallow" id="marshmallow" aria-hidden="true"></div>
                 <div class="fire-notes" id="fire-notes" aria-live="polite"></div>
+                <div class="sr-only" id="fire-react-said" aria-live="polite"></div>
               </div>
             </div>
             <section class="tape-panel hidden" id="tape-panel" aria-label="Clips" aria-live="polite"></section>
@@ -416,6 +417,7 @@
                 <span class="fc"><button class="fire-btn" id="fire-deafen"></button><span>Deafen</span></span>
                 <span class="fc hidden"><button class="fire-btn" id="fire-output" title="Choose where sound plays" aria-label="Choose where sound plays"></button><span>Output</span></span>
                 <span class="fc"><button class="fire-btn" id="fire-camera"></button><span>Camera</span></span>
+                <span class="fc"><button class="fire-btn" id="fire-react" title="React from your seat" aria-label="React from your seat" aria-haspopup="dialog"></button><span>React</span></span>
                 <span class="fc leave"><button class="fire-btn leave" id="fire-leave" title="Leave the fire" aria-label="Leave the fire"></button><span>Leave</span></span>
               </div>
               <!-- On a phone these wait in the tray you drag up. -->
@@ -644,15 +646,7 @@
   <script src="js/lantern.js"></script>
   <script src="js/presence.js"></script>
   <script src="js/games.js"></script>
-  <script src="js/casino-art.js"></script>
-  <script src="js/casino.js"></script>
-  <script src="js/casino-roulette.js"></script>
-  <script src="js/casino-craps.js"></script>
-  <script src="js/casino-liars.js"></script>
-  <script src="js/casino-solo.js"></script>
-  <script src="js/casino-tournaments.js"></script>
-  <script src="js/casino-battles.js"></script>
-  <script src="js/casino-trade.js"></script>
+  <script src="js/casino-load.js"></script>
   <script src="js/fishing.js"></script>
   <script src="js/theater.js"></script>
   <script src="js/game-popout.js"></script>
@@ -674,8 +668,23 @@
   <script src="js/hearthland.js"></script>
   <script src="js/listen-nearby.js"></script>
   <script src="js/extras.js"></script>
+  <script src="js/fire-reactions.js"></script>
   <script src="js/holidays.js"></script>
+  <script src="js/around.js"></script>
   <script src="js/recap.js"></script>
   <script src="js/shell.js"></script>
+  <!-- The casino's files, loaded the first time it's needed (casino-load.js). In order, like the scripts above. -->
+  <template id="casino-files">
+    <link rel="stylesheet" href="casino.css" />
+    <script src="js/casino-art.js"></script>
+    <script src="js/casino.js"></script>
+    <script src="js/casino-roulette.js"></script>
+    <script src="js/casino-craps.js"></script>
+    <script src="js/casino-liars.js"></script>
+    <script src="js/casino-solo.js"></script>
+    <script src="js/casino-tournaments.js"></script>
+    <script src="js/casino-battles.js"></script>
+    <script src="js/casino-trade.js"></script>
+  </template>
 </body>
 </html>

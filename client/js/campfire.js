@@ -867,7 +867,7 @@ function renderFire() {
     const wrap = seat.el.querySelector('.seat-face-wrap');
     decorateSeat(wrap, id);
     tapeSeatMark(wrap, id);
-    tourSeatMark(wrap, id);
+    ifCasino(() => tourSeatMark(wrap, id));
     fireSeatArt(wrap, seatKindOf(id, i));
     wrap.querySelector('.seat-live')?.remove();
     if (sharing?.screen) wrap.insertAdjacentHTML('beforeend', '<span class="seat-live">LIVE</span>');
@@ -909,7 +909,8 @@ function renderFire() {
   }
   anchorSeats(ring);
   fireEventScene(ring, s, ch, ids);
-  fireChampion(ch);
+  ifCasino(() => fireChampion(ch));
+  preloadCasino(); // one tap away from here
   capsuleScene(ring, s, ch);
   giftScene(s, ch);
   holidayFireTree(ring);
