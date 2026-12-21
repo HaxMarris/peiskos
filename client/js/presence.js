@@ -1084,21 +1084,24 @@ async function startCall(s) {
 
 function onRing(ev) {
   const s = state.servers.get(ev.serverId);
-  if (!s || state.voice?.channelId === ev.channelId) return;
+  // An invite to a hearth you're not in yet comes with a way in; anything else needs you to be there.
+  if ((!s && !ev.code) || state.voice?.channelId === ev.channelId) return;
   stopRinging();
   const who = ev.from.username;
-  ringing = { serverId: ev.serverId, channelId: ev.channelId, from: ev.from };
+  ringing = { serverId: ev.serverId, channelId: ev.channelId, from: ev.from, invite: !!ev.fire, code: ev.code ?? null };
   const card = $('#ring');
   card.classList.remove('hidden');
   setAvatar($('#ring-avatar'), who, avatarOf(ev.from.id), ev.from.id);
-  $('#ring-name').textContent = s.group ? `${who} in ${dmTitle(s)}` : who;
+  $('#ring-name').textContent = s?.group ? `${who} in ${dmTitle(s)}` : who;
+  $('#ring-what').textContent = ev.fire ? `invites you to ${ev.fire} in ${ev.hearth}` : 'is calling you';
   // A ring every two seconds, for up to half a minute.
   const ring = () => { if (!state.voice) playSound('ring', true); };
   ring();
   ringing.tone = setInterval(ring, 2000);
   ringing.timer = setTimeout(() => stopRinging(), 30_000);
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-    const n = new Notification(`${who} is calling`, { body: 'Open Peiskos to answer', requireInteraction: true, tag: `ring-${ev.serverId}` });
+    const title = ev.fire ? `${who} invites you to ${ev.fire}` : `${who} is calling`;
+    const n = new Notification(title, { body: 'Open Peiskos to answer', requireInteraction: true, tag: `ring-${ev.serverId}` });
     n.onclick = () => { window.focus(); n.close(); };
     ringing.notification = n;
   }
@@ -1114,15 +1117,85 @@ function stopRinging() {
 $('#ring-answer').onclick = () => {
   const r = ringing;
   stopRinging();
-  if (!r) return;
-  selectServer(r.serverId);
-  joinVoice(r.channelId);
+  if (r) joinInvitedCall(r.serverId, r.channelId, r.code);
 };
 $('#ring-decline').onclick = () => {
   const r = ringing;
   stopRinging();
-  if (r) api(`/api/dms/${r.serverId}/call/decline`, { method: 'POST' }).catch(() => {});
+  if (!r) return;
+  const path = r.invite ? `/api/fires/${r.channelId}/invite/decline` : `/api/dms/${r.serverId}/call/decline`;
+  api(path, { method: 'POST' }).catch(() => {});
 };
+
+/** Joins a call you were rung or invited to, joining its hearth first if you're not in it yet. */
+async function joinInvitedCall(serverId, channelId, code) {
+  try {
+    if (!state.servers.has(serverId)) {
+      if (!code) throw new Error("You're not in that hearth.");
+      addServer(await api('/api/join', { method: 'POST', body: { inviteCode: code } }));
+    }
+    selectServer(serverId);
+    await joinVoice(channelId);
+  } catch (err) { alertError(err); }
+}
+
+// ---- inviting people to the call you're in, through direct messages (call-invites.ts)
+
+function openCallInvite() {
+  const channelId = state.voice?.channelId;
+  const s = fireServer();
+  if (!channelId || !s) return;
+  const here = new Set(roomById(channelId)?.c.voiceUsers ?? []);
+  // In a group conversation, inviting adds them to it, so people already in it are left out.
+  const inGroup = new Set(isDm(s) ? s.members.map((m) => m.id) : []);
+  const list = messageablePeople().filter((m) => !here.has(m.id) && !inGroup.has(m.id) && !m.bot);
+  peoplePicker({
+    title: 'Invite to this call',
+    intro: isDm(s)
+      ? 'They join this group conversation, and their app rings.'
+      : 'Each person gets a direct message with a button to join, and their app rings. Anyone not in this hearth gets an invite to it that works once.',
+    list,
+    button: (n) => (n > 1 ? `Invite ${n} people` : 'Invite'),
+    onDone: async (ids) => {
+      const { invited } = await api(`/api/fires/${channelId}/invite`, { method: 'POST', body: { userIds: ids } });
+      closeModal();
+      toast(invited ? `Invited ${invited === 1 ? '1 person' : `${invited} people`}.` : 'Already ringing for them.');
+    },
+  });
+}
+$('#fire-invite').onclick = openCallInvite;
+
+/** The card for an invite to a call, in a direct message. */
+function renderCallInvite(m) {
+  const inv = m.callInvite;
+  const card = document.createElement('div');
+  card.className = 'call-invite';
+  const icon = document.createElement('span');
+  icon.className = 'call-invite-icon';
+  icon.innerHTML = PHONE_ICON;
+  const text = document.createElement('div');
+  text.className = 'call-invite-text';
+  const title = document.createElement('b');
+  const sub = document.createElement('span');
+  const mine = m.authorId === state.me.id;
+  title.textContent = mine ? `You sent an invite to ${inv.fire}` : `Join ${authorName(m)} at ${inv.fire}`;
+  const there = roomById(inv.voiceChannelId)?.c.voiceUsers?.length;
+  sub.textContent = there ? `${inv.hearth}, ${there} there now` : inv.hearth;
+  text.append(title, sub);
+  card.append(icon, text);
+  if (!mine) {
+    const here = state.voice?.channelId === inv.voiceChannelId;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.textContent = here ? 'Open' : 'Join';
+    b.setAttribute('aria-label', here ? `Open ${inv.fire}` : `Join ${inv.fire} in ${inv.hearth}`);
+    b.onclick = () => (here ? goToVoice() : joinInvitedCall(inv.serverId, inv.voiceChannelId, inv.code));
+    card.append(b);
+  }
+  return card;
+}
+
 /** Whoever called gave up, or you picked up somewhere else: stop ringing. */
 function checkRinging(channelId, userIds) {
   if (!ringing || ringing.channelId !== channelId) return;

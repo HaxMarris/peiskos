@@ -90,21 +90,21 @@ export function directMessages(ctx: DmsContext) {
    */
   route('POST', '/api/dms', ({ user, body }) => {
     notBot(user);
-    // A conversation you already have stays open to you, even if you no longer share a burrow.
     // Without you or repeats, so [them], [them, them] and [you, them] all find the same conversation.
     const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : [body.userId]).map(Number))].filter((id) => id !== user.id);
     if (ids.length === 1) {
-      const existing = db.prepare('SELECT id FROM servers WHERE dm_key = ?').get([user.id, ids[0]].sort((a, b) => a - b).join(':')) as { id: number } | undefined;
-      if (existing) {
-        db.prepare('UPDATE members SET hidden_at = NULL WHERE server_id = ? AND user_id = ?').run(existing.id, user.id);
-        return { ...serverSummary(existing.id, user.id), last: lastDmMessage(existing.id) };
-      }
+      const serverId = openDmWith(user, ids[0]);
+      return { ...serverSummary(serverId, user.id), last: lastDmMessage(serverId) };
     }
     const others = dmPeople(user, ids);
     if (!others.length) throw new HttpError(400, "You can't message yourself");
     if (others.length + 1 > MAX_GROUP_DM) throw new HttpError(400, `A group conversation can have up to ${MAX_GROUP_DM} people`);
-    const key = others.length === 1 ? [user.id, others[0]].sort((a, b) => a - b).join(':') : null;
-    const name = key ? '' : typeof body.name === 'string' ? body.name.trim().slice(0, 64) : '';
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 64) : '';
+    const serverId = newConversation(user, others, null, name);
+    return serverSummary(serverId, user.id);
+  });
+
+  const newConversation = (user: User, others: number[], key: string | null, name: string) => {
     const t = now();
     const r = db
       .prepare("INSERT INTO servers (name, owner_id, invite_code, created_at, kind, dm_key) VALUES (?, ?, ?, ?, 'dm', ?)")
@@ -114,23 +114,42 @@ export function directMessages(ctx: DmsContext) {
       db.prepare('INSERT INTO members (server_id, user_id, joined_at) VALUES (?, ?, ?)').run(serverId, id, t);
     db.prepare('INSERT INTO channels (server_id, name, created_at) VALUES (?, ?, ?)').run(serverId, 'dm', t);
     sendServerUpdate(serverId);
-    return serverSummary(serverId, user.id);
-  });
+    return serverId;
+  };
+
+  /** Your one-to-one conversation with someone, started if needed. Returns its id. */
+  const openDmWith = (user: User, otherId: number) => {
+    // A conversation you already have stays open to you, even if you no longer share a burrow.
+    const key = [user.id, otherId].sort((a, b) => a - b).join(':');
+    const existing = db.prepare('SELECT id FROM servers WHERE dm_key = ?').get(key) as { id: number } | undefined;
+    if (existing) {
+      db.prepare('UPDATE members SET hidden_at = NULL WHERE server_id = ? AND user_id = ?').run(existing.id, user.id);
+      return existing.id;
+    }
+    const others = dmPeople(user, [otherId]);
+    if (!others.length) throw new HttpError(400, "You can't message yourself");
+    return newConversation(user, others, key, '');
+  };
 
   // Anyone in a group conversation can add people (that they share a burrow with).
   route('POST', '/api/dms/:id/members', ({ user, params, body }) => {
     const serverId = Number(params[0]);
     if (!isGroupDm(serverId) || !isMember(serverId, user.id)) throw new HttpError(404, 'That conversation is gone');
-    const adding = dmPeople(user, body.userIds).filter((id) => !isMember(serverId, id));
+    addToGroup(user, serverId, body.userIds);
+    return serverSummary(serverId, user.id);
+  });
+  /** Adds people to a group conversation you're in. Returns the ones who weren't in it yet. */
+  const addToGroup = (user: User, serverId: number, ids: unknown) => {
+    const adding = dmPeople(user, ids).filter((id) => !isMember(serverId, id));
     if (serverMemberIds(serverId).length + adding.length > MAX_GROUP_DM)
       throw new HttpError(400, `A group conversation can have up to ${MAX_GROUP_DM} people`);
     // Not someone who has blocked (or been blocked by) a person already in it.
     const there = serverMemberIds(serverId);
     if (adding.some((a) => there.some((b) => blocked(a, b) || blocked(b, a)))) throw new HttpError(403, "Someone you picked can't be added to this conversation");
     for (const id of adding) db.prepare('INSERT INTO members (server_id, user_id, joined_at) VALUES (?, ?, ?)').run(serverId, id, now());
-    sendServerUpdate(serverId);
-    return serverSummary(serverId, user.id);
-  });
+    if (adding.length) sendServerUpdate(serverId);
+    return adding;
+  };
 
   /**
    * Closes a conversation: it leaves your list (on all your devices) but nothing is deleted, and
@@ -203,5 +222,5 @@ export function directMessages(ctx: DmsContext) {
     return { ok: true };
   });
 
-  return { isGroupDm, leaveGroup, reopenDm };
+  return { addToGroup, dmPeople, isGroupDm, leaveGroup, openDmWith, reopenDm };
 }

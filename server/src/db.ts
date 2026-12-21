@@ -491,6 +491,8 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
       PRIMARY KEY (tournament_id, user_id)
     );
   `) },
+  // An invite to a call, sent as a direct message (call-invites.ts): which fire, and how to get in.
+  { why: 'Call invites in direct messages', run: (db) => db.exec('ALTER TABLE messages ADD COLUMN call_invite TEXT') },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

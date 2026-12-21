@@ -604,6 +604,9 @@ function renderVoiceBar() {
   $('#fire-lock').classList.toggle('hidden', !!status || !sealed);
   // Direct-message calls have no soundboard (sounds belong to a burrow).
   $('#fire-board').parentElement.classList.toggle('hidden', !fireServer() || isDm(fireServer()));
+  // Inviting: at a hearth's fire, or in a group conversation's call (a one-to-one call stays one-to-one).
+  const fs = fireServer();
+  $('#fire-invite').classList.toggle('hidden', !fs || !!voice.joint || (isDm(fs) && !fs.group));
   for (const id of ['#fire-board', '#fire-listen', '#fire-theater']) $(id).disabled = !voice.room || !!status;
   renderFire();
 }
