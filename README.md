@@ -125,6 +125,7 @@ Data goes to `server/data/chat.db`.
 | `JOINT_FIRES`       | unset (off)            | `on` lets hearths here open a fire to a group on another Peiskos server. Needs `PUBLIC_URL`. See *Joint fires*. |
 | `JOINT_FIRE_SERVERS` | unset (off)           | Other Peiskos servers (comma-separated, like `https://their-peiskos.example`) whose fires hearths here may join. See *Joint fires*. |
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_KEY_ID`, `BACKUP_S3_SECRET`, `BACKUP_S3_PREFIX` | unset (no off-site copies) | Where off-site backups go. See *Backups*. |
+| `BACKUP_S3_KEEP_DAYS` | `30` | Days off-site copies are kept once old or deleted on the server; `0` keeps everything. |
 
 ### Letting friends reach it
 
@@ -383,9 +384,11 @@ BACKUP_S3_KEY_ID=your-key-id
 BACKUP_S3_SECRET=your-secret-key
 ```
 
-Peiskos never deletes anything there; set the bucket to drop old versions if you like. For that
-reason clips (`uploads/tapes`) and movies (`uploads/movies`) aren't copied. The admin
-page shows when the last copy worked.
+Database copies there are kept for 30 days (`BACKUP_S3_KEEP_DAYS`), and the newest 7 always stay.
+A file deleted on the server is deleted there 30 days later, which leaves time to restore from the
+bucket if the server's disk is lost. So the key needs permission to delete as well. With
+`BACKUP_S3_KEEP_DAYS=0` Peiskos never deletes anything there. Clips (`uploads/tapes`) and movies
+(`uploads/movies`) aren't copied. The admin page shows when the last copy worked.
 
 **Restoring:** pick a day under *Backups* on the admin page and press *Restore*; Peiskos restarts on
 that copy. The database it replaces is kept next to it as `chat.db.before-restore-…`. Or from SSH,

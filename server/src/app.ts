@@ -2213,6 +2213,7 @@ export function createApp(opts: AppOptions): Server {
           publicUrl: opts.publicUrl,
           backupDays: opts.hosting?.backupKeep ?? 0,
           offsite: !!opts.hosting?.offsite,
+          offsiteDays: opts.hosting?.offsite?.keepDays ?? 0,
         };
         const html = legal[1] === 'privacy' ? privacyPage(o) : legal[1] === 'terms' ? termsPage(o) : childSafetyPage(o);
         return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }).end(req.method === 'HEAD' ? undefined : html);

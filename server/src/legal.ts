@@ -13,10 +13,12 @@ export interface LegalOptions {
   backupDays: number;
   /** Whether off-site backups are on. */
   offsite: boolean;
+  /** Days an off-site copy is kept once it's old or deleted here (0: until whoever runs the server clears it). */
+  offsiteDays: number;
 }
 
 /** The date these were last changed. Bump it whenever the wording changes. */
-export const LEGAL_UPDATED = '26 November 2026';
+export const LEGAL_UPDATED = '21 December 2026';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -86,7 +88,7 @@ function page(title: string, body: string, o: LegalOptions) {
 export function privacyPage(o: LegalOptions) {
   const runBy = o.name ? esc(o.name) : 'the person who runs this server';
   const backups = o.backupDays > 0
-    ? `<li><b>Backups.</b> The server copies everything once a day and keeps the last ${o.backupDays} days of copies, so something you delete can stay in a backup for up to ${o.backupDays} days before it's gone from the server for good.${o.offsite ? ` Copies are also sent to a separate storage service in case the server is lost. Those can be kept longer, until ${runBy} clears them.` : ''}</li>`
+    ? `<li><b>Backups.</b> The server copies everything once a day and keeps the last ${o.backupDays} days of copies, so something you delete can stay in a backup for up to ${o.backupDays} days before it's gone from the server for good.${o.offsite ? ` Copies are also sent to a separate storage service in case the server is lost. ${o.offsiteDays ? ` Those are kept for ${o.offsiteDays} days, so something you delete is gone from there about ${o.offsiteDays} days later.` : ` Those can be kept longer, until ${runBy} clears them.`}` : ''}</li>`
     : '';
   return page('Privacy policy', `
     <p>Peiskos is a place to chat, talk and hang out with friends. It runs on its own server, managed by ${runBy}. There are no ads, nothing is sold, and there's no tracking or analytics. This page says what the server keeps, who can see it, and how you get it back or deleted.</p>
