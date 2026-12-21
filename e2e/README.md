@@ -27,6 +27,7 @@ go by.
 | `tapes.test.mjs` | Clips at the fire: asking everyone, Clip that, the clips list, a no keeping them off |
 | `theater.test.mjs` | The movie theater: adding a movie, playing it for everyone, pausing from another window, stopping and removing it |
 | `listen.test.mjs` | Listen together with a stand-in YouTube player: Tap to play when the browser holds it back, the hidden player's size, a video that won't play |
+| `around.test.mjs` | Around tonight: saying you're up for a fire, others seeing the seats fill, the third person alerting the rest, taking it back |
 | `holidays.test.mjs` | The holiday season: a gift left at the fire waiting at a friend's seat and opened there, and the map under snow in December and green after New Year's |
 | `casino.test.mjs` | Chips, blackjack, slots, cases, the poker table, a case battle |
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |
