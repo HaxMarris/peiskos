@@ -341,7 +341,8 @@ export function fishing(ctx: FishingContext) {
 // ---- Friends on the dock ----
 // Everyone at a fire with the game open sits on the same dock when they fish the same water. Each
 // game tells the fire what its angler is doing (which water, their hat and rod, whether a fish is
-// biting, what they just landed), and Peiskos passes that on to the others at the fire. It's only
+// biting, what they just landed), and Peiskos passes that on to everyone at the fire, so the ones not
+// fishing can see who is and join them. Friends can cheer each other's catches. It's only
 // kept in memory, like the fireside chat, and goes when they close the game or leave the fire.
 
 /** What the others see of someone fishing. Anything else a game sends is dropped. */
@@ -386,6 +387,10 @@ export interface DockContext {
 export function fishingDock(ctx: DockContext) {
   const anglers = new Map<number, { channelId: number; ws: unknown; status: DockStatus }>();
   const updates = allowance(20, 2); // a cast, a bite and a catch are a few a minute
+  const cheers = allowance(6, 0.2); // a cheer is a tap on a friend's catch, so a few a minute is plenty
+  const sendAnglers = (channelId: number, to: number) => {
+    for (const [id, a] of anglers) if (id !== to && a.channelId === channelId) ctx.sendTo([to], { type: 'fishing_dock', channelId, userId: id, status: a.status } as unknown as Json);
+  };
 
   const tell = (channelId: number, userId: number, status: DockStatus | null) =>
     ctx.sendTo(ctx.usersInVoice(channelId).filter((id) => id !== userId), { type: 'fishing_dock', channelId, userId, status } as unknown as Json);
@@ -401,6 +406,15 @@ export function fishingDock(ctx: DockContext) {
     handle(user: { id: number }, ws: unknown, msg: Json) {
       const channelId = ctx.inVoice.get(user.id);
       if (channelId === undefined) return;
+      if (msg.cheer && typeof msg.cheer === 'object') {
+        // A cheer for a friend's catch: only to someone fishing at the same fire, from someone fishing there too.
+        const c = msg.cheer as Record<string, unknown>, to = Number(c.to), f = word(c.f);
+        const target = anglers.get(to), mine = anglers.get(user.id);
+        if (!f || to === user.id || target?.channelId !== channelId || mine?.channelId !== channelId || mine.ws !== ws) return;
+        if (!cheers.take(user.id)) return;
+        ctx.sendTo([to], { type: 'fishing_cheer', channelId, userId: user.id, f } as unknown as Json);
+        return;
+      }
       if (msg.status === null) {
         if (anglers.get(user.id)?.ws === ws) drop(user.id);
         return;
@@ -412,10 +426,10 @@ export function fishingDock(ctx: DockContext) {
       anglers.set(user.id, { channelId, ws, status });
       tell(channelId, user.id, status);
       // Just opened the game here: see who's already fishing at this fire.
-      if (!was || was.channelId !== channelId || was.ws !== ws) {
-        for (const [id, a] of anglers) if (id !== user.id && a.channelId === channelId) ctx.sendTo([user.id], { type: 'fishing_dock', channelId, userId: id, status: a.status } as unknown as Json);
-      }
+      if (!was || was.channelId !== channelId || was.ws !== ws) sendAnglers(channelId, user.id);
     },
+    /** Someone sat down at a fire: they see who's fishing there, so they can join them. */
+    joined: (channelId: number, userId: number) => sendAnglers(channelId, userId),
     /** Someone left a fire, or the connection their game was on closed. */
     left: (userId: number) => drop(userId),
     closed: (userId: number, ws: unknown) => { if (anglers.get(userId)?.ws === ws) drop(userId); },

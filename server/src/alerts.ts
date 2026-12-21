@@ -167,7 +167,7 @@ export function alerts(ctx: AlertsContext) {
       .trim();
     if (text) return text.length > 200 ? text.slice(0, 199) + '…' : text;
     const files = m.attachments as Json[] | undefined;
-    return m.poll ? `Poll: ${(m.poll as Json).question}` : m.sticker ? 'Sent a sticker' : files?.length ? `Sent ${files.length === 1 ? 'a file' : `${files.length} files`}` : '';
+    return m.poll ? `Poll: ${(m.poll as Json).question}` : m.puzzle ? `Solved Kindling #${(m.puzzle as Json).number}` : m.sticker ? 'Sent a sticker' : files?.length ? `Sent ${files.length === 1 ? 'a file' : `${files.length} files`}` : '';
   };
 
   /**

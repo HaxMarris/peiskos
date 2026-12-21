@@ -917,7 +917,7 @@ function openMessageSheet(line) {
   if (!m) return;
   haptic('MEDIUM');
   heldUntil = Date.now() + 800;
-  const canEdit = m.authorId === state.me.id && !m.poll && !m.forwarded && !m.live;
+  const canEdit = m.authorId === state.me.id && !m.poll && !m.forwarded && !m.live && !m.puzzle;
   modal(`<div class="sheet-reacts">${EMOJI_CHOICES.slice(0, 6).map((e) => `<button type="button" class="sheet-react" data-emoji="${e}">${e}</button>`).join('')}<button type="button" class="sheet-react" id="sheet-more" aria-label="More reactions">${SMILE_ICON}</button></div><div class="sheet-list" id="sheet-list"></div>`, 'msg-sheet');
   $('#modal-card').querySelectorAll('[data-emoji]').forEach((b) => (b.onclick = () => { closeModal(); toggleReaction(m, b.dataset.emoji); }));
   $('#sheet-more').onclick = () => { closeModal(); openEmojiPicker(line, m); };

@@ -4,12 +4,19 @@
 // runs everything itself; this side keeps its save on the server (one per person per hearth, like
 // casino chips) and posts its big catches in the fireside chat. The frame stays open while you're at
 // the fire, so going back to the fire and returning keeps the line in the water.
+//
+// Fishing together: everyone at the fire sees who's fishing (a panel at the fire and "Fishing" on
+// their seat) and can join them at their water. In the game, friends at the same water sit on one
+// dock, see each other's casts and catches, and can cheer them.
 
-const fishing = { play: null }; // { frame, hearthId, rev, saving, pending } for the open game
+// play: { frame, hearthId, rev, saving, pending, join } for the open game.
+// anglers: who else is fishing at your fire (user id -> their dock status), seen even with the game closed.
+const fishing = { play: null, anglers: new Map(), anglersFire: null };
 const fishingClosing = new Set(); // games just closed, still handing over their last save
 const fishingApi = (hearthId) => `/api/servers/${hearthId}/fishing`;
 
-function openFishing() {
+/** Opens the game. With join, it walks to that water once it's open (when you've unlocked it). */
+function openFishing(join) {
   if (!state.voice) return;
   const hearthId = roomById(state.voice.channelId)?.s.id ?? null;
   if (hearthId === null) return;
@@ -21,8 +28,10 @@ function openFishing() {
     frame.className = 'game-iframe fishing-iframe';
     frame.title = 'Fireside Angler';
     frame.src = 'games/fishing/index.html';
-    fishing.play = { frame, hearthId, rev: 0, saving: false, pending: null };
+    fishing.play = { frame, hearthId, rev: 0, saving: false, pending: null, join: typeof join === 'string' ? join : null };
     coverFrame($('#fishing-frame'), frame, '🎣');
+  } else if (typeof join === 'string') {
+    fishing.play.frame.contentWindow?.postMessage({ kind: 'goTo', pond: join }, '*');
   }
   if (!state.stageOpen) openStage();
   state.stageShow = 'fishing';
@@ -34,6 +43,7 @@ function closeFishing() {
   if (state.stageShow === 'fishing') {
     state.stageShow = 'fire';
     renderStage();
+    renderFire();
   }
 }
 
@@ -44,6 +54,7 @@ function stopFishing() {
   if (!play) return;
   fishing.play = null;
   renderVoicePlaces();
+  renderFire();
   fishingClosing.add(play);
   // Off the dock for everyone else at the fire.
   if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'fishing', status: null }));
@@ -87,7 +98,8 @@ window.addEventListener('message', async (e) => {
       while (play.saving) await new Promise((done) => setTimeout(done, 50)); // that last save first
       const r = await api(fishingApi(play.hearthId));
       play.rev = r.rev;
-      play.frame.contentWindow?.postMessage({ kind: 'init', save: r.save, now: r.now, theme: currentTheme(), lowPower: lowPower() }, '*');
+      play.frame.contentWindow?.postMessage({ kind: 'init', save: r.save, now: r.now, theme: currentTheme(), lowPower: lowPower(), join: play.join }, '*');
+      play.join = null;
       uncoverFrame(play.frame);
     } catch (err) {
       toast(`Couldn't open your tackle box: ${err.message}`);
@@ -98,6 +110,9 @@ window.addEventListener('message', async (e) => {
   } else if (m.kind === 'status' && m.status && typeof m.status === 'object' && play === fishing.play) {
     // What your angler is doing, so the others fishing at this fire see you on the dock.
     if (state.voice && state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'fishing', status: m.status }));
+  } else if (m.kind === 'cheer' && Number.isInteger(m.to) && typeof m.f === 'string' && play === fishing.play) {
+    // A cheer for a friend's catch at this fire.
+    if (state.voice && state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'fishing', cheer: { to: m.to, f: m.f } }));
   } else if (m.kind === 'catch' && m.c && typeof m.c === 'object') {
     // A new best of the day for you, for the hearth's leaderboard.
     // The hearth's best of the day swim in the Under the sea backdrop, so that looks again next time.
@@ -138,12 +153,52 @@ window.addEventListener('message', async (e) => {
   }
 });
 
-/** Someone else at your fire is fishing (or stopped): their angler on your dock. */
+/** Someone else at your fire is fishing (or stopped): the fire's panel and their seat, and their angler on your dock. */
 function onFishingDock(ev) {
-  const play = fishing.play;
-  if (!play || ev.channelId !== state.voice?.channelId) return;
-  play.frame.contentWindow?.postMessage({ kind: 'dock', userId: ev.userId, name: nameOf(ev.userId, 'Someone'), status: ev.status }, '*');
+  if (ev.channelId !== state.voice?.channelId) return;
+  // A new fire starts a new list: the server sends who's fishing there when you sit down.
+  if (fishing.anglersFire !== ev.channelId) { fishing.anglers.clear(); fishing.anglersFire = ev.channelId; }
+  const had = fishing.anglers.has(ev.userId);
+  if (ev.status) fishing.anglers.set(ev.userId, ev.status);
+  else fishing.anglers.delete(ev.userId);
+  if (had !== !!ev.status) renderFire(); // seats say who's fishing; the panel comes with them
+  fishing.play?.frame.contentWindow?.postMessage({ kind: 'dock', userId: ev.userId, name: nameOf(ev.userId, 'Someone'), status: ev.status }, '*');
 }
+
+/** A friend at your fire cheered one of your catches. */
+function onFishingCheer(ev) {
+  if (ev.channelId !== state.voice?.channelId) return;
+  fishing.play?.frame.contentWindow?.postMessage({ kind: 'cheer', userId: ev.userId, name: nameOf(ev.userId, 'Someone'), f: ev.f }, '*');
+}
+
+/** The others fishing at the fire you're at, by user id. */
+const fishingHere = () => (fishing.anglersFire === state.voice?.channelId ? [...fishing.anglers.keys()].filter((id) => id !== state.me?.id) : []);
+const isFishing = (id) => (id === state.me?.id ? !!fishing.play : fishingHere().includes(id));
+
+/** The fire's "fishing together" panel: who's fishing, and a button to join them at their water. */
+function renderFishingPanel() {
+  const ids = fishingHere();
+  const panel = $('#fishing-panel');
+  panel.classList.toggle('hidden', !ids.length);
+  if (!ids.length) return;
+  const names = ids.map((id) => nameOf(id, 'Someone'));
+  const who = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  const same = new Set(ids.map((id) => fishing.anglers.get(id)?.pond)).size === 1;
+  $('#fishing-panel-sub').textContent = `${who} ${names.length === 1 ? 'is' : 'are'} fishing${same && names.length > 1 ? ' together' : ''}`;
+  const open = $('#fishing-panel-open');
+  open.textContent = fishing.play ? 'Back to fishing' : names.length === 1 ? `Fish with ${names[0]}` : 'Fish with them';
+}
+
+/** The water most of the others at the fire are fishing, so joining them takes you where the most company is. */
+function fishingCompanyPond() {
+  const count = new Map();
+  for (const id of fishingHere()) { const p = fishing.anglers.get(id)?.pond; if (p) count.set(p, (count.get(p) ?? 0) + 1); }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+/** Opens the game at the water where friends are, or back where you were if it's already open. */
+const fishWithFriends = () => openFishing(fishing.play ? undefined : fishingCompanyPond());
+
+$('#fishing-panel-open').onclick = fishWithFriends;
 
 // The game follows Peiskos's light and dark.
 new MutationObserver(() => { fishing.play?.frame.contentWindow?.postMessage({ kind: 'theme', theme: currentTheme() }, '*'); })

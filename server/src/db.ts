@@ -506,6 +506,25 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
       sent_at   INTEGER NOT NULL
     );
   `) },
+  // The daily puzzle (puzzle.ts): when each person opened and solved a day's puzzle, and the post
+  // each hearth gets for the day (messages.puzzle holds its day). A hearth can pick its room or turn it off.
+  { why: 'Daily puzzle', run: (db) => db.exec(`
+    CREATE TABLE puzzle_results (
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day        TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      solved_at  INTEGER,
+      taps       INTEGER,
+      seconds    INTEGER,
+      turns      TEXT,
+      PRIMARY KEY (user_id, day)
+    );
+    CREATE INDEX puzzle_results_by_day ON puzzle_results (day, solved_at);
+    ALTER TABLE messages ADD COLUMN puzzle TEXT;
+    CREATE INDEX messages_puzzle ON messages (puzzle) WHERE puzzle IS NOT NULL;
+    ALTER TABLE servers ADD COLUMN puzzle_off INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE servers ADD COLUMN puzzle_channel_id INTEGER REFERENCES channels(id) ON DELETE SET NULL;
+  `) },
   // An invite to a call, sent as a direct message (call-invites.ts): which fire, and how to get in.
   { why: 'Call invites in direct messages', run: (db) => db.exec('ALTER TABLE messages ADD COLUMN call_invite TEXT') },
 ];

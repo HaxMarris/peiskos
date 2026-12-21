@@ -2794,6 +2794,63 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .league-rules summary { cursor: pointer; font-weight: 800; }
 .league-rules ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .league-modal h3 { margin: 18px 0 6px; font-size: 15px; }
+
+/* Kindling, the daily puzzle (puzzle.js). The board is a fire pit at night in both themes: charred
+   tiles, ash-grey kindling, and lines that catch ember once they join the fire. */
+.puzzle-modal { width: min(440px, 100%); }
+.puzzle-modal h2 { font-family: var(--font-head); font-weight: 600; }
+.puzzle-modal h3 { margin: 20px 0 6px; font-size: 15px; }
+.puzzle-how { margin: 0 0 14px; color: var(--muted); font-size: 14px; max-width: 46ch; }
+.puzzle-board {
+  --pit: #1c1410; --char: #2b1f18; --ash: #857060; --ember-hot: #ffb35c; --ember-deep: #e0672a;
+  display: grid; grid-template-columns: repeat(var(--size), 1fr); gap: 3px;
+  width: min(100%, 360px); margin: 0 auto; padding: 8px; border-radius: var(--radius-lg);
+  background: var(--pit); box-shadow: inset 0 0 0 1px rgba(255, 196, 107, .08), 0 10px 30px rgba(30, 12, 4, .25);
+}
+.puzzle-tile {
+  aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; background: var(--char); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.puzzle-tile svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.puzzle-tile:focus-visible { outline: 2px solid var(--glow); outline-offset: 1px; }
+.puzzle-spin { transform: rotate(var(--turn, 0deg)); transform-origin: 20px 20px; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1); }
+.puzzle-wood, .puzzle-glow { fill: none; stroke-linecap: round; }
+.puzzle-wood { stroke: var(--ash); stroke-width: 7; }
+.puzzle-glow { stroke: var(--ember-hot); stroke-width: 3; opacity: 0; transition: opacity .2s; }
+.puzzle-knot { fill: var(--ash); }
+.puzzle-coal { fill: #3a2b22; stroke: var(--ash); stroke-width: 2.5; }
+.puzzle-fire { fill: var(--ember-hot); filter: drop-shadow(0 0 4px rgba(255, 150, 60, .7)); }
+.puzzle-tile.lit .puzzle-wood { stroke: var(--ember-deep); }
+.puzzle-tile.lit .puzzle-glow { opacity: 1; }
+.puzzle-tile.lit .puzzle-knot { fill: var(--ember-hot); }
+.puzzle-tile.lit .puzzle-coal { fill: var(--ember-hot); stroke: var(--ember-deep); filter: drop-shadow(0 0 3px rgba(255, 150, 60, .8)); }
+.puzzle-board.solved .puzzle-tile { cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Solved: the light runs out from the fire to the edges, once. */
+  .puzzle-board.solved .puzzle-tile { animation: puzzle-catch .7s ease-out both; animation-delay: calc(var(--far, 0) * 70ms); }
+}
+@keyframes puzzle-catch { 0% { background: var(--char); } 35% { background: #5a2e16; } 100% { background: #33231a; } }
+@media (prefers-reduced-motion: reduce) { .puzzle-spin, .puzzle-glow { transition: none; } }
+.puzzle-meter { display: flex; justify-content: space-between; width: min(100%, 360px); margin: 10px auto 0; font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.puzzle-status { min-height: 1.4em; margin: 8px 0 0; font-weight: 700; color: var(--text-strong); }
+.puzzle-results { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.puzzle-results li { display: grid; grid-template-columns: 1.2em 22px minmax(0, 1fr) auto auto 3em; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--radius-sm); font-size: 14px; }
+.puzzle-results li.me { background: var(--accent-soft); }
+.puzzle-rank { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.puzzle-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
+.puzzle-num { font-variant-numeric: tabular-nums; text-align: right; }
+.puzzle-streak { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.puzzle-streak.none { color: var(--muted); font-weight: 600; }
+.puzzle-card { margin-top: 4px; padding: 10px 12px; max-width: 460px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); }
+.puzzle-card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; }
+.puzzle-card-title { font-family: var(--font-head); font-weight: 600; font-size: 17px; color: var(--text-strong); }
+.puzzle-card .puzzle-results { margin-bottom: 4px; }
+.puzzle-card .puzzle-play { margin-top: 4px; }
+.today-puzzle { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.today-puzzle:hover { background: var(--hover); }
+.today-puzzle-name { font-family: var(--font-head); font-weight: 600; color: var(--text-strong); }
+.today-puzzle .puzzle-streak { margin-left: auto; }
+.today-puzzle:not(.done) { box-shadow: var(--shadow), inset 3px 0 0 var(--ember); }
 .league-past, .trophies { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .league-past li, .trophies li { display: flex; align-items: center; gap: 8px; }
 .league-past li > span { display: flex; flex-direction: column; line-height: 1.2; }

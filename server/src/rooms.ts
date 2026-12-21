@@ -185,7 +185,7 @@ export function roomsAndHearths(ctx: RoomsContext) {
       return serverSummary(serverId, user.id);
     }
     allowed(serverId, user, 'burrow');
-    const changes = Object.keys(body).filter((k) => ['name', 'description', 'welcomeChannelId', 'afkChannelId', 'afkMinutes', 'rules', 'uploadMb', 'wordFilter', 'liveChannelId', 'hearthland'].includes(k));
+    const changes = Object.keys(body).filter((k) => ['name', 'description', 'welcomeChannelId', 'afkChannelId', 'afkMinutes', 'rules', 'uploadMb', 'wordFilter', 'liveChannelId', 'puzzleChannelId', 'hearthland'].includes(k));
     // All of it or none: one field that doesn't check out leaves the others as they were.
     inTransaction(db, () => {
       if (changes.length) audit(serverId, user.id, 'burrow_edit', null, changes.map((k) => BURROW_FIELDS[k]).join(', '));
@@ -196,6 +196,14 @@ export function roomsAndHearths(ctx: RoomsContext) {
         if (channel && (channel.serverId !== serverId || channel.kind !== 'text'))
           throw new HttpError(400, 'Pick a text room in this hearth for go-live posts');
         db.prepare('UPDATE servers SET live_channel_id = ? WHERE id = ?').run(channel?.id ?? null, serverId);
+      }
+      // The daily puzzle's room: 'off', null for the welcome room (or the first room), or a room.
+      if (body.puzzleChannelId !== undefined) {
+        const off = body.puzzleChannelId === 'off';
+        const channel = off || body.puzzleChannelId === null ? null : channelById(Number(body.puzzleChannelId));
+        if (!off && body.puzzleChannelId !== null && (!channel || channel.serverId !== serverId || channel.kind !== 'text'))
+          throw new HttpError(400, 'Pick a text room in this hearth for the daily puzzle');
+        db.prepare('UPDATE servers SET puzzle_off = ?, puzzle_channel_id = ? WHERE id = ?').run(off ? 1 : 0, channel?.id ?? null, serverId);
       }
       if (body.hearthland !== undefined) db.prepare('UPDATE servers SET hearthland = ? WHERE id = ?').run(body.hearthland ? 1 : 0, serverId);
       if (body.name !== undefined) db.prepare('UPDATE servers SET name = ? WHERE id = ?').run(cleanName(body.name, 'Hearth name'), serverId);
