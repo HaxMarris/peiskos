@@ -405,7 +405,7 @@ async function openFireDecor() {
     try {
       const r = await api(`/api/servers/${hearth.id}/casino/pets/${p.id}`, { method: 'POST', body: {} });
       setPet(r.pet);
-      if (typeof setWallet === 'function') setWallet(r.wallet, hearth.id);
+      ifCasino(() => setWallet(r.wallet, hearth.id));
       renderFire();
       openFireDecor();
     } catch (err) { alertError(err); }
@@ -429,7 +429,7 @@ async function openFireDecor() {
     try {
       const r = await api(`/api/servers/${hearth.id}/casino/seats/${x.id}`, { method: 'POST', body: {} });
       setSeat(r.seat);
-      if (typeof setWallet === 'function') setWallet(r.wallet, hearth.id);
+      ifCasino(() => setWallet(r.wallet, hearth.id));
       renderFire();
       openFireDecor();
     } catch (err) { alertError(err); }
@@ -449,7 +449,7 @@ async function openFireDecor() {
     try {
       const r = await api(`/api/servers/${hearth.id}/casino/backdrops/${bd.id}`, { method: 'POST', body: {} });
       hearth.myBackdrop = r.backdrop;
-      if (typeof setWallet === 'function') setWallet(r.wallet, hearth.id);
+      ifCasino(() => setWallet(r.wallet, hearth.id));
       renderFire();
       openFireDecor();
     } catch (err) { alertError(err); }

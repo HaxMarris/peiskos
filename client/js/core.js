@@ -735,7 +735,7 @@ function connect() {
       ws.send(JSON.stringify({ type: 'voice_join', channelId: state.voice.channelId, ...voiceFlags() }));
       state.voice.toldTalking = undefined; // sitting down again starts out quiet
     }
-    casinoReconnected();
+    ifCasino(() => casinoReconnected());
     mapReconnected();
     // Dropping off ended your "is live" post; still sharing, it picks back up.
     if (state.voice?.room?.localParticipant?.isScreenShareEnabled) ws.send(JSON.stringify({ type: 'voice_live', live: true }));
@@ -1089,28 +1089,28 @@ function handleEvent(ev) {
       onFishingDock(ev);
       break;
     case 'poker':
-      onCasinoPoker(ev);
+      whenCasino(() => onCasinoPoker(ev));
       break;
     case 'case_battles':
-      onCaseBattles(ev);
+      whenCasino(() => onCaseBattles(ev));
       break;
     case 'roulette':
-      onCasinoRoulette(ev);
+      whenCasino(() => onCasinoRoulette(ev));
       break;
     case 'craps':
-      onCasinoCraps(ev);
+      whenCasino(() => onCasinoCraps(ev));
       break;
     case 'liars_dice':
-      onLiarsDice(ev);
+      whenCasino(() => onLiarsDice(ev));
       break;
     case 'casino_tournaments':
-      onCasinoTournaments(ev);
+      whenCasino(() => onCasinoTournaments(ev));
       break;
     case 'casino_tournament_missed':
-      onTourneyMissed(ev);
+      whenCasino(() => onTourneyMissed(ev));
       break;
     case 'casino_wallet':
-      setWallet(ev.wallet, ev.serverId);
+      ifCasino(() => setWallet(ev.wallet, ev.serverId)); // opening the casino fetches it anyway
       break;
     case 'casino_pet':
       onCasinoPet(ev);
@@ -1122,7 +1122,7 @@ function handleEvent(ev) {
       onCasinoSeat(ev);
       break;
     case 'slot_spin':
-      onSlotSpin(ev);
+      ifCasino(() => onSlotSpin(ev));
       break;
     case 'ring':
       onRing(ev);

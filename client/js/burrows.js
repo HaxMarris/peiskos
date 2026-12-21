@@ -305,8 +305,17 @@ document.addEventListener('click', (e) => { if (!e.target.closest('#pop-menu, #m
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSwitcher(); });
 window.addEventListener('resize', placeSwitcher);
 
+// Moving to another hearth on a computer, its rooms and chat fade in rather than swapping in one
+// frame. (Phones slide between the room list and the chat already.)
+function hearthFade() {
+  if (isPhone() || lessMotion()) return;
+  for (const el of document.querySelectorAll('.sidebar > .side-head, .sidebar > .side-scroll, .app > .chat'))
+    el.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+}
+
 async function selectServer(id, initial = false, open = null) {
   closeHome();
+  if (!initial && id !== state.serverId) hearthFade();
   const s = state.servers.get(id);
   if (!initial) showView('rooms');
   if (s) state.inDms = isDm(s);
