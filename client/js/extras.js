@@ -569,6 +569,8 @@ function renderToday(s) {
         <button type="button" class="icon-btn today-hide" title="Hide until tomorrow" aria-label="Hide until tomorrow">✕</button>
       </div>`);
   }
+  const puzzle = puzzleTodayHtml(s);
+  if (puzzle) parts.push(puzzle);
   const month = new Date().getMonth();
   if (month === 11 || month === 0) {
     const year = month === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1;
@@ -582,6 +584,7 @@ function renderToday(s) {
     const m = motd[dayNumber() % motd.length];
     window.open(state.serverUrl + m.picture, '_blank', 'noopener');
   });
+  box.querySelector('.today-puzzle')?.addEventListener('click', () => openPuzzle(s.id));
   box.querySelector('.today-review')?.addEventListener('click', (e) => openRecap(s.id, Number(e.currentTarget.dataset.year)));
 }
 
