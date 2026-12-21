@@ -249,3 +249,45 @@ test('friends fishing at the same fire see each other on the dock', async (t) =>
   await wait(100);
   assert.deepEqual(docks(A).at(-1), { type: 'fishing_dock', channelId: room.id, userId: b.user.id, status: null });
 });
+
+test('someone sitting down sees who is fishing, and friends fishing together can cheer a catch', async (t) => {
+  const a = await reg('cheer_a');
+  const b = await reg('cheer_b');
+  const c = await reg('cheer_c');
+  const hearth = (await call('/api/servers', { body: { name: 'Cheers' }, token: a.token })).data;
+  for (const x of [b, c]) await call('/api/join', { body: { inviteCode: hearth.inviteCode }, token: x.token });
+  const made = (await call(`/api/servers/${hearth.id}/channels`, { body: { name: 'Fire', kind: 'voice' }, token: a.token })).data;
+  const room = made.channels.find((ch: any) => ch.kind === 'voice');
+  const A = listen(a.token), B = listen(b.token), C = listen(c.token);
+  t.after(() => { A.ws.close(); B.ws.close(); C.ws.close(); });
+  await Promise.all([A.ready, B.ready, C.ready]);
+  const status = { pond: 'mill', hat: 'viking', rod: 'glass', phase: 'idle', bob: null };
+  const of = (x: { events: any[] }, type: string) => x.events.filter((e) => e.type === type);
+
+  A.ws.send(JSON.stringify({ type: 'voice_join', channelId: room.id }));
+  await wait(100);
+  A.ws.send(JSON.stringify({ type: 'fishing', status }));
+  await wait(100);
+  // B sits down later, without the game open, and still sees A fishing.
+  B.ws.send(JSON.stringify({ type: 'voice_join', channelId: room.id }));
+  C.ws.send(JSON.stringify({ type: 'voice_join', channelId: room.id }));
+  await wait(150);
+  assert.deepEqual(of(B, 'fishing_dock').map((e) => [e.userId, e.status.pond]), [[a.user.id, 'mill']]);
+
+  // B isn't fishing, so B's cheer goes nowhere; once B fishes too, it reaches A and only A.
+  B.ws.send(JSON.stringify({ type: 'fishing', cheer: { to: a.user.id, f: 'perch' } }));
+  await wait(100);
+  assert.equal(of(A, 'fishing_cheer').length, 0);
+  B.ws.send(JSON.stringify({ type: 'fishing', status }));
+  B.ws.send(JSON.stringify({ type: 'fishing', cheer: { to: a.user.id, f: 'perch' } }));
+  B.ws.send(JSON.stringify({ type: 'fishing', cheer: { to: c.user.id, f: 'perch' } })); // C isn't fishing
+  B.ws.send(JSON.stringify({ type: 'fishing', cheer: { to: a.user.id, f: '<b>' } })); // not a fish id
+  await wait(150);
+  assert.deepEqual(of(A, 'fishing_cheer'), [{ type: 'fishing_cheer', channelId: room.id, userId: b.user.id, f: 'perch' }]);
+  assert.equal(of(C, 'fishing_cheer').length, 0);
+
+  // Cheers are limited, so a held-down tap can't flood a friend.
+  for (let i = 0; i < 20; i++) B.ws.send(JSON.stringify({ type: 'fishing', cheer: { to: a.user.id, f: 'perch' } }));
+  await wait(150);
+  assert.ok(of(A, 'fishing_cheer').length <= 7);
+});

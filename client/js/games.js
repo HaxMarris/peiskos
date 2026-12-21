@@ -98,6 +98,8 @@ const CASINO_GAMES = {
 
 function openGamePicker() {
   const g = fireGame?.game;
+  const anglers = fishingHere().map((id) => nameOf(id, 'Someone'));
+  const anglersText = anglers.length === 1 ? `${anglers[0]} is fishing now` : anglers.length ? `${anglers.length} friends are fishing now` : '';
   const playing = g && inFireGame();
   const running = g && `
       <button type="button" class="game-pick" data-join>
@@ -113,11 +115,11 @@ function openGamePicker() {
         <span class="btn">Start</span>
       </button>`).join('')}
     </div>
-    <h3 class="game-picks-head">On your own</h3>
+    <h3 class="game-picks-head">Fishing</h3>
     <div class="game-picks">
       <button type="button" class="game-pick" data-fishing>
         <span class="game-pick-icon" aria-hidden="true">🎣</span>
-        <span class="game-pick-text"><b>Fireside Angler</b><span class="small muted">Fish five waters for 115 species, find hats in treasure chests, and leave idle rods out while you're away.</span></span>
+        <span class="game-pick-text"><b>Fireside Angler</b><span class="small muted">${anglersText ? `${escapeHtml(anglersText)}. ` : ''}Fish eleven waters, find hats in treasure chests, and leave idle rods out while you're away. Each friend fishing the same water adds 5% to your catches.</span></span>
         <span class="btn">Fish</span>
       </button>
     </div>
@@ -135,7 +137,7 @@ function openGamePicker() {
     askForGame(b.dataset.game);
   }));
   card.querySelector('[data-join]')?.addEventListener('click', () => { closeModal(); joinFireGame(); });
-  card.querySelector('[data-fishing]').onclick = () => { closeModal(); openFishing(); };
+  card.querySelector('[data-fishing]').onclick = () => { closeModal(); fishWithFriends(); };
   card.querySelectorAll('[data-casino]').forEach((b) => (b.onclick = () => {
     closeModal();
     whenCasino(() => openCasino(b.dataset.casino));

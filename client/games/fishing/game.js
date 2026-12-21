@@ -260,12 +260,12 @@ function rollCatch(f, opts, perfect) {
   const q = rollStars(opts.luck, perfect);
   const giant = t >= .98;
   const size = f.min + t * (f.max - f.min);
-  const v = f.base * (.5 + t) * STAR_MUL[q - 1] * (giant ? 3 : 1) * (1 + .04 * S.up.market) * pondBonus(f.pond) * champBoost();
+  const v = f.base * (.5 + t) * STAR_MUL[q - 1] * (giant ? 3 : 1) * (1 + .04 * S.up.market) * pondBonus(f.pond) * champBoost() * togetherBonus(opts.company);
   return { f: f.id, s: Math.round(size * 10) / 10, t: Math.round(t * 100), q, v: Math.max(1, Math.round(v)), g: giant, p: !!perfect };
 }
 function handOpts(baitId) {
   const b = BAIT[baitId] || BAIT.worms, r = rod();
-  return { luck: r.luck + .05 * S.up.luck + b.luck, size: r.size + .03 * S.up.line + b.size, likes: b.likes };
+  return { luck: r.luck + .05 * S.up.luck + b.luck, size: r.size + .03 * S.up.line + b.size, likes: b.likes, company: friendsHere().length };
 }
 function idleOpts(sl) {
   const r = rod();
@@ -856,7 +856,7 @@ function cast() {
   }
   G.phase = 'cast'; G.t0 = performance.now();
   G.bob = pondOf(S.pond).feature === 'ice' ? { x: .5, y: .775 } : { x: .5 + Math.random() * .3, y: .58 + Math.random() * .14 };
-  G.wait = (2500 + Math.random() * 4000) * rod().speed * reelF();
+  G.wait = (2500 + Math.random() * 4000) * rod().speed * reelF() * (stirred() ? .5 : 1);
   $('catchbox').innerHTML = ''; G.resultAt = 0;
   setHint('');
   updateCastBtn(); renderTop();
@@ -939,8 +939,9 @@ function hook() {
     if (perfect) addStreak(); else breakStreak();
     if (Math.random() < chestChance()) showChest(openChest());
     else {
-      const c = rollCatch(G.fish, G.opts, perfect);
-      showCatch(c, record(c, 'hand'));
+      const c = rollCatch(G.fish, G.opts, perfect), notes = record(c, 'hand');
+      if (G.opts.company) notes.push('together');
+      showCatch(c, notes);
       dock.caught = { f: c.f, s: c.s, q: c.q };
     }
     setHint('');
@@ -978,6 +979,7 @@ function showCatch(c, notes) {
   const f = FISH[c.f], tags = [];
   if (c.g) tags.push('<span class="tag gold">Giant ×3</span>');
   if (c.p) tags.push('<span class="tag green">Perfect hook</span>');
+  if (notes.includes('together')) tags.push(`<span class="tag green">Together +${Math.round((togetherBonus(G.opts.company) - 1) * 100)}%</span>`);
   if (notes.includes('new')) tags.push('<span class="tag">New species</span>');
   if (notes.includes('record')) tags.push('<span class="tag">Size record</span>');
   if (notes.includes('derbyfive')) tags.push(`<span class="tag gold">Derby: perfect fish${derby && derby.me ? `, ${derby.me.perfect} this week` : ''}</span>`);
@@ -1004,7 +1006,7 @@ function setMode(m) {
   if (m === 'map') { G.phase = 'idle'; $('meter').hidden = true; setHint(''); $('catchbox').innerHTML = ''; }
   $('mapNodes').hidden = m !== 'map'; $('mapTitle').hidden = m !== 'map';
   $('pondtag').hidden = m === 'map';
-  renderStreak();
+  renderStreak(); renderTogether();
   $('scene').setAttribute('aria-label', m === 'map' ? 'Map of waters' : 'Fishing spot. Tap or press Space to cast and hook.');
   renderMapNodes(); updateCastBtn();
 }
@@ -1264,10 +1266,72 @@ function drawScene(now) {
 // ---------- friends on the dock ----------
 // Others at the fire with the game open. Peiskos passes on what each one is doing; whoever's at
 // the same water sits on the dock with you (three fit beside you), the rest get a note in the corner.
-const dock = { others: new Map(), sent: '', sentAt: 0, caught: null };
+const dock = { others: new Map(), sent: '', sentAt: 0, caught: null, stir: null, notes: [], shown: '' };
 const COATS = [['#3d6f9a', '#2c5478'], ['#4f7a3a', '#3a5c2a'], ['#7a4a8a', '#5c3468'], ['#b08a2a', '#8a6a1a'], ['#3a8a80', '#2a6a62'], ['#a8445a', '#863244']];
 const coatOf = id => COATS[Math.abs(id) % COATS.length];
 function friendsHere() { return [...dock.others.values()].filter(o => o.status.pond === S.pond && !G.walk).slice(0, 3); }
+
+// ---------- fishing together ----------
+// Friends at the same water pay off: each one beside you (up to three) adds 5% to what your hand
+// catches sell for. When one of them lands a rare or better fish, the water's stirred up and
+// bites come twice as fast for everyone else there for 30 seconds. Friends at other waters are a tap
+// away, and a good catch can be cheered. None of it touches the leaderboard or the derby.
+const TOGETHER_STEP = .05, STIR_MS = 30000;
+const togetherBonus = n => 1 + TOGETHER_STEP * Math.min(3, n || 0);
+const stirred = () => !!dock.stir && dock.stir.pond === S.pond && performance.now() < dock.stir.until;
+/** Walks to a friend's water, if you've unlocked it. */
+function goTo(pid) {
+  const p = pondOf(pid);
+  if (!p || G.walk || (pid === S.pond && G.mode !== 'map')) return;
+  if (!S.ponds.includes(pid)) {
+    $('catchbox').innerHTML = `<div class="catch miss"><h3>${esc(p.name)} is locked</h3><div class="row" style="color:var(--muted)"><span>Unlock it on the map to fish there.</span></div></div>`;
+    G.resultAt = performance.now();
+    return;
+  }
+  setMode('map'); walkTo(pid);
+}
+const NOTE_MS = { cheer: 10000, cheered: 6000 };
+/** What's going on with friends, in the scene's corner: company, a stirred water, friends elsewhere, catches to cheer. */
+function renderTogether() {
+  const el = $('together'), now = performance.now();
+  dock.notes = dock.notes.filter(n => now - n.at < NOTE_MS[n.kind]);
+  let h = '';
+  if (G.mode !== 'map' && !G.walk) {
+    const here = friendsHere();
+    if (here.length) h += `<div class="tg">Fishing with ${here.length === 1 ? esc(here[0].name) : `${here.length} friends`} · +${Math.round((togetherBonus(here.length) - 1) * 100)}% coins</div>`;
+    if (stirred()) h += `<div class="tg stir">${esc(dock.stir.by)}'s ${esc(FISH[dock.stir.f].name)} stirred the water: faster bites</div>`;
+    const away = [...dock.others.values()].filter(o => o.status.pond !== S.pond);
+    away.slice(0, 3).forEach(o => {
+      const p = pondOf(o.status.pond), name = p ? p.name : 'another water';
+      h += p && S.ponds.includes(p.id)
+        ? `<button class="tg go" type="button" data-act="go-friend" data-id="${esc(p.id)}">${esc(o.name)} is at ${esc(name)} <b>Join</b></button>`
+        : `<div class="tg">${esc(o.name)} is at ${esc(name)}</div>`;
+    });
+    if (away.length > 3) h += `<div class="tg">+${away.length - 3} more fishing elsewhere</div>`;
+    const more = [...dock.others.values()].filter(o => o.status.pond === S.pond).length - here.length;
+    if (more > 0) h += `<div class="tg">+${more} more on this water</div>`;
+    // The newest one only: the size and stars are already over their seat, and the corner stays small.
+    const n = dock.notes[dock.notes.length - 1], f = n && FISH[n.f];
+    if (f && n.kind === 'cheered') h += `<div class="tg cheer">${esc(n.name)} cheered your ${esc(f.name)}</div>`;
+    else if (f) h += `<button class="tg cheer" type="button" data-act="cheer" data-i="${dock.notes.length - 1}" ${n.done ? 'disabled' : ''} aria-label="${n.done ? 'Cheered' : 'Cheer'} ${esc(n.name)}'s ${esc(f.name)}"><span class="r${f.r}">${esc(n.name)}'s ${esc(f.name)}</span> <b>${n.done ? 'Cheered' : 'Cheer'}</b></button>`;
+  }
+  if (h === dock.shown) return;
+  dock.shown = h; el.innerHTML = h;
+}
+function cheer(i) {
+  const n = dock.notes[i];
+  if (!n || n.done || n.kind !== 'cheer') return;
+  n.done = true;
+  toPeiskos({ kind: 'cheer', to: n.userId, f: n.f });
+  renderTogether();
+}
+/** A friend at the fire cheered one of your catches. */
+function onCheer(m) {
+  if (!FISH[m.f]) return;
+  dock.notes.push({ kind: 'cheered', name: String(m.name || 'Someone').slice(0, 24), f: m.f, at: performance.now() });
+  dock.notes = dock.notes.slice(-4);
+  renderTogether();
+}
 function dockStatus() {
   const phase = G.mode === 'map' || G.walk ? 'idle' : G.phase === 'cast' || G.phase === 'wait' ? 'wait' : G.phase === 'bite' ? 'bite' : 'idle';
   const tr = S.derby.trophy;
@@ -1327,16 +1391,16 @@ function pill(text, x, y, h, bg, fg, align) {
 const RARITY_ON_DARK = ['#d8cabd', '#8fbf7a', '#7fb6e0', '#c49ae8', '#ffc46b'];
 /** A friend's catch: the fish's name in its rarity color, then its size and stars. */
 function catchPill(f, rest, x, y, h) {
-  const col = RARITY_ON_DARK[f.r - 1], nw = ctx.measureText(f.name + ' ').width, w = nw + ctx.measureText(rest).width + 16, left = x - w / 2;
+  const col = RARITY_ON_DARK[f.r - 1], nw = ctx.measureText(f.name + ' ').width, w = nw + ctx.measureText(rest).width + 16, left = Math.max(4, Math.min(W - w - 4, x - w / 2));
   ctx.fillStyle = 'rgba(31,24,19,.88)'; ctx.beginPath(); ctx.roundRect(left, y - h / 2, w, h, h / 2); ctx.fill();
   ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.fillText(f.name + ' ', left + 8, y);
   ctx.fillStyle = '#fffaf3'; ctx.fillText(rest, left + 8 + nw, y);
 }
-/** Names under each seat, what a friend just landed, and who's fishing somewhere else. */
+/** Names under each seat, and what a friend just landed. (Who's fishing elsewhere is in the corner: renderTogether.) */
 function drawDockTags(sc, feetY) {
   const here = friendsHere();
-  if (!dock.others.size) return;
+  if (!here.length) return;
   const th = Math.max(18, sc * 10), small = `700 ${Math.round(Math.max(11, sc * 6.5))}px 'Nunito Sans', sans-serif`;
   ctx.save(); ctx.textBaseline = 'middle'; ctx.font = small;
   const tagY = Math.min(H - th / 2 - 4, feetY + H * .04);
@@ -1347,28 +1411,31 @@ function drawDockTags(sc, feetY) {
     const c = o.caught, f = c && FISH[c.f];
     if (f && performance.now() - o.caughtSeen < 5000) { ctx.font = `800 ${Math.round(Math.max(11, sc * 6))}px 'Nunito Sans', sans-serif`; catchPill(f, `· ${cm(c.s)} ${'★'.repeat(c.q)}`, fx, feetY - 62 * sc - (i % 2) * (th + 4), th); ctx.font = small; }
   });
-  // Everyone else, in the top corner.
-  const away = [...dock.others.values()].filter(o => !here.includes(o)), lines = away.slice(0, 2).map(o => o.status.pond === S.pond ? `🎣 ${o.name} is here too` : `🎣 ${o.name} is at ${pondOf(o.status.pond)?.name || 'another water'}`);
-  if (away.length > 2) lines.push(`+${away.length - 2} more fishing`);
-  ctx.font = `700 12px 'Nunito Sans', sans-serif`;
-  lines.forEach((t, i) => pill(t, W - 12, 27 + i * 30, 26, 'rgba(31,24,19,.6)', '#fffaf3', 'right'));
   ctx.restore();
 }
 function onDock(m) {
-  if (!m.status) { dock.others.delete(m.userId); return; }
-  const was = dock.others.get(m.userId), c = m.status.caught;
+  if (!m.status) { dock.others.delete(m.userId); renderTogether(); return; }
+  const was = dock.others.get(m.userId), c = m.status.caught, name = String(m.name || 'Someone').slice(0, 24), now = performance.now();
   // A catch shows for a few seconds after it comes in, once.
   const fresh = c && (!was || !was.caught || was.caught.at !== c.at);
-  dock.others.set(m.userId, { userId: m.userId, name: String(m.name || 'Someone').slice(0, 24), status: m.status,
-    caught: fresh ? c : was ? was.caught : null, caughtSeen: fresh ? performance.now() : was ? was.caughtSeen : 0 });
+  dock.others.set(m.userId, { userId: m.userId, name, status: m.status,
+    caught: fresh ? c : was ? was.caught : null, caughtSeen: fresh ? now : was ? was.caughtSeen : 0 });
+  const f = fresh && FISH[c.f];
+  if (f) {
+    // Rare or better stirs up the water they're at; that, or four stars and up, is worth a cheer.
+    if (f.r >= 3) dock.stir = { pond: m.status.pond, until: now + STIR_MS, by: name, f: c.f };
+    if (f.r >= 3 || c.q >= 4) { dock.notes.push({ kind: 'cheer', userId: m.userId, name, f: c.f, s: c.s, q: c.q, at: now }); dock.notes = dock.notes.slice(-4); }
+  }
+  renderTogether();
 }
-let lastIdleTick = 0;
+let lastIdleTick = 0, lastTogether = 0;
 function frame(now) {
   // Ask for the next frame first, so one bad frame can't stop the game for good.
   requestAnimationFrame(frame);
   try {
     if (W && H && (!lowPower || now - lastDrawn >= 30)) { lastDrawn = now; if (G.mode === 'map') drawMap(now); else drawScene(now); }
     dockTick(now);
+    if (now - lastTogether > 500) { lastTogether = now; renderTogether(); }
     if (now - lastIdleTick > 1000) { lastIdleTick = now; const r = tickIdle(Date.now()); if (r.added || r.missed) { renderNets(); if (S.tab === 'idle' && !pickingPond()) renderPane(); save(); } else renderNetsLight(); }
   } catch (err) {
     console.error('Fireside Angler frame:', err);
@@ -1544,6 +1611,8 @@ document.addEventListener('click', e => {
   if (t.dataset.sub) { S.shopTab = t.dataset.sub; renderPane(); return; }
   if (t.dataset.go) { const [a, b] = t.dataset.go.split(':'); S.tab = a; S.shopTab = b; renderTop(); renderPane(); return; }
   const a = t.dataset.act, id = t.dataset.id, i = +t.dataset.i;
+  if (a === 'go-friend') return goTo(id);
+  if (a === 'cheer') return cheer(i);
   if (a === 'rod') { const r = ROD[id]; if (!S.rods.includes(id)) { if (S.coins < r.cost) return; S.coins -= r.cost; S.rods.push(id); } S.rod = id; }
   else if (a === 'up') { const u = UPGRADES.find(x => x.id === id), c = upCost(u); if (S.coins < c || S.up[id] >= u.max) return; S.coins -= c; S.up[id]++; }
   else if (a === 'bait-buy') { const b = BAIT[id], cost = baitCost(b); if (!cost || S.coins < cost) return; S.coins -= cost; S.bait[id] = (S.bait[id] || 0) + b.pack; if (S.baitOn === 'worms') S.baitOn = id; }
@@ -1615,7 +1684,9 @@ window.addEventListener('message', e => {
   if (e.source !== peiskos()) return;
   const m = e.data;
   if (!m || typeof m !== 'object') return;
-  if (m.kind === 'init') { if (Number.isFinite(m.now)) clockSkew = m.now - Date.now(); if (m.lowPower) { lowPower = true; resize(); } start(m.save, m.theme); }
+  if (m.kind === 'init') { if (Number.isFinite(m.now)) clockSkew = m.now - Date.now(); if (m.lowPower) { lowPower = true; resize(); } start(m.save, m.theme); if (typeof m.join === 'string') goTo(m.join); }
+  else if (m.kind === 'goTo' && typeof m.pond === 'string') { if (ready) goTo(m.pond); }
+  else if (m.kind === 'cheer') onCheer(m);
   else if (m.kind === 'reload') { start(m.save); $('catchbox').innerHTML = '<div class="catch"><h3>Picked up your other device</h3><div class="row" style="color:var(--muted)"><span>You saved there more recently, so this is where you left off.</span></div></div>'; G.resultAt = performance.now(); }
   else if (m.kind === 'theme') document.documentElement.dataset.theme = m.theme;
   else if (m.kind === 'flush') flushSave();

@@ -1100,6 +1100,9 @@ function handleEvent(ev) {
     case 'fishing_dock':
       onFishingDock(ev);
       break;
+    case 'fishing_cheer':
+      onFishingCheer(ev);
+      break;
     case 'poker':
       whenCasino(() => onCasinoPoker(ev));
       break;
