@@ -31,6 +31,7 @@ import { roomsAndHearths } from './rooms.ts';
 import { customRoles } from './roles.ts';
 import { emailAddress } from './email.ts';
 import { soundboard } from './soundboard.ts';
+import { fireReactions } from './fire-reactions.ts';
 import { theater } from './theater.ts';
 import { customEmoji } from './emoji.ts';
 import { linkPreviews } from './link-previews.ts';
@@ -49,6 +50,7 @@ import { threads } from './threads.ts';
 import { login } from './login.ts';
 import { capsules } from './capsules.ts';
 import { gifts as holidayGifts } from './gifts.ts';
+import { around } from './around.ts';
 import { EVENT_REMIND_MS, hearthEvents } from './events.ts';
 import { meetup } from './meetup.ts';
 import { friendships } from './friends.ts';
@@ -461,7 +463,7 @@ export function createApp(opts: AppOptions): Server {
       groups: db.prepare('SELECT id, name FROM room_groups WHERE server_id = ? ORDER BY position, id').all(serverId),
       events: server.kind === 'burrow' ? eventsIn(serverId, viewerId) : [],
       capsules: server.kind === 'burrow' ? capsulesIn(serverId, viewerId) : [],
-      ...(server.kind === 'burrow' ? { gifts: giftsIn(serverId, viewerId) } : {}),
+      ...(server.kind === 'burrow' ? { gifts: giftsIn(serverId, viewerId), around: aroundIn(serverId, viewerId) } : {}),
       threads: threadsIn(serverId, viewerId),
       emoji: emojiOf(serverId),
       sounds: soundsOf(serverId),
@@ -1357,6 +1359,12 @@ export function createApp(opts: AppOptions): Server {
     uploader: (...a) => uploader(...a),
   });
 
+  // ---- seat reactions and poking the fire (fire-reactions.ts)
+  const reactions = fireReactions({
+    channelById, inVoice, lastActive, now, sendTo, usersInVoice,
+    timeoutLeft: (...a) => timeoutLeft(...a),
+  });
+
   // ---- listen together
 
   /** Whether someone may run things at a hearth's fires (end a clip, a movie, a song for everyone): its 'voice' permission. */
@@ -1836,6 +1844,14 @@ export function createApp(opts: AppOptions): Server {
     serverKind, statusRow, userIdle, usersInVoice,
     blocked: (...a) => blocked(...a),
     notifyPrefsOf: (...a) => notifyPrefsOf(...a),
+  });
+
+  // ---- around tonight: who's up for a fire, and one alert once enough are (around.ts)
+  const { aroundIn } = around({
+    db, inQuietHours, isMember, nameIn, notTooFast, now, online, pushTo, route, serverKind, serverMemberIds, statusRow, userIdle,
+    blocked: (...a) => blocked(...a),
+    notifyPrefsOf: (...a) => notifyPrefsOf(...a),
+    sendTo: (ids, event) => sendTo(ids, event),
   });
 
   // ---- the mentions inbox ----
@@ -2379,6 +2395,8 @@ export function createApp(opts: AppOptions): Server {
           if (inVoice.has(user.id)) lastActive.set(user.id, Date.now());
         } else if (msg.type === 'soundboard') {
           playSound(user, Number(msg.soundId));
+        } else if (msg.type === 'fire_react') {
+          reactions.handle(user, msg);
         } else if (msg.type === 'tape') {
           const fail = (err: unknown) => ws.send(JSON.stringify({ type: 'error', error: err instanceof Error ? err.message : 'Error' }));
           const at = inVoice.get(user.id);

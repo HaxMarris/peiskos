@@ -491,6 +491,21 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
       PRIMARY KEY (tournament_id, user_id)
     );
   `) },
+  // Around tonight (around.ts): who's up for a fire tonight in a hearth, until their night ends, and
+  // when the hearth last got its alert that enough people are.
+  { why: 'Around tonight', run: (db) => db.exec(`
+    CREATE TABLE around_tonight (
+      server_id  INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      until_at   INTEGER NOT NULL,
+      PRIMARY KEY (server_id, user_id)
+    );
+    CREATE TABLE around_alerts (
+      server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
+      sent_at   INTEGER NOT NULL
+    );
+  `) },
   // An invite to a call, sent as a direct message (call-invites.ts): which fire, and how to get in.
   { why: 'Call invites in direct messages', run: (db) => db.exec('ALTER TABLE messages ADD COLUMN call_invite TEXT') },
 ];

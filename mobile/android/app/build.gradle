@@ -33,6 +33,11 @@ android {
     buildTypes {
         release {
             if (keystore) signingConfig signingConfigs.release
+            // Play warns about two missing files on every upload; neither can be made here:
+            // - deobfuscation file: R8 is off, so there's no mapping and stack traces are readable.
+            // - native debug symbols: the only native code is androidx.datastore's
+            //   libdatastore_shared_counter.so, which Google ships already stripped. Setting
+            //   ndk.debugSymbolLevel was tried (PR #256) and left the bundle with no symbols.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

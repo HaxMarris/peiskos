@@ -465,7 +465,7 @@ function leaveVoice(quiet) {
   stopListen();
   stopTheater();
   stopGame();
-  stopCasino();
+  ifCasino(() => stopCasino());
   stopFishing();
   pttHeld = false;
   stopAppAudio(voice);
@@ -608,6 +608,9 @@ function renderVoiceBar() {
   const fs = fireServer();
   $('#fire-invite').classList.toggle('hidden', !fs || !!voice.joint || (isDm(fs) && !fs.group));
   for (const id of ['#fire-board', '#fire-listen', '#fire-theater']) $(id).disabled = !voice.room || !!status;
+  // Reactions go through this server, not the call, so they work while the call connects. At another
+  // server's fire, that server would have to pass them on, and it doesn't.
+  $('#fire-react').disabled = !!voice.joint;
   renderFire();
 }
 
