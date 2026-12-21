@@ -726,6 +726,7 @@ function modal(html, kind = '') {
   // another keeps the first one's opener).
   if ($('#modal').classList.contains('hidden')) modalOpener = document.activeElement;
   placeLayer('#modal');
+  resetSheet();
   $('#modal-card').className = 'modal-card' + (kind ? ' ' + kind : '');
   $('#modal-card').innerHTML = `<button type="button" class="icon-btn modal-x" data-close title="Close (Esc)" aria-label="Close">×</button>` + html;
   $('#modal').classList.remove('hidden');
@@ -740,6 +741,11 @@ function modal(html, kind = '') {
   (field ?? $('#modal-card .modal-x'))?.focus();
 }
 let modalOpener = null;
+function resetSheet() {
+  $('#modal').classList.remove('sheet-closing');
+  $('#modal').style.removeProperty('--sheet-drag');
+  $('#modal-card').style.transform = '';
+}
 
 // ---- settings pages: sections down the side, the chosen one beside them. Each section is a page
 // that opens with modal() as before; while the frame is up, modal() puts it inside the frame.
@@ -901,8 +907,10 @@ function fadeOut(el, kind = 'layer') {
 function closeModal() {
   const wasOpen = !$('#modal').classList.contains('hidden');
   settingsFrame = null;
-  fadeOut($('#modal'));
+  // A sheet swiped away has already slid off, so it doesn't fade out a second time.
+  if (!$('#modal').classList.contains('sheet-closing')) fadeOut($('#modal'));
   $('#modal').classList.add('hidden');
+  resetSheet();
   const closing = onModalClose;
   onModalClose = null;
   closing?.();

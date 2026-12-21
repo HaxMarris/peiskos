@@ -22,7 +22,7 @@ function openFishing() {
     frame.title = 'Fireside Angler';
     frame.src = 'games/fishing/index.html';
     fishing.play = { frame, hearthId, rev: 0, saving: false, pending: null };
-    $('#fishing-frame').replaceChildren(frame);
+    coverFrame($('#fishing-frame'), frame, '🎣');
   }
   if (!state.stageOpen) openStage();
   state.stageShow = 'fishing';
@@ -88,6 +88,7 @@ window.addEventListener('message', async (e) => {
       const r = await api(fishingApi(play.hearthId));
       play.rev = r.rev;
       play.frame.contentWindow?.postMessage({ kind: 'init', save: r.save, now: r.now, theme: currentTheme(), lowPower: lowPower() }, '*');
+      uncoverFrame(play.frame);
     } catch (err) {
       toast(`Couldn't open your tackle box: ${err.message}`);
       if (play === fishing.play) stopFishing();

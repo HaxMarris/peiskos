@@ -695,7 +695,7 @@ function hlContext() {
     return { key: `in${f.c.id}:${others.join(',')}:${on?.title ?? ''}`, html: `${name} · ${who}${on ? ` ${escapeHtml(on.title)} is on now.` : ''}`, label: 'Sit down', run: goToVoice };
   }
   if (near(HL_DOCK, 1.8)) return { key: `dock${!!here}`, html: `<b>The dock</b> · Fish with Fireside Angler.${joinNote}`, label: 'Start fishing', run: () => hlAtAFire(openFishing) };
-  if (near(HL_DOOR, 1.6)) return { key: `casino${!!here}`, html: `<b>Casino</b> · Hold 'em, blackjack, slots and cases.${joinNote}`, label: 'Go inside', run: () => hlAtAFire(() => openCasino()) };
+  if (near(HL_DOOR, 1.6)) return { key: `casino${!!here}`, html: `<b>Casino</b> · Hold 'em, blackjack, slots and cases.${joinNote}`, label: 'Go inside', run: () => hlAtAFire(() => whenCasino(() => openCasino())) };
   if (near({ x: 9.5, y: 25.5 }, 3.2)) return { key: 'casino-near', html: '<b>Casino</b> · Walk up the red carpet to go in.' };
   const site = campContext(campState.get(hl.serverId), hl.me.x / HL_T, hl.me.y / HL_T);
   if (site) return site;

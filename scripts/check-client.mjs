@@ -17,6 +17,10 @@ const acorn = require('acorn');
 const html = readFileSync(join(root, 'client/index.html'), 'utf8');
 const files = [...html.matchAll(/<script src="(js\/[\w.-]+\.js)"><\/script>/g)].map((m) => m[1]);
 if (!files.length) fail('No js/*.js scripts found in client/index.html');
+// The casino's scripts are listed in <template id="casino-files"> and load later, when it's needed
+// (casino-load.js). They count as loading after all the others.
+const lazyHtml = html.match(/<template id="casino-files">([\s\S]*?)<\/template>/)?.[1] ?? '';
+const lazy = new Set([...lazyHtml.matchAll(/<script src="(js\/[\w.-]+\.js)"><\/script>/g)].map((m) => m[1]));
 
 const problems = [];
 const sources = files.map((f) => readFileSync(join(root, 'client', f), 'utf8'));
@@ -92,6 +96,30 @@ asts.forEach((ast, i) => {
       for (const d of node.declarations) if (d.init && !isFn(d.init)) check(i, d.init, new Set(), null);
     } else check(i, node, new Set(), null);
   }
+});
+
+// The rest of the app may not have the casino yet, so it reaches the casino's names only inside a function
+// handed to whenCasino() or ifCasino().
+const lazyIndex = new Set(files.map((f, i) => (lazy.has(f) ? i : -1)).filter((i) => i >= 0));
+function walkAll(node, visit, parent = null) {
+  if (!node || typeof node.type !== 'string') return;
+  if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && /^(whenCasino|ifCasino)$/.test(node.callee.name)) return;
+  visit(node, parent);
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'start' || key === 'end') continue;
+    const v = node[key];
+    if (Array.isArray(v)) v.forEach((c) => walkAll(c, visit, node));
+    else if (v && typeof v.type === 'string') walkAll(v, visit, node);
+  }
+}
+asts.forEach((ast, i) => {
+  if (lazyIndex.has(i)) return;
+  walkAll(ast, (n, parent) => {
+    if (n.type !== 'Identifier' || !lazyIndex.has(declaredIn.get(n.name))) return;
+    if (parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) return;
+    if (parent?.type === 'Property' && parent.key === n && !parent.computed && !parent.shorthand) return;
+    problems.push(`${files[i]}:${n.loc.start.line}: uses "${n.name}" from ${files[declaredIn.get(n.name)]}, which loads only when the casino is needed; wrap it in whenCasino(() => ...) or ifCasino(() => ...)`);
+  });
 });
 
 // ESLint, over all the scripts together as the browser sees them.

@@ -759,7 +759,7 @@ document.addEventListener('touchstart', (e) => {
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');
   // Not on the map: a thumb holding the phone rests near the edge there, and the map has a back button.
-  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full') && !e.target.closest?.('#hearthland');
+  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full') && !e.target.closest?.('#hearthland, .modal');
   swipe = { x: t.clientX, y: t.clientY, line, header, edge, moved: false };
 }, { passive: true });
 document.addEventListener('touchmove', (e) => {
@@ -832,6 +832,61 @@ document.addEventListener('touchend', () => {
   if (s.header && Math.abs(s.dx) > 70) stepRoom(s.dx < 0 ? 1 : -1, false);
 });
 document.addEventListener('touchcancel', dropSwipe);
+
+// A phone's sheet follows a finger pulling it down, and closes when let go far enough down or with a
+// flick. Only from its top: a sheet (or a list in it) scrolled down scrolls back up first.
+let sheetDrag = null;
+$('#modal').addEventListener('touchstart', (e) => {
+  sheetDrag = null;
+  const card = $('#modal-card');
+  if (!isPhone() || e.touches.length !== 1 || !card.contains(e.target)) return;
+  if (e.target.closest('input, textarea, select, canvas, [contenteditable="true"]')) return;
+  // Not from a list scrolled down, or something that takes its own drags (the colour wheel).
+  for (let el = e.target; el && el !== card.parentElement; el = el.parentElement)
+    if (el.scrollTop > 0 || getComputedStyle(el).touchAction === 'none') return;
+  const t = e.touches[0];
+  sheetDrag = { card, x: t.clientX, y: t.clientY, dy: 0, v: 0, at: performance.now(), on: false };
+}, { passive: true });
+$('#modal').addEventListener('touchmove', (e) => {
+  const d = sheetDrag;
+  if (!d) return;
+  const t = e.touches[0];
+  if (!d.on) {
+    const dx = t.clientX - d.x;
+    const dy = t.clientY - d.y;
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) return (sheetDrag = null); // sideways: a slider or a row of tabs
+    if (dy < -4) return (sheetDrag = null); // up: scrolling the sheet
+    if (dy < 8) return;
+    d.on = true;
+    d.y = t.clientY;
+    d.card.classList.add('dragging');
+  }
+  e.preventDefault();
+  const dy = Math.max(0, t.clientY - d.y);
+  const now = performance.now();
+  d.v = (dy - d.dy) / Math.max(1, now - d.at);
+  d.dy = dy;
+  d.at = now;
+  d.card.style.transform = `translateY(${dy}px)`;
+  $('#modal').style.setProperty('--sheet-drag', Math.min(dy / d.card.offsetHeight, 1).toFixed(3));
+}, { passive: false });
+function endSheetDrag() {
+  const d = sheetDrag;
+  sheetDrag = null;
+  if (!d?.on) return;
+  d.card.classList.remove('dragging');
+  if (d.dy > Math.min(140, d.card.offsetHeight * 0.3) || (d.v > 0.5 && d.dy > 30)) {
+    haptic();
+    $('#modal').classList.add('sheet-closing'); // slides the rest of the way down (style.css), then closes
+    d.card.style.transform = 'translateY(100%)';
+    setTimeout(() => { if ($('#modal').classList.contains('sheet-closing')) closeModal(); }, 180);
+  } else {
+    d.card.style.transform = '';
+    $('#modal').style.removeProperty('--sheet-drag');
+  }
+}
+$('#modal').addEventListener('touchend', endSheetDrag);
+$('#modal').addEventListener('touchcancel', endSheetDrag);
 
 // Hold a message for a sheet of everything you can do with it: react, reply, copy, pin and the rest
 // of its ⋯ menu.

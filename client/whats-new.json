@@ -2,6 +2,15 @@
   "about": "What changed, in words for friends, newest first. Add a line to the top entry as things merge; start a new entry (the next id) after a release. Each release's notes start with the entries it adds, and the app shows people the ones they haven't seen.",
   "entries": [
     {
+      "id": 5,
+      "items": [
+        "On phones, pull a sheet down to close it. A short pull springs back.",
+        "Fire games and Fireside Angler show their name while they load, then fade in, instead of an empty panel.",
+        "Peiskos opens faster: the casino loads when you sit at a fire or open it, not when the app starts.",
+        "On a computer, switching hearths fades the rooms and chat in instead of swapping them all at once."
+      ]
+    },
+    {
       "id": 4,
       "items": [
         "Joint fires: a hearth can share a fire with a group on another Peiskos server, so both groups sit and talk together without new accounts. Both servers' admins have to turn it on first.",
