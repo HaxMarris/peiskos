@@ -34,6 +34,7 @@ go by.
 | `casino.test.mjs` | Chips, blackjack, slots, cases, the poker table, a case battle |
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |
 | `puzzle.test.mjs` | Kindling, the daily puzzle: opened from the hearth's today box, solved, the day's post in the room, a friend playing from it on a phone |
+| `ashwood.test.mjs` | Ashwood: the lobby, a friend walking on the host's trail, a swing the host lands, a drop going into the right bag on the server |
 
 ## Running them
 

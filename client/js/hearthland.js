@@ -35,7 +35,9 @@ const HL_PANT_NAMES = ['Navy', 'Denim', 'Brown', 'Grey'];
 const HL_HAIR_STYLES = [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['spiky', 'Spiky'], ['bald', 'None']];
 const HL_TOP_STYLES = [['tee', 'T-shirt'], ['hoodie', 'Hoodie'], ['jacket', 'Jacket'], ['sweater', 'Knit sweater']];
 const HL_HATS = [['none', 'None'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['straw', 'Sun hat'], ['antlers', 'Antlers'], ['crown', 'Crown']];
-const HL_HAT_COLORS = { beanie: '#c0483a', cap: '#3d5f9e', straw: '#e0c06a', antlers: '#8a6a44', crown: '#e2b03a' };
+const HL_HAT_COLORS = { beanie: '#c0483a', cap: '#3d5f9e', straw: '#e0c06a', antlers: '#8a6a44', crown: '#e2b03a', frost: '#bfe6f5' };
+// Earned, not picked: the Frost antler crown drops from Ashwood's boss (the server checks you have it).
+const HL_FROST = ['frost', 'Frost antler crown'];
 
 const hl = {
   open: false,
@@ -116,6 +118,7 @@ function hlSprite(g, look, x, y, t, { moving = false, sit = false, asleep = fals
   if (hat === 'cap') { r(c, -3, -21 + o, 6, 3); r(hlShade(c, 0.7), -4, -18 + o, 8, 1); r('#f4ead8', 0, -20 + o); }
   if (hat === 'straw') { r(c, -3, -21 + o, 6, 3); r('#8a3b22', -3, -19 + o, 6, 1); r(c, -6, -18 + o, 12, 1); r(hlShade(c, 0.8), -6, -17 + o, 12, 1); }
   if (hat === 'antlers') { r(c, -4, -22 + o, 1, 3); r(c, -6, -23 + o, 2, 1); r(c, -5, -24 + o); r(c, 3, -22 + o, 1, 3); r(c, 4, -23 + o, 2, 1); r(c, 4, -24 + o); }
+  if (hat === 'frost') { r(c, -4, -22 + o, 1, 3); r(c, -6, -23 + o, 2, 1); r(c, -5, -25 + o); r(c, 3, -22 + o, 1, 3); r(c, 4, -23 + o, 2, 1); r(c, 4, -25 + o); r('#e8fbff', -3, -20 + o, 6, 1); }
   if (hat === 'crown') { r(c, -3, -21 + o, 6, 2); r(c, -3, -22 + o); r(c, -1, -23 + o, 2, 2); r(c, 2, -22 + o); r('#d0343c', 0, -21 + o); }
 }
 /** A character with its shadow and dark outline, so it reads on any ground. */
@@ -940,14 +943,16 @@ const HL_LOOK_GROUPS = [
   { label: 'Hat', key: 'hat', pills: HL_HATS },
 ];
 
-function openLookEditor() {
+async function openLookEditor() {
   const look = { ...lookOf(state.me.id) };
+  const crown = look.hat === 'frost' || await api('/api/ashwood/save').then((s) => s.bag.includes('crown'), () => false);
+  const groups = HL_LOOK_GROUPS.map((g) => (g.key === 'hat' && crown ? { ...g, pills: [...HL_HATS, HL_FROST] } : g));
   modal(`<h2>Your look</h2>
     <p class="small muted">How you look on every hearth's map.</p>
     <div class="look-edit">
       <div class="look-preview"><div class="look-stage"><canvas id="look-canvas" width="24" height="30" role="img" aria-label="Your character"></canvas></div>
         <button type="button" class="btn secondary" id="look-shuffle">Shuffle</button></div>
-      <div class="look-opts">${HL_LOOK_GROUPS.map((g) => `<div class="look-row"><span id="look-l-${g.key}">${g.label}</span><div class="look-set" role="group" aria-labelledby="look-l-${g.key}">${
+      <div class="look-opts">${groups.map((g) => `<div class="look-row"><span id="look-l-${g.key}">${g.label}</span><div class="look-set" role="group" aria-labelledby="look-l-${g.key}">${
         (g.pills ? g.pills.map(([v, text]) => `<button type="button" class="look-pill" data-key="${g.key}" data-val="${v}">${text}</button>`)
           : g.swatches.map(([v, c, text]) => `<button type="button" class="look-sw" data-key="${g.key}" data-val="${v}" style="background:${c}" aria-label="${text}" title="${text}"></button>`)).join('')
       }</div></div>`).join('')}</div>
