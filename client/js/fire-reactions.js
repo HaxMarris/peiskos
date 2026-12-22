@@ -26,8 +26,10 @@ function openReactions(anchor) {
     b.type = 'button';
     b.className = 'react-emoji';
     b.innerHTML = emojiImg(emoji);
-    // Its tooltip is also what a screen reader says (apps.js labels icon buttons by their title).
+    // Labelled here, not left to apps.js (which copies titles a frame later): the picker focuses
+    // its first button straight away, and a screen reader reads that label then.
     b.title = `React with ${name}`;
+    b.setAttribute('aria-label', b.title);
     b.onclick = () => sendReaction({ emoji });
     pop.querySelector('.react-grid').append(b);
   }
