@@ -31,6 +31,17 @@
   .line .dot.me::before { background: var(--ember); }
   .line .dot.avg::before { width: 4px; height: 26px; border-radius: 2px; border: 0; background: var(--glow); margin-top: -5px; }
   .line .dot.avg { color: var(--glow); font-weight: 800; top: -12px; }
+  .rules { margin: 0; padding-left: 20px; line-height: 1.5; }
+  .board-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 14px; }
+  .board-head .who { display: inline-flex; align-items: center; gap: 6px; }
+  .board-head .who i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+  .board-head .who.me span { font-weight: 800; color: var(--strong); }
+  .board-head .secs { margin-left: auto; }
+  canvas.board { width: 100%; aspect-ratio: 12 / 9; border-radius: 12px; display: block; touch-action: none; }
+  canvas.board:focus-visible { outline: 3px solid var(--ember); outline-offset: 2px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; justify-content: center; }
+  .pad-btn { min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 20px; touch-action: manipulation; }
+  @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
   .error-box { border: 1.5px solid var(--bad); border-radius: 14px; padding: 12px 14px; }
   @media (max-width: 520px) { .answers { grid-template-columns: 1fr; } #ask { font-size: 22px; } }
 </style>
@@ -40,6 +51,8 @@
 <div id="say" class="sr-only" role="status"></div>
 <script src="../shared/bridge.js"></script>
 <script src="../shared/party.js"></script>
+<script src="../../js/board-art.js"></script>
+<script src="board.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

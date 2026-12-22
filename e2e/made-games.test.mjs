@@ -95,3 +95,34 @@ test('hot takes: a slider each, and the closest to the average scores', async (t
   await sees(panel(lea), 'Close to the average. +3');
   noErrors(seats);
 });
+
+test('a board game: painted in the editor, played with the arrow keys, won by a rule', async (t) => {
+  const { hearth, seats } = await fireWith(t, server.base, ['Lea', 'Sam']);
+  const [lea, sam] = seats;
+  // The editor opens on the example board; it saves as it is.
+  await lea.page.click('#fire-game');
+  await card(lea).locator('#made-new').click();
+  await card(lea).locator('#made-title').fill('Coin field');
+  await card(lea).locator('[name="made-kind"][value="board"]').check({ force: true });
+  await card(lea).locator('#mb-board').waitFor();
+  await card(lea).getByRole('button', { name: 'Make it' }).click();
+  await sees(card(lea).locator('.made-row'), /Coin field\s+Board game · by you/);
+  await lea.page.keyboard.press('Escape');
+
+  // A small one to win quickly: Sam starts next to a coin, and one point wins.
+  const tiles = ['############', '#s.........#', '#..........#', '#sc........#', ...Array(4).fill('#..........#'), '############'];
+  await call(server.base, `/api/servers/${hearth.id}/made-games`, { body: { title: 'One coin', kind: 'board', cards: { tiles, rules: [{ k: 'touch', a: 'coin', d: 'point' }, { k: 'score', n: 1, d: 'win' }], time: 0 } }, token: hearth.people[0].token });
+  await startMade(lea, 'One coin');
+  await sees(panel(lea), 'Touch a coin: gets a point, and the coin goes.');
+  await sees(panel(lea), 'First to 1 points wins.');
+  await joinGame(sam);
+  await lea.game().getByRole('button', { name: 'Start' }).click();
+  await sam.game().locator('canvas.board').waitFor();
+  await sees(sam.game().locator('#board-head'), /Lea 0.*You 0/);
+  // Lea walks away from the coin; Sam walks onto it.
+  await lea.game().locator('canvas.board').press('ArrowRight');
+  await sam.game().locator('canvas.board').press('ArrowRight');
+  await sees(panel(lea), 'Sam wins.');
+  await sees(panel(sam), 'You win.');
+  noErrors(seats);
+});

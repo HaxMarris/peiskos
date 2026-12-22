@@ -1493,6 +1493,21 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .made-card-fields input[data-f="q"], .made-card-fields input[data-f="quote"], .made-card-fields input[data-f="s"] { grid-column: 1 / -1; }
 .made-card .icon-btn { min-width: 40px; min-height: 40px; font-size: 20px; }
 .made-add { justify-content: space-between; align-items: center; }
+.made-board { display: flex; flex-direction: column; gap: 10px; }
+.mb-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.mb-tool { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 10px 4px 4px; border-radius: var(--radius-md); border: 2px solid transparent; background: var(--surface-2); color: var(--text); font-weight: 600; }
+.mb-tool canvas { width: 30px; height: 30px; border-radius: 6px; }
+.mb-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.mb-board { width: 100%; aspect-ratio: 12 / 9; border-radius: var(--radius-lg); touch-action: none; cursor: crosshair; display: block; }
+.mb-board:focus-visible { outline: 3px solid var(--moss); outline-offset: 2px; }
+.mb-under { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.mb-head { margin: 6px 0 0; font-size: 16px; }
+.mb-rules { display: flex; flex-direction: column; gap: 6px; }
+.mb-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface-2); font-weight: 600; }
+.mb-rule input { width: 4.5em; }
+.mb-rule .icon-btn { margin-left: auto; min-width: 40px; min-height: 40px; font-size: 20px; }
+.mb-adds { display: flex; flex-wrap: wrap; gap: 6px; }
+.mb-time { max-width: 260px; }
 .modal-card .game-picks-head { display: flex; align-items: center; gap: 10px; margin: 8px 0 -4px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .game-picks-head::before, .game-picks-head::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 /* Casino games: smaller tiles, two to a row. */

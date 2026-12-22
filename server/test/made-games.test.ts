@@ -131,3 +131,17 @@ test('a fire plays a made game from its own hearth, and removing it ends the gam
   a.ws.close();
   b.ws.close();
 });
+
+test('a board game needs a board this version plays, a start, and a way to win', () => {
+  const tiles = ['############', '#s...c.....#', ...Array(6).fill('#..........#'), '############'];
+  const ok = cleanCards('board', { tiles, rules: [{ k: 'touch', a: 'coin', d: 'point', x: 1 }, { k: 'score', n: 3, d: 'win' }], time: 0 }) as any;
+  assert.deepEqual(ok.rules, [{ k: 'touch', a: 'coin', d: 'point' }, { k: 'score', n: 3, d: 'win' }]);
+  assert.throws(() => cleanCards('board', { tiles: tiles.slice(1), rules: [], time: 60 }), /isn't one this version/);
+  assert.throws(() => cleanCards('board', { tiles: tiles.map((r) => r.replace('?', 'x').replace('c', 'z')), rules: [], time: 60 }), /isn't one this version/);
+  assert.throws(() => cleanCards('board', { tiles: tiles.map((r) => r.replace('s', '.')), rules: [], time: 60 }), /at least one Start/);
+  assert.throws(() => cleanCards('board', { tiles, rules: [{ k: 'touch', a: 'coin', d: 'point' }], time: 0 }), /a way to win/);
+  assert.throws(() => cleanCards('board', { tiles, rules: [{ k: 'every', a: 'player', d: 'wander' }], time: 60 }), /isn't one this version of Peiskos knows/);
+  assert.throws(() => cleanCards('board', { tiles, rules: [{ k: 'score', n: 500, d: 'win' }], time: 0 }), /1 to 99/);
+  assert.throws(() => cleanCards('board', { tiles, rules: [], time: 45 }), /time limit/);
+  assert.equal((cleanCards('board', { tiles, rules: [], time: 120 }) as any).time, 120);
+});

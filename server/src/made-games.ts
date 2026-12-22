@@ -10,7 +10,7 @@ import { HttpError, type Json } from './http.ts';
 import { MAX_MADE_CARDS, MAX_MADE_GAMES, MAX_MADE_TITLE } from './limits.ts';
 
 /** The formats, with what each card holds. */
-export const MADE_KINDS = ['quiz', 'whosaid', 'wyr', 'hottake'] as const;
+export const MADE_KINDS = ['quiz', 'whosaid', 'wyr', 'hottake', 'board'] as const;
 export type MadeKind = (typeof MADE_KINDS)[number];
 const MIN_CARDS = 3;
 
@@ -39,8 +39,52 @@ const text = (v: unknown, what: string, max: number) => {
 };
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+// A board game: a 12 by 9 board of pieces (one letter a square) and rules picked from menus.
+// The engine (client/games/maker/board.js) knows each rule; these are the only ones it takes.
+const BOARD_W = 12;
+const BOARD_H = 9;
+const PIECES = '.#clgmkds'; // empty, wall, coin, lava, flag, monster, key, door, start
+const RULES = {
+  touch: { a: ['coin', 'lava', 'flag', 'monster', 'key', 'other'], d: ['point', 'lose', 'start', 'win', 'freeze'] },
+  every: { a: ['monster', 'coin', 'lava', 'key'], d: ['wander', 'chase', 'spawn'] },
+  score: { d: ['win', 'freeze'] },
+} as const;
+const MAX_RULES = 20;
+export const BOARD_TIMES = [0, 60, 120, 180, 300];
+
+export function cleanBoard(raw: unknown): Json {
+  const b = (raw && typeof raw === 'object' ? raw : {}) as Json;
+  const tiles = Array.isArray(b.tiles) ? b.tiles : [];
+  if (tiles.length !== BOARD_H || !tiles.every((row) => typeof row === 'string' && row.length === BOARD_W && [...row].every((ch) => PIECES.includes(ch)))) {
+    throw new HttpError(400, "That board isn't one this version of Peiskos can play.");
+  }
+  const starts = tiles.join('').split('s').length - 1;
+  if (!starts) throw new HttpError(400, 'Put at least one Start on the board.');
+  if (starts > 8) throw new HttpError(400, 'A board can have up to 8 starts.');
+  const list = Array.isArray(b.rules) ? b.rules : [];
+  if (list.length > MAX_RULES) throw new HttpError(400, `A game can have up to ${MAX_RULES} rules.`);
+  const rules = list.map((r: unknown) => {
+    const rule = (r && typeof r === 'object' ? r : {}) as Json;
+    const kind = rule.k === 'touch' || rule.k === 'every' || rule.k === 'score' ? rule.k : null;
+    if (!kind) throw new HttpError(400, "One of the rules isn't one this version of Peiskos knows.");
+    const spec = RULES[kind] as { a?: readonly string[]; d: readonly string[] };
+    if (!spec.d.includes(String(rule.d)) || (spec.a && !spec.a.includes(String(rule.a)))) throw new HttpError(400, "One of the rules isn't one this version of Peiskos knows.");
+    if (kind === 'score') {
+      const n = Number(rule.n);
+      if (!Number.isInteger(n) || n < 1 || n > 99) throw new HttpError(400, 'Points in a rule go from 1 to 99.');
+      return { k: kind, n, d: rule.d };
+    }
+    return { k: kind, a: rule.a, d: rule.d };
+  });
+  const time = Number(b.time ?? 0);
+  if (!BOARD_TIMES.includes(time)) throw new HttpError(400, 'Pick a time limit from the list.');
+  if (!time && !rules.some((r) => r.d === 'win')) throw new HttpError(400, 'Add a way to win: a rule that wins, or a time limit.');
+  return { tiles, rules, time };
+}
+
 /** A format's cards, checked and tidied. Card n is counted from 1 in what people are told. */
-export function cleanCards(kind: MadeKind, raw: unknown): Json[] {
+export function cleanCards(kind: MadeKind, raw: unknown): Json[] | Json {
+  if (kind === 'board') return cleanBoard(raw);
   const list = Array.isArray(raw) ? raw : [];
   if (list.length < MIN_CARDS) throw new HttpError(400, `A game needs at least ${MIN_CARDS} cards.`);
   if (list.length > MAX_MADE_CARDS) throw new HttpError(400, `A game can have up to ${MAX_MADE_CARDS} cards.`);
@@ -102,16 +146,16 @@ export function madeGames(ctx: MadeGamesContext) {
     serverId: row.server_id,
     title: row.title,
     kind: row.kind,
-    cards: (JSON.parse(row.cards) as unknown[]).length,
+    cards: ((c) => (Array.isArray(c) ? c.length : 0))(JSON.parse(row.cards) as unknown),
     authorId: row.author_id,
     author: row.author_id === null ? 'Someone who left' : ctx.nameIn(row.server_id, row.author_id),
     mine: row.author_id === userId,
     canRemove: canRemove(row, userId),
     updatedAt: row.updated_at,
   });
-  const full = (row: Row, userId: number) => ({ ...summary(row, userId), cards: JSON.parse(row.cards) as Json[] });
+  const full = (row: Row, userId: number) => ({ ...summary(row, userId), cards: JSON.parse(row.cards) as Json[] | Json });
 
-  const insert = (serverId: number, userId: number, kind: MadeKind, title: string, cards: Json[]) => {
+  const insert = (serverId: number, userId: number, kind: MadeKind, title: string, cards: Json[] | Json) => {
     const t = ctx.now();
     const { lastInsertRowid } = db.prepare('INSERT INTO made_games (server_id, author_id, kind, title, cards, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(serverId, userId, kind, title, JSON.stringify(cards), t, t);
@@ -163,7 +207,7 @@ export function madeGames(ctx: MadeGamesContext) {
     ctx.notTooFast(user.id);
     roomFor(serverId);
     const title = serverId === row.server_id ? `${row.title.slice(0, MAX_MADE_TITLE - 7)} (copy)` : row.title;
-    return { game: full(insert(serverId, user.id, row.kind, title, JSON.parse(row.cards) as Json[]), user.id) };
+    return { game: full(insert(serverId, user.id, row.kind, title, JSON.parse(row.cards) as Json[] | Json), user.id) };
   });
 
   return {

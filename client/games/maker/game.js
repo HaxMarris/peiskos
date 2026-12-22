@@ -12,6 +12,7 @@ const FORMATS = {
   whosaid: { name: 'Who said it', seconds: 20, min: 1, how: 'Something someone said comes up. Pick who said it: faster right answers score more.' },
   wyr: { name: 'Would you rather', seconds: 15, min: 2, how: 'Pick one of two choices. Everyone on the side most people picked scores 5.' },
   hottake: { name: 'Hot takes', seconds: 25, min: 2, how: 'Say how much you agree, from 0 to 10. The closer you are to the fire\'s average, the more you score.' },
+  board: { name: 'Board game', seconds: 0, min: 1, how: 'Move with the arrow keys, W A S D or the arrows under the board.' },
 };
 const REVEAL_SECONDS = 8;
 
@@ -35,8 +36,11 @@ function draw() {
     return;
   }
   if (v.phase === 'lobby') return drawLobby();
+  if (v.phase === 'play') return drawBoardRound(v);
   if (v.phase === 'over') {
-    panel.append(el('h1', '', 'Final scores'), scoreList(v.scores, true));
+    panel.append(el('h1', '', 'Final scores'));
+    if (v.kind === 'board') panel.append(el('p', 'note', v.winner != null ? `${isMe(v.winner) ? 'You win' : `${nameOf(v.winner)} wins`}.` : 'Time\'s up. Nobody won outright.'));
+    panel.append(scoreList(v.scores, true));
     if (Peiskos.isHost) panel.append(btn('Back to the lobby', 'btn', hostLobby));
     else panel.append(el('p', 'muted small', `${nameOf(Peiskos.hostId)} can start another round.`));
     return;
@@ -115,15 +119,22 @@ function gainLine(v) {
 function drawLobby() {
   const v = view;
   const f = FORMATS[v.kind];
-  panel.append(el('h1', '', v.title), el('p', 'kind', `${f.name} · ${v.cardCount} cards · made by ${v.author}`), playerChips());
+  panel.append(el('h1', '', v.title), el('p', 'kind', `${f.name}${v.kind === 'board' ? '' : ` · ${v.cardCount} cards`} · made by ${v.author}`), playerChips());
+  if (v.rules) {
+    const ul = el('ul', 'rules');
+    for (const line of v.rules) ul.append(el('li', '', line));
+    panel.append(ul);
+  }
   panel.append(el('p', 'how muted', f.how));
   const few = Peiskos.players.length < f.min;
-  if (Peiskos.isHost) {
+  if (Peiskos.isHost && v.kind !== 'board') {
     const opts = el('div', 'opts');
     const counts = [5, 10, 20].filter((n) => n < v.cardCount).map((n) => [n, String(n)]).concat([[v.cardCount, `All ${v.cardCount}`]]);
     if (!counts.some(([n]) => n === chosen.count)) chosen.count = Math.min(10, v.cardCount);
     opts.append(...choice('optCount', 'Cards', counts, chosen.count, (n) => { chosen.count = n; }));
     panel.append(opts);
+  }
+  if (Peiskos.isHost) {
     if (few) panel.append(el('p', 'note muted', `${f.name} needs ${f.min} players. Waiting for someone to join.`));
   } else {
     panel.append(el('p', 'note muted', `Waiting for ${nameOf(Peiskos.hostId)} to start.`));
@@ -146,6 +157,7 @@ function onView(d) {
   const v = view = d.view;
   setClock(v.left, v.total);
   document.title = v.title || 'Made game';
+  if (v.phase === 'play' && before.phase === 'play') return paintBoard(v); // the board moves; the page stays
   const fresh = before.phase !== v.phase || before.index !== v.index;
   if (v.phase === 'ask' && fresh) say(`Card ${v.index + 1}. ${v.kind === 'wyr' ? `Would you rather ${v.options.join(', or ')}` : v.prompt}`);
   else if (v.phase === 'reveal' && fresh) say(gainLine(v));
@@ -160,7 +172,10 @@ let tick = 0;
 let deck = [];
 
 const setEnds = (seconds) => { G.total = seconds * 1000; G.endsAt = Date.now() + G.total; };
-const base = () => ({ title: GAME?.title ?? '', kind: GAME?.kind ?? 'quiz', cardCount: GAME?.cards.length ?? 0, author: GAME?.author ?? '' });
+const base = () => ({
+  title: GAME?.title ?? '', kind: GAME?.kind ?? 'quiz', cardCount: GAME?.cards.length ?? 0, author: GAME?.author ?? '',
+  rules: GAME?.kind === 'board' ? boardRulesText(GAME.cards) : null,
+});
 
 function hostLobby() {
   clearInterval(tick);
@@ -172,6 +187,8 @@ function hostLobby() {
 function viewFor(id) {
   const v = { phase: G.phase, scores: [...G.scores], ...base() };
   if (G.phase === 'broken') v.error = G.error;
+  if (G.phase === 'play') return Object.assign(v, boardView(), { left: Math.max(0, G.endsAt - Date.now()), total: G.total });
+  if (G.phase === 'over' && GAME?.kind === 'board') v.winner = G.winner;
   if (G.phase !== 'ask' && G.phase !== 'reveal') return v;
   Object.assign(v, { index: G.index, count: G.count, prompt: G.prompt, options: G.options, left: Math.max(0, G.endsAt - Date.now()), total: G.total });
   if (G.phase === 'ask') Object.assign(v, { answered: G.picks.size, players: Peiskos.players.length, mine: G.picks.has(id) ? G.picks.get(id) : null });
@@ -181,6 +198,7 @@ function viewFor(id) {
 
 function hostStart() {
   if (G.phase !== 'lobby' || Peiskos.players.length < FORMATS[GAME.kind].min) return;
+  if (GAME.kind === 'board') return boardStart();
   G.scores = new Map(Peiskos.players.map((p) => [p.id, 0]));
   G.count = Math.min(chosen.count, GAME.cards.length);
   G.index = -1;
@@ -265,6 +283,7 @@ function hostTick() {
 function hostMsg(from, d) {
   if (!G) return;
   if (hello(from, d)) return;
+  if (d.type === 'move') return boardMove(from, Number(d.d));
   if (d.type !== 'pick' || G.phase !== 'ask' || d.index !== G.index || G.picks.has(from)) return;
   const value = Number(d.value);
   const max = GAME.kind === 'hottake' ? 10 : G.options.length - 1;
@@ -278,6 +297,7 @@ Peiskos.on('players', (players) => {
   if (!Peiskos.isHost) { if (view.phase === 'lobby') render(); return; }
   if (!G) return;
   for (const p of players) if (!G.scores.has(p.id)) G.scores.set(p.id, 0);
+  boardPlayers(players);
   if (G.phase === 'ask' && G.picks.size && players.every((p) => G.picks.has(p.id))) return reveal();
   broadcast();
 });
