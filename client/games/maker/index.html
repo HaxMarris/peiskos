@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- The desktop app opens this from its own files, with no security headers; in a browser the server's apply too. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Made game</title>
+<link rel="stylesheet" href="../shared/game.css">
+<link rel="stylesheet" href="../shared/party.css">
+<style>
+  #ask { font-family: 'Fraunces', Georgia, serif; font-size: 26px; line-height: 1.25; color: var(--strong); text-wrap: balance; overflow-wrap: anywhere; }
+  #ask.quote::before { content: '“'; } #ask.quote::after { content: '”'; }
+  .kind { font-size: 13px; color: var(--muted); }
+  .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .answers.two .answer { min-height: 96px; font-size: 18px; text-align: center; }
+  .answer { text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface-2); color: var(--text); font-weight: 700; min-height: 56px; overflow-wrap: anywhere; }
+  @media (hover: hover) { .answer:hover:not(:disabled) { border-color: var(--ember); } }
+  .answer:disabled { opacity: 1; cursor: default; }
+  .answer.picked { border-color: var(--ember); background: rgba(240, 138, 75, .18); }
+  .answer.right { border-color: var(--good); background: rgba(143, 191, 122, .25); }
+  .answer.wrong { border-color: var(--bad); background: rgba(232, 105, 94, .18); }
+  .answer .who { display: block; font-weight: 400; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .answer .n { display: block; font-size: 13px; color: var(--glow); margin-top: 4px; }
+  .scale { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
+  .scale input { width: 100%; accent-color: var(--ember); min-height: 44px; }
+  .scale-val { text-align: center; font-family: 'Fraunces', Georgia, serif; font-size: 40px; color: var(--strong); line-height: 1; }
+  .line { position: relative; height: 56px; margin: 8px 14px 0; border-top: 2px solid var(--line); }
+  .line .dot { position: absolute; top: -9px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .line .dot::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--surface-2); border: 2px solid var(--ember); }
+  .line .dot.me::before { background: var(--ember); }
+  .line .dot.avg::before { width: 4px; height: 26px; border-radius: 2px; border: 0; background: var(--glow); margin-top: -5px; }
+  .line .dot.avg { color: var(--glow); font-weight: 800; top: -12px; }
+  .error-box { border: 1.5px solid var(--bad); border-radius: 14px; padding: 12px 14px; }
+  @media (max-width: 520px) { .answers { grid-template-columns: 1fr; } #ask { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="screen"><div class="panel wide" id="panel"></div></div>
+<div id="say" class="sr-only" role="status"></div>
+<script src="../shared/bridge.js"></script>
+<script src="../shared/party.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

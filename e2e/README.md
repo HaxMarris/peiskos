@@ -18,6 +18,7 @@ go by.
 | `fire-event.test.mjs` | An event on now at a fire: the lights and banner, a seat kept for someone going, the sidebar saying where it's on |
 | `meetup.test.mjs` | An event with a meeting place: sharing where you are on the way, others seeing how far off, sharing turning off on arrival |
 | `capsules.test.mjs` | A time capsule sealed from the + menu with a photo, then opened at the fire for everyone sitting there |
+| `made-games.test.mjs` | Made games: a quiz written in the game picker, played by two, removed by the host mid-game; hot takes with a slider each |
 | `party-games.test.mjs` | Same Page (and its result reaching the league), Odd One Out, Fireside Trivia |
 | `hearthland.test.mjs` | The hearth map: walking into a fire's ring joins its call and out leaves, Sit down and back, a new look showing for others |
 | `fishing.test.mjs` | Fishing together: a friend at the fire seeing who's fishing and joining them, the shared dock's bonus, a good catch stirring up the water and being cheered |

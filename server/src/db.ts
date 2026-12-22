@@ -527,6 +527,20 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
   `) },
   // An invite to a call, sent as a direct message (call-invites.ts): which fire, and how to get in.
   { why: 'Call invites in direct messages', run: (db) => db.exec('ALTER TABLE messages ADD COLUMN call_invite TEXT') },
+  // Games friends make for the fire (made-games.ts): a format and its cards (JSON), kept in the hearth.
+  { why: 'Made games', run: (db) => db.exec(`
+    CREATE TABLE made_games (
+      id         INTEGER PRIMARY KEY,
+      server_id  INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+      author_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      kind       TEXT NOT NULL,
+      title      TEXT NOT NULL,
+      cards      TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX made_games_by_hearth ON made_games (server_id, updated_at);
+  `) },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

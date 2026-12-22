@@ -16,3 +16,7 @@ export const MAX_SOUNDS = 30;
 
 /** One emoji character (or a flag), as a reaction or a status may use. */
 export const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+// Made games (made-games.ts): how many a hearth keeps, how many cards one has, and its name.
+export const MAX_MADE_GAMES = 100;
+export const MAX_MADE_CARDS = 200;
+export const MAX_MADE_TITLE = 40;

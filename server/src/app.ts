@@ -57,6 +57,7 @@ import { friendships } from './friends.ts';
 import { listenTogether } from './listen.ts';
 import { listenNearby } from './listen-nearby.ts';
 import { fireGames } from './games.ts';
+import { madeGames } from './made-games.ts';
 import { casino, type CasinoContext } from './casino.ts';
 import { fireTapes, type TapeOptions } from './tapes.ts';
 import { fishing, fishingDock } from './fishing.ts';
@@ -1454,6 +1455,17 @@ export function createApp(opts: AppOptions): Server {
       const serverId = channelById(channelId)?.serverId;
       if (serverId !== undefined) camping.gameEnded(serverId, players, ms);
     },
+    madeGame: (channelId, id) => {
+      const serverId = channelById(channelId)?.serverId;
+      return serverId === undefined ? null : made.forHearth(serverId, id);
+    },
+  });
+  // Games friends make (made-games.ts), played at the fire by the engine page.
+  const made = madeGames({
+    db, route, isMember, can, nameIn, notTooFast, now,
+    isBurrow: (serverId) => isBurrow(serverId),
+    audit: (...a) => audit(...a),
+    removed: (id) => games.endMade(id),
   });
   const dock = fishingDock({ inVoice, usersInVoice, sendTo });
 

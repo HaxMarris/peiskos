@@ -54,10 +54,19 @@ const FIRE_GAMES = {
     maxPlayers: 16,
     blurb: 'One big page everyone at the fire draws on together. Save it as a picture when you\'re done.',
   },
+  // Plays the games friends make (made-games.js); it's listed under "Made in this hearth", not here.
+  maker: {
+    title: 'Made game',
+    icon: '🧩',
+    maxPlayers: 12,
+    blurb: '',
+    made: true,
+  },
 };
 const gameMax = (name) => FIRE_GAMES[name]?.maxPlayers ?? 4;
 // What a game's page may ask Peiskos's server for, on its player's behalf (games can't reach the network themselves).
-const GAME_API = [/^\/api\/trivia\/(categories\?serverId=\d+|round)$/, /^\/api\/servers\/\d+\/(trivia(\/\d+)?|game-words)$/];
+// A pair is a path and the one method it may use.
+const GAME_API = [/^\/api\/trivia\/(categories\?serverId=\d+|round)$/, /^\/api\/servers\/\d+\/(trivia(\/\d+)?|game-words)$/, [/^\/api\/made-games\/\d+$/, 'GET']];
 
 let fireGame = null; // { channelId, game: { name, hostId, players, since } } at your fire
 let gamePlay = null; // { name, frame, queue, snapshot, busy } while you're playing, on this device
@@ -68,7 +77,7 @@ let gameAsk = null; // the latest ask, so an older one's timeout leaves a newer 
 const sendGame = (msg) => state.ws?.readyState === WebSocket.OPEN && state.ws.send(JSON.stringify({ type: 'game', ...msg }));
 
 /** Asks to start (or join) a game. It opens once Peiskos says you're in; turned down, or no answer, and the ask is over. */
-function askForGame(name) {
+function askForGame(name, made) {
   if (state.ws?.readyState !== WebSocket.OPEN) return toast("You're not connected right now, so the game can't start. Try again once you're back.");
   const ask = {};
   gameAsk = ask;
@@ -81,11 +90,14 @@ function askForGame(name) {
   unconfirmed.set(nonce, (err) => { over(); toast(err.message); });
   setTimeout(() => { unconfirmed.delete(nonce); if (gamePhase.is('asking')) over(); }, 15000);
   gamePhase.to('asking');
-  sendGame({ action: 'start', game: name, nonce }); // joins, or moves your game to this device
+  sendGame({ action: 'start', game: name, made, nonce }); // joins, or moves your game to this device
   renderGamePanel();
 }
 const inFireGame = () => !!fireGame?.game?.players.includes(state.me?.id);
 const gamePlayers = (g) => g.players.map((id) => ({ id, name: nameOf(id, 'Player') }));
+/** What a running game is called and shown with: a made game goes by its own name. */
+const gameTitle = (g) => (g.made ? g.made.title : FIRE_GAMES[g.name]?.title ?? 'A game');
+const gameIcon = (g) => (g.made ? MADE_ICONS[g.made.kind] ?? '🧩' : FIRE_GAMES[g.name]?.icon ?? '🎲');
 
 // The casino's games (casino.js) sit in their own part of the picker: play chips, not a match.
 const CASINO_GAMES = {
@@ -103,18 +115,19 @@ function openGamePicker() {
   const playing = g && inFireGame();
   const running = g && `
       <button type="button" class="game-pick" data-join>
-        <span class="game-pick-icon" aria-hidden="true">${FIRE_GAMES[g.name]?.icon ?? '🎲'}</span>
-        <span class="game-pick-text"><b>${FIRE_GAMES[g.name]?.title ?? 'A game'}</b><span class="small muted">Started by ${g.hostId === state.me.id ? 'you' : escapeHtml(nameOf(g.hostId))} · ${g.players.length} of ${gameMax(g.name)} playing</span></span>
+        <span class="game-pick-icon" aria-hidden="true">${gameIcon(g)}</span>
+        <span class="game-pick-text"><b>${escapeHtml(gameTitle(g))}</b><span class="small muted">Started by ${g.hostId === state.me.id ? 'you' : escapeHtml(nameOf(g.hostId))} · ${g.players.length} of ${gameMax(g.name)} playing</span></span>
         <span class="btn">${playing ? 'Open' : 'Join'}</span>
       </button>`;
   modal(`<h2>Play a game together</h2>
-    <div class="game-picks">${running || Object.entries(FIRE_GAMES).map(([name, f]) => `
+    <div class="game-picks">${running || Object.entries(FIRE_GAMES).filter(([, f]) => !f.made).map(([name, f]) => `
       <button type="button" class="game-pick" data-game="${name}">
         <span class="game-pick-icon" aria-hidden="true">${f.icon}</span>
         <span class="game-pick-text"><b>${f.title}</b><span class="small muted">${f.blurb}</span></span>
         <span class="btn">Start</span>
       </button>`).join('')}
     </div>
+    ${madePicksHtml(!!running)}
     <h3 class="game-picks-head">Fishing</h3>
     <div class="game-picks">
       <button type="button" class="game-pick" data-fishing>
@@ -137,6 +150,7 @@ function openGamePicker() {
     askForGame(b.dataset.game);
   }));
   card.querySelector('[data-join]')?.addEventListener('click', () => { closeModal(); joinFireGame(); });
+  fillMadePicks(card, roomById(fireGame?.channelId ?? state.voice?.channelId)?.s.id);
   card.querySelector('[data-fishing]').onclick = () => { closeModal(); fishWithFriends(); };
   card.querySelectorAll('[data-casino]').forEach((b) => (b.onclick = () => {
     closeModal();
@@ -166,10 +180,11 @@ function onGameState(ev) {
   fireGame = { channelId: ev.channelId, game: ev.game };
   const g = ev.game;
   if (!g) {
-    if (gamePlay) toast(before && before.hostId !== state.me.id ? `${nameOf(before.hostId)} ended the game.` : 'The game ended.');
+    if (gamePlay && ev.removed) toast('That game was removed from the hearth, so it ended.');
+    else if (gamePlay) toast(before && before.hostId !== state.me.id ? `${nameOf(before.hostId)} ended the game.` : 'The game ended.');
     closeGame();
   } else if (!before || before.since !== g.since) {
-    if (g.hostId !== state.me.id) fireNote(`${nameOf(g.hostId)} started ${FIRE_GAMES[g.name]?.title ?? 'a game'}`);
+    if (g.hostId !== state.me.id) fireNote(`${nameOf(g.hostId)} started ${gameTitle(g)}`);
   }
   if (g && inFireGame()) {
     if (gamePlay) postToGame({ kind: 'players', hostId: g.hostId, players: gamePlayers(g) });
@@ -212,13 +227,14 @@ function loadGame(name) {
   closeGame();
   const frame = document.createElement('iframe');
   frame.className = 'game-iframe';
-  frame.title = FIRE_GAMES[name]?.title ?? 'Game';
+  const g = fireGame?.game?.name === name ? fireGame.game : { name };
+  frame.title = gameTitle(g);
   frame.src = `games/${name}/index.html`;
   frame.allow = 'fullscreen';
   gamePlay = { name, frame, queue: [], snapshot: null, busy: false };
   gameAsk = null;
   gamePhase.to('loading');
-  coverFrame($('#game-frame'), frame, FIRE_GAMES[name]?.icon ?? '🎲');
+  coverFrame($('#game-frame'), frame, gameIcon(g));
   $('#game-view-title').textContent = frame.title;
   showGame();
 }
@@ -277,7 +293,7 @@ window.addEventListener('message', (e) => {
     // The page loads again when it moves between windows (popping out); the host's game picks up
     // where it left off from the last snapshot it gave.
     const hearthId = roomById(fireGame.channelId)?.s.id ?? null;
-    gamePlay.frame.contentWindow.postMessage({ kind: 'init', me: { id: state.me.id, name: nameOf(state.me.id, 'Player') }, hostId: g.hostId, players: gamePlayers(g), resume: gamePlay.snapshot, serverId: hearthId, lowPower: lowPower() }, '*');
+    gamePlay.frame.contentWindow.postMessage({ kind: 'init', me: { id: state.me.id, name: nameOf(state.me.id, 'Player') }, hostId: g.hostId, players: gamePlayers(g), resume: gamePlay.snapshot, serverId: hearthId, made: g.made?.id ?? null, lowPower: lowPower() }, '*');
     for (const q of gamePlay.queue.splice(0)) postToGame(q);
   } else if (m.kind === 'send') {
     if (m.to === 'all' || Number.isInteger(m.to)) sendGame({ action: 'send', to: m.to, data: m.data });
@@ -293,7 +309,7 @@ window.addEventListener('message', (e) => {
     const reply = (out) => { frame.contentWindow?.postMessage({ kind: 'api-result', id: m.id, ...out }, '*'); };
     const path = String(m.path ?? '');
     const method = ['GET', 'POST', 'PUT', 'DELETE'].includes(m.method) ? m.method : 'GET';
-    if (!GAME_API.some((re) => re.test(path))) return reply({ error: "Games can't ask for that" });
+    if (!GAME_API.some((a) => (Array.isArray(a) ? a[0].test(path) && a[1] === method : a.test(path)))) return reply({ error: "Games can't ask for that" });
     api(path, { method, body: m.body && typeof m.body === 'object' ? m.body : undefined })
       .then((data) => reply({ data }), (err) => reply({ error: err.message }));
   } else if (m.kind === 'save') {
@@ -313,11 +329,10 @@ function renderGamePanel() {
   $('#fire-game').classList.toggle('on', !!g);
   $('#game-panel').classList.toggle('hidden', !g);
   if (!g) return;
-  const info = FIRE_GAMES[g.name] ?? { title: 'A game', icon: '🎲' };
   const max = gameMax(g.name);
   const playing = inFireGame();
-  $('#game-panel-icon').textContent = info.icon;
-  $('#game-panel-title').textContent = info.title;
+  $('#game-panel-icon').textContent = gameIcon(g);
+  $('#game-panel-title').textContent = gameTitle(g);
   $('#game-panel-sub').textContent = `Started by ${g.hostId === state.me.id ? 'you' : nameOf(g.hostId)} · ${g.players.length} of ${max} playing`;
   const open = $('#game-panel-open');
   const asking = gamePhase.is('asking');
