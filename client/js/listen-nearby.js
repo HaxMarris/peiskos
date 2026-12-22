@@ -35,7 +35,7 @@ function nearbyGap(f) {
 /** Whether you could listen to this map fire from `range` tiles out, apart from how far you are. */
 function nearbyOk(f, now) {
   const c = f.c;
-  return state.voiceEnabled && !lowPower() && !document.hidden && !state.voice?.deafened
+  return state.voiceEnabled && !lowPower() && !document.hidden && !state.voice?.deafened && !hl.inside
     && c.id !== state.voice?.channelId && c.listenNearby !== false && !c.privateFire && !c.voiceJoint
     // Someone there not heard through the map call already (an older app, or joined from the list).
     && (c.voiceUsers ?? []).some((id) => id !== state.me.id && !inMapCall(id))

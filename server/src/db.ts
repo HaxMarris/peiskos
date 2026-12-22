@@ -535,6 +535,21 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
   `) },
   // A private fire (hearthland.ts): nobody on the map hears it, and the people at it hear only each other.
   { why: 'Private fires', run: (db) => db.exec('ALTER TABLE channels ADD COLUMN private_fire INTEGER NOT NULL DEFAULT 0') },
+  // Members' cabins on the hearth map (cabins.ts): where (a plot in the layout, or nowhere for now), the outside and the furniture.
+  { why: 'Cabins', run: (db) => db.exec(`
+    CREATE TABLE cabins (
+      id INTEGER PRIMARY KEY,
+      server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      x INTEGER,
+      y INTEGER,
+      outside TEXT NOT NULL,
+      inside TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE (server_id, owner_id),
+      UNIQUE (server_id, x, y)
+    );
+  `) },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

@@ -3076,6 +3076,7 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .hearthland.editing #map-canvas { cursor: crosshair; }
 .map-tools { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: rgba(24, 17, 12, .92); color: #fbf4ec; box-shadow: 0 6px 22px rgba(0,0,0,.3); }
 .map-tools[hidden] { display: none; }
+.map-tools:not([hidden]) ~ .map-hint { display: none; }
 .map-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .map-tools-title { margin: 0 6px 0 0; font-size: 15px; font-weight: 800; color: var(--glow); }
 .map-tools-group { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(255,255,255,.08); }
@@ -3090,6 +3091,12 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .map-tools select { min-height: 36px; padding: 2px 8px; border-radius: 8px; border: 1px solid rgba(251,244,236,.3); background: #2c211a; color: #fbf4ec; font: inherit; font-size: 14px; }
 .map-tools-end { display: flex; gap: 6px; margin-left: auto; }
 .map-tools-hint { margin: 0; font-size: 12.5px; color: #e4d6c6; }
+.map-tools-label { margin: 0 2px 0 6px; font-size: 12.5px; font-weight: 700; color: #e4d6c6; }
+.map-tools .map-swatch { width: 38px; min-height: 38px; padding: 0; display: grid; place-items: center; }
+.map-tools .map-swatch i { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0,0,0,.45); }
+.map-tools .map-swatch.on { background: rgba(255,255,255,.1); border: 2px solid #f8e3c8; color: inherit; }
+.map-tools input { min-height: 36px; width: 180px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(251,244,236,.3); background: #2c211a; color: #fbf4ec; font: inherit; font-size: 15px; font-weight: 400; }
+.map-tools input:focus-visible { outline: 3px solid var(--glow); outline-offset: 1px; }
 @media (max-width: 760px) {
   .map-tools { left: 6px; right: 6px; bottom: 6px; padding: 8px; gap: 6px; }
   .map-tools-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }

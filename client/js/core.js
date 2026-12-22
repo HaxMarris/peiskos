@@ -1011,6 +1011,9 @@ function handleEvent(ev) {
     case 'map_talk':
       onMapEvent(ev);
       break;
+    case 'cabins':
+      onCabinsEvent(ev);
+      break;
     case 'camp':
       onCampEvent(ev);
       break;

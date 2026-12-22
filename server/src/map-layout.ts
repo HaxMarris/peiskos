@@ -7,7 +7,7 @@ export const MAP_SIZES = { minW: 44, maxW: 96, minH: 30, maxH: 64 } as const;
 /** Things that stand in one place on the standard map; a layout moves them by whole tiles. The boat moves with the lake. */
 export const PLACES = ['lake', 'lodge', 'casino', 'tree', 'woodpile', 'cabin', 'garden', 'sauna', 'tower', 'flag'] as const;
 /** Pieces a layout can put down anywhere, one per tile. */
-export const ITEM_KINDS = ['tree', 'pine', 'rock', 'bush', 'flowers', 'lantern', 'bench', 'fence'] as const;
+export const ITEM_KINDS = ['tree', 'pine', 'rock', 'bush', 'flowers', 'lantern', 'bench', 'fence', 'plot'] as const;
 export const MAX_ITEMS = 4000;
 
 type Place = (typeof PLACES)[number];

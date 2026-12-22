@@ -20,6 +20,7 @@ go by.
 | `capsules.test.mjs` | A time capsule sealed from the + menu with a photo, then opened at the fire for everyone sitting there |
 | `party-games.test.mjs` | Same Page (and its result reaching the league), Odd One Out, Fireside Trivia |
 | `hearthland.test.mjs` | The hearth map: walking into a fire's ring joins its call and out leaves, Sit down and back, a new look showing for others |
+| `cabins.test.mjs` | Cabins: a plot from the camp editor, claimed at its door, furnished inside, a new outside, a friend seeing it and visiting |
 | `map-call.test.mjs` | The map call: Talk on the map, someone at a fire in it too, who may have its key, a private fire taking its people out of it |
 | `map-editor.test.mjs` | The camp editor: dragging the lodge, a path, a rock, Undo, a bigger map, a friend seeing it saved, Start over, the keyboard, the lake refusing a building, a fire taken off and put back, Cancel asking first |
 | `fishing.test.mjs` | Fishing together: a friend at the fire seeing who's fishing and joining them, the shared dock's bonus, a good catch stirring up the water and being cheered |
