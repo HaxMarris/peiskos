@@ -71,7 +71,7 @@ function defaultLook(userId) {
   const next = (n) => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return h % n; };
   return {
     skin: next(HL_SKINS.length), hairStyle: HL_HAIR_STYLES[next(4)][0], hair: next(HL_HAIR.length),
-    top: HL_TOP_STYLES[next(HL_TOP_STYLES.length)][0], topColor: next(HL_TOPS.length), pants: next(HL_PANTS.length), hat: 'none',
+    top: HL_TOP_STYLES[next(HL_TOP_STYLES.length)][0], topColor: next(HL_TOPS.length), pants: next(HL_PANTS.length), hat: 'none', pet: 'none',
   };
 }
 function lookOf(userId) {
@@ -936,7 +936,7 @@ function hlFrame(now) {
   hl.frame = requestAnimationFrame(hlFrame);
   // Low resource mode: 20 frames a second while anyone moves, 2 while the map only flickers.
   if (lowPower()) {
-    const busy = hl.keys.size || hl.route.length || [...hl.walkers.values()].some((p) => Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.5);
+    const busy = hl.keys.size || hl.route.length || [...hl.walkers.values()].some((p) => Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.5) || petsBusy();
     if (now - (hl.last || 0) < (busy ? 48 : 500)) return;
   }
   const dt = Math.min(0.05, (now - (hl.last || now)) / 1000);
@@ -1044,7 +1044,11 @@ function hlFrame(now) {
   for (const [id, p] of hl.walkers) if (p.inside == null) people.push({ id, x: p.x, y: p.y, moving: p.moving });
   for (const f of fires) for (const p of hlSeated(f)) people.push({ ...p, sit: true });
   people.sort((a, b) => a.y - b.y);
-  for (const p of people) { p.asleep = hlAway(p.id); hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit, asleep: p.asleep }); }
+  // Pets follow whoever is walking (pets.js); people sitting at a fire keep theirs by the seat.
+  petsStep(people.filter((p) => !p.sit), dt);
+  const drawn = people.map((p) => ({ y: p.y, d: () => { p.asleep = hlAway(p.id); hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit, asleep: p.asleep }); } }));
+  petsDraw(wg, drawn, t);
+  drawn.sort((a, b) => a.y - b.y).forEach((x) => x.d());
 
   if (hl.night && !mapEd.on) {
     const lg = w.light.getContext('2d');
@@ -1160,14 +1164,16 @@ const HL_LOOK_GROUPS = [
   { label: 'Top color', key: 'topColor', swatches: HL_TOPS.map((c, i) => [i, c, HL_TOP_NAMES[i]]) },
   { label: 'Pants', key: 'pants', swatches: HL_PANTS.map((c, i) => [i, c, HL_PANT_NAMES[i]]) },
   { label: 'Hat', key: 'hat', pills: HL_HATS },
+  { label: 'Pet', key: 'pet', pills: HL_PET_PICKS },
 ];
 
 function openLookEditor() {
-  const look = { ...lookOf(state.me.id) };
+  const look = { pet: 'none', ...lookOf(state.me.id) };
+  const casinoPet = state.servers.get(hl.serverId)?.members?.find((m) => m.id === state.me.id)?.pet;
   modal(`<h2>Your look</h2>
-    <p class="small muted">How you look on every hearth's map.</p>
+    <p class="small muted">How you look on every hearth's map.${casinoPet && PIXEL_ART[casinoPet] ? ` Your ${escapeHtml(FIRE_ITEM_NAMES[casinoPet].replace(/^An? /, '').toLowerCase())} from the casino follows you on this hearth's map in place of your pet.` : ''}</p>
     <div class="look-edit">
-      <div class="look-preview"><div class="look-stage"><canvas id="look-canvas" width="24" height="30" role="img" aria-label="Your character"></canvas></div>
+      <div class="look-preview"><div class="look-stage"><canvas id="look-canvas" width="36" height="30" role="img" aria-label="Your character"></canvas></div>
         <button type="button" class="btn secondary" id="look-shuffle">Shuffle</button></div>
       <div class="look-opts">${HL_LOOK_GROUPS.map((g) => `<div class="look-row"><span id="look-l-${g.key}">${g.label}</span><div class="look-set" role="group" aria-labelledby="look-l-${g.key}">${
         (g.pills ? g.pills.map(([v, text]) => `<button type="button" class="look-pill" data-key="${g.key}" data-val="${v}">${text}</button>`)
@@ -1181,7 +1187,8 @@ function openLookEditor() {
     for (const b of card.querySelectorAll('[data-key]')) b.setAttribute('aria-pressed', String(String(look[b.dataset.key]) === b.dataset.val));
     const c = $('#look-canvas'), g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
-    hlPerson(g, look, 12, 28, 0);
+    hlPerson(g, look, 14, 28, 0);
+    if (HL_PETS[look.pet]) g.drawImage(petSprite(look.pet, 0, true), 20, 28 - petSprite(look.pet, 0, true).height + 1);
   };
   card.querySelectorAll('[data-key]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.key;

@@ -246,6 +246,8 @@ function cabinFrame(t, dt) {
   for (const [id, p] of hl.walkers) if (p.inside === c.id) people.push({ id, x: p.x, y: p.y, moving: p.moving });
   const drawn = list.filter((it) => !CABIN_FURN[it.k]?.wall && !CABIN_FURN[it.k]?.flat).map((it) => ({ y: (it.y + CABIN_FURN[it.k].h - 0.1) * T, d: () => drawFurniture(ctx, it) }));
   for (const p of people) drawn.push({ y: p.y, d: () => hlPerson(ctx, lookOf(p.id), p.x, p.y, t, { moving: p.moving, asleep: hlAway(p.id) }) });
+  petsStep(people, dt);
+  petsDraw(ctx, drawn, t);
   drawn.sort((a, b) => a.y - b.y).forEach((x) => x.d());
   cabinDecorOverlay(ctx, list);
   // Names over everyone, in screen pixels.

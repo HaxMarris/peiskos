@@ -31,8 +31,10 @@ export const LOOK_PARTS = {
   hairStyle: ['short', 'long', 'bun', 'spiky', 'bald'],
   top: ['tee', 'hoodie', 'jacket', 'sweater'],
   hat: ['none', 'beanie', 'cap', 'straw', 'antlers', 'crown'],
+  // The free pets that follow you on the map. A casino pet out in a hearth follows you there instead.
+  pet: ['none', 'cat', 'dog', 'fox', 'bunny', 'axolotl', 'owl'],
 } as const;
-export type Look = { skin: number; hair: number; topColor: number; pants: number; hairStyle: string; top: string; hat: string };
+export type Look = { skin: number; hair: number; topColor: number; pants: number; hairStyle: string; top: string; hat: string; pet: string };
 
 /** A look sent by an app, with every part checked; anything off is refused rather than guessed at. */
 export function cleanLook(raw: unknown): Look {
@@ -43,12 +45,14 @@ export function cleanLook(raw: unknown): Look {
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= LOOK_PARTS[k]) throw new HttpError(400, "That look has a part Peiskos doesn't know");
     return v as number;
   };
-  const word = (k: 'hairStyle' | 'top' | 'hat') => {
+  const word = (k: 'hairStyle' | 'top' | 'hat' | 'pet') => {
     const v = r[k];
     if (typeof v !== 'string' || !(LOOK_PARTS[k] as readonly string[]).includes(v)) throw new HttpError(400, "That look has a part Peiskos doesn't know");
     return v;
   };
-  return { skin: num('skin'), hair: num('hair'), topColor: num('topColor'), pants: num('pants'), hairStyle: word('hairStyle'), top: word('top'), hat: word('hat') };
+  return { skin: num('skin'), hair: num('hair'), topColor: num('topColor'), pants: num('pants'), hairStyle: word('hairStyle'), top: word('top'), hat: word('hat'),
+    // Looks saved before pets, and older apps, have none.
+    pet: r.pet === undefined ? 'none' : word('pet') };
 }
 
 /** A saved look from the database, or null if there's none (or it no longer checks out). */
