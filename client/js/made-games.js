@@ -4,7 +4,7 @@
 // games/maker/, plays every made game the way the other fire games run: whoever starts it hosts.
 // Whoever made a game can change it; its maker, the host and moderators can remove it.
 
-const MADE_ICONS = { quiz: '❓', whosaid: '💬', wyr: '⚖️', hottake: '🌶️', board: '🗺️' };
+const MADE_ICONS = { quiz: '❓', whosaid: '💬', wyr: '⚖️', hottake: '🌶️', board: '🗺️', code: '⌨️' };
 const MADE_KINDS = {
   quiz: {
     title: 'Quiz',
@@ -32,9 +32,16 @@ const MADE_KINDS = {
   },
   // Not cards: a board and rules (made-board.js).
   board: { title: 'Board game', how: 'Paint a board, then pick what happens when players touch things.' },
+  // Not cards: one web page of the maker's own HTML and JavaScript (games/maker/code.js runs it).
+  code: {
+    title: 'Code',
+    how: 'Write the game as one web page. It runs sealed off: no internet, no files from elsewhere, nothing of anyone\'s Peiskos. It talks to the other players through Peiskos (see the example).',
+  },
 };
+// A small working game to start from.
+const MADE_CODE_STARTER = "<!DOCTYPE html>\n<html>\n<body style=\"font: 18px sans-serif; background: #1c1612; color: #eadfd3; text-align: center; padding: 24px\">\n<h1>Tap race</h1>\n<p id=\"info\">Waiting\u2026</p>\n<button id=\"tap\" style=\"font-size: 28px; padding: 20px 40px\">Tap!</button>\n<ul id=\"scores\" style=\"list-style: none; padding: 0\"></ul>\n<script>\n// The host's copy keeps score. Everyone else sends their taps to it.\nconst GOAL = 30;\nlet scores = {};\nlet winner = null;\n\nfunction show() {\n  document.getElementById('info').textContent = winner ? winner + ' wins!' : 'First to ' + GOAL + ' taps wins.';\n  document.getElementById('scores').innerHTML = '';\n  for (const p of Peiskos.players) {\n    const li = document.createElement('li');\n    li.textContent = p.name + ': ' + (scores[p.id] || 0);\n    document.getElementById('scores').append(li);\n  }\n}\nfunction tapped(id) {\n  if (winner) return;\n  scores[id] = (scores[id] || 0) + 1;\n  if (scores[id] >= GOAL) {\n    winner = Peiskos.players.find((p) => p.id === id)?.name || 'Someone';\n    Peiskos.result(Object.entries(scores).map(([id, score]) => ({ id: Number(id), score })));\n  }\n  Peiskos.send('all', { scores, winner });\n  show();\n}\n\nPeiskos.on('init', show);\nPeiskos.on('players', show);\nPeiskos.on('msg', (from, data) => {\n  if (Peiskos.isHost && data.tap) tapped(from);\n  if (!Peiskos.isHost) { scores = data.scores; winner = data.winner; show(); }\n});\ndocument.getElementById('tap').onclick = () => {\n  if (Peiskos.isHost) tapped(Peiskos.me.id); else Peiskos.send('host', { tap: true });\n};\n</script>\n</body>\n</html>\n";
 const madeKindTitle = (kind) => MADE_KINDS[kind]?.title ?? 'Game';
-const madeMeta = (g) => `${madeKindTitle(g.kind)}${g.kind === 'board' ? '' : ` · ${g.cards} ${g.cards === 1 ? 'card' : 'cards'}`} · by ${g.mine ? 'you' : g.author}`;
+const madeMeta = (g) => `${madeKindTitle(g.kind)}${g.kind === 'board' || g.kind === 'code' ? '' : ` · ${g.cards} ${g.cards === 1 ? 'card' : 'cards'}`} · by ${g.mine ? 'you' : g.author}`;
 
 /** The picker's own part for made games; filled in once the list arrives. With a game going, only the buttons. */
 function madePicksHtml(running) {
@@ -160,6 +167,20 @@ function openMadeEditor(serverId, game = null) {
         <label class="made-kind"><input type="radio" name="made-kind" value="${k}"${k === kind ? ' checked' : ''} /><span aria-hidden="true">${MADE_ICONS[k]}</span> ${f.title}</label>`).join('')}</fieldset>`}
       <p class="small muted" id="made-how"></p>
       <div id="made-board" class="made-board hidden"></div>
+      <div id="made-code" class="made-code hidden">
+        <textarea id="made-code-text" spellcheck="false" autocapitalize="off" aria-label="The game's page: HTML and JavaScript" aria-describedby="made-code-help"></textarea>
+        <div class="made-code-row"><span class="small muted" id="made-code-size" aria-live="polite"></span>
+          <label class="btn secondary">Open a file<input type="file" id="made-code-file" accept=".html,.htm,text/html" class="sr-only" /></label></div>
+        <details id="made-code-help" class="made-code-help"><summary>What the page can use</summary>
+          <p class="small">One page, with its scripts and styles inside it, up to 100 KB. Pictures as <code>data:</code> addresses. Whoever starts it at the fire hosts: the host's copy runs the game.</p>
+          <ul class="small">
+            <li><code>Peiskos.on('init', fn)</code>: ready. <code>Peiskos.me</code> is you (<code>id</code>, <code>name</code>), <code>Peiskos.isHost</code> says if you host.</li>
+            <li><code>Peiskos.players</code> and <code>Peiskos.on('players', fn)</code>: who's playing.</li>
+            <li><code>Peiskos.send(to, data)</code>: from the host to <code>'all'</code> or a player's id; from anyone else, to the host. Up to 30 a second, 16 KB each.</li>
+            <li><code>Peiskos.on('msg', (from, data) =&gt; …)</code>: a message from another player.</li>
+            <li><code>Peiskos.result([{ id, score }])</code>: the host says how it ended (for the hearth league). <code>Peiskos.leave()</code> leaves.</li>
+          </ul></details>
+      </div>
       <ol class="made-cards" id="made-cards"></ol>
       <div class="modal-row made-add" id="made-add-row"><span class="small muted spacer" id="made-count" aria-live="polite"></span><button type="button" class="btn secondary" id="made-add">Add a card</button></div>
       <div class="error" id="modal-error"></div>
@@ -167,16 +188,19 @@ function openMadeEditor(serverId, game = null) {
     </form>`, 'made-modal');
   const list = $('#made-cards');
   const read = () => {
-    if (kind === 'board') return;
+    if (kind === 'board' || kind === 'code') return;
     cards = [...list.children].map((li) => Object.fromEntries([...li.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value])));
   };
   const draw = () => {
     const f = MADE_KINDS[kind];
     $('#made-how').textContent = f.how;
     const isBoard = kind === 'board';
+    const isCode = kind === 'code';
     $('#made-board').classList.toggle('hidden', !isBoard);
-    list.classList.toggle('hidden', isBoard);
-    $('#made-add-row').classList.toggle('hidden', isBoard);
+    $('#made-code').classList.toggle('hidden', !isCode);
+    list.classList.toggle('hidden', isBoard || isCode);
+    $('#made-add-row').classList.toggle('hidden', isBoard || isCode);
+    if (isCode) return;
     if (isBoard) {
       board ??= madeBoardEditor($('#made-board'), game?.kind === 'board' ? game.cards : undefined);
       return;
@@ -198,7 +222,7 @@ function openMadeEditor(serverId, game = null) {
   $('#modal-card').querySelectorAll('[name="made-kind"]').forEach((r) => (r.onchange = () => {
     read();
     // Text carries over into the new format's first boxes, so switching isn't a loss.
-    if (kind !== 'board' && r.value !== 'board') {
+    if (MADE_KINDS[kind].fields && MADE_KINDS[r.value].fields) {
       const from = MADE_KINDS[kind].fields.map(([k]) => k);
       const to = MADE_KINDS[r.value].fields.map(([k]) => k);
       cards = cards.map((c) => Object.fromEntries(to.map((k, j) => [k, c[from[j]] ?? ''])));
@@ -217,7 +241,7 @@ function openMadeEditor(serverId, game = null) {
     read();
     // Cards left completely empty are dropped rather than refused.
     const filled = cards.filter((c) => Object.values(c).some((v) => String(v ?? '').trim()));
-    const body = { title: $('#made-title').value, kind, cards: kind === 'board' ? board.value() : filled.map((c) => fromForm(kind, c)) };
+    const body = { title: $('#made-title').value, kind, cards: kind === 'board' ? board.value() : kind === 'code' ? { html: code.value } : filled.map((c) => fromForm(kind, c)) };
     $('#made-save').disabled = true;
     try {
       if (game) await api(`/api/made-games/${game.id}`, { method: 'PUT', body });
@@ -229,6 +253,25 @@ function openMadeEditor(serverId, game = null) {
       $('#made-save').disabled = false;
     }
   };
+  const code = $('#made-code-text');
+  code.value = game?.kind === 'code' ? game.cards.html : MADE_CODE_STARTER;
+  const sized = () => { $('#made-code-size').textContent = `${Math.ceil(code.value.length / 1000)} of 100 KB`; };
+  code.oninput = sized;
+  // Tab types a tab here instead of leaving the box; Escape then Tab leaves it.
+  let escaped = false;
+  code.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { escaped = true; e.stopPropagation(); return; }
+    if (e.key === 'Tab' && !e.shiftKey && !escaped) { e.preventDefault(); code.setRangeText('  ', code.selectionStart, code.selectionEnd, 'end'); sized(); }
+    escaped = false;
+  });
+  $('#made-code-file').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 100_000) return toast('That file is over 100 KB.');
+    code.value = await file.text();
+    sized();
+  };
+  sized();
   draw();
   $('#made-title').focus();
 }

@@ -13,6 +13,7 @@ const FORMATS = {
   wyr: { name: 'Would you rather', seconds: 15, min: 2, how: 'Pick one of two choices. Everyone on the side most people picked scores 5.' },
   hottake: { name: 'Hot takes', seconds: 25, min: 2, how: 'Say how much you agree, from 0 to 10. The closer you are to the fire\'s average, the more you score.' },
   board: { name: 'Board game', seconds: 0, min: 1, how: 'Move with the arrow keys, W A S D or the arrows under the board.' },
+  code: { name: 'Code game', seconds: 0, min: 1, how: '' }, // runs its own lobby (code.js)
 };
 const REVEAL_SECONDS = 8;
 
@@ -37,6 +38,7 @@ function draw() {
   }
   if (v.phase === 'lobby') return drawLobby();
   if (v.phase === 'play') return drawBoardRound(v);
+  if (v.phase === 'code') return mountCode(v);
   if (v.phase === 'over') {
     panel.append(el('h1', '', 'Final scores'));
     if (v.kind === 'board') panel.append(el('p', 'note', v.winner != null ? `${isMe(v.winner) ? 'You win' : `${nameOf(v.winner)} wins`}.` : 'Time\'s up. Nobody won outright.'));
@@ -158,6 +160,7 @@ function onView(d) {
   setClock(v.left, v.total);
   document.title = v.title || 'Made game';
   if (v.phase === 'play' && before.phase === 'play') return paintBoard(v); // the board moves; the page stays
+  if (v.phase === 'code' && codeFrame) return; // the game's own page runs from here
   const fresh = before.phase !== v.phase || before.index !== v.index;
   if (v.phase === 'ask' && fresh) say(`Card ${v.index + 1}. ${v.kind === 'wyr' ? `Would you rather ${v.options.join(', or ')}` : v.prompt}`);
   else if (v.phase === 'reveal' && fresh) say(gainLine(v));
@@ -179,7 +182,7 @@ const base = () => ({
 
 function hostLobby() {
   clearInterval(tick);
-  G = { phase: GAME ? 'lobby' : G?.phase === 'broken' ? 'broken' : 'loading', error: G?.error, scores: new Map(Peiskos.players.map((p) => [p.id, G?.scores.get(p.id) ?? 0])) };
+  G = { phase: GAME ? (GAME.kind === 'code' ? 'code' : 'lobby') : G?.phase === 'broken' ? 'broken' : 'loading', error: G?.error, scores: new Map(Peiskos.players.map((p) => [p.id, G?.scores.get(p.id) ?? 0])) };
   Peiskos.busy(false);
   broadcast();
 }
@@ -313,7 +316,7 @@ Peiskos.on('init', () => {
   Peiskos.api(`/api/made-games/${Peiskos.made}`).then(({ game }) => {
     if (!FORMATS[game.kind]) throw new Error('This game is newer than your Peiskos. Update it to play.');
     GAME = { title: game.title, kind: game.kind, cards: game.cards, author: game.mine ? Peiskos.me.name : game.author };
-    if (G.phase === 'loading') G.phase = 'lobby';
+    if (G.phase === 'loading') G.phase = game.kind === 'code' ? 'code' : 'lobby';
     broadcast();
   }, (err) => {
     G.phase = 'broken';

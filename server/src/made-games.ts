@@ -1,16 +1,22 @@
-// Games friends make for the fire (made games): a format and the cards they wrote for it, kept in
-// the hearth. One engine page (client/games/maker/) plays every one of them, so a made game is
-// only data: nobody's own code runs on anyone else's device.
+// Games friends make for the fire (made games): a format and the cards they wrote for it, a board
+// and its rules, or a page of their own code, kept in the hearth. One engine page
+// (client/games/maker/) plays every one of them.
+//
+// A code game is the one kind where a friend's code runs on everyone's device, so it only ever runs
+// sealed off: its page is served here with a sandbox policy (no Peiskos account, storage, network
+// or other pages) and talks to the engine page only by messages.
 //
 // Anyone in a hearth can make one and play the others. Whoever made a game can change it. Its
 // maker, or anyone who can manage messages there (the host and moderators), can remove it, which
 // also ends it at any fire it's being played at.
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
-import { MAX_MADE_CARDS, MAX_MADE_GAMES, MAX_MADE_TITLE } from './limits.ts';
+import { MAX_MADE_CARDS, MAX_MADE_CODE, MAX_MADE_GAMES, MAX_MADE_TITLE } from './limits.ts';
 
 /** The formats, with what each card holds. */
-export const MADE_KINDS = ['quiz', 'whosaid', 'wyr', 'hottake', 'board'] as const;
+export const MADE_KINDS = ['quiz', 'whosaid', 'wyr', 'hottake', 'board', 'code'] as const;
 export type MadeKind = (typeof MADE_KINDS)[number];
 const MIN_CARDS = 3;
 
@@ -85,6 +91,12 @@ export function cleanBoard(raw: unknown): Json {
 /** A format's cards, checked and tidied. Card n is counted from 1 in what people are told. */
 export function cleanCards(kind: MadeKind, raw: unknown): Json[] | Json {
   if (kind === 'board') return cleanBoard(raw);
+  if (kind === 'code') {
+    const html = typeof (raw as Json)?.html === 'string' ? String((raw as Json).html) : '';
+    if (!html.trim()) throw new HttpError(400, 'Write the game\'s page first.');
+    if (html.length > MAX_MADE_CODE) throw new HttpError(400, `Keep the game's page under ${MAX_MADE_CODE / 1000} KB.`);
+    return { html };
+  }
   const list = Array.isArray(raw) ? raw : [];
   if (list.length < MIN_CARDS) throw new HttpError(400, `A game needs at least ${MIN_CARDS} cards.`);
   if (list.length > MAX_MADE_CARDS) throw new HttpError(400, `A game can have up to ${MAX_MADE_CARDS} cards.`);
@@ -210,7 +222,45 @@ export function madeGames(ctx: MadeGamesContext) {
     return { game: full(insert(serverId, user.id, row.kind, title, JSON.parse(row.cards) as Json[] | Json), user.id) };
   });
 
+  // ---- code games: a page served sealed off, opened with a short-lived ticket
+
+  // Tickets are signed with a key made at start, so they last until Peiskos restarts at most.
+  const ticketKey = randomBytes(32);
+  const TICKET_MS = 10 * 60 * 1000;
+  const sign = (text: string) => createHmac('sha256', ticketKey).update(text).digest('base64url');
+  route('GET', '/api/made-games/:id/ticket', ({ user, params }) => {
+    const row = yours(user.id, params[0]);
+    if (row.kind !== 'code') throw new HttpError(400, "That game isn't a code game.");
+    const text = `${row.id}.${user.id}.${ctx.now() + TICKET_MS}`;
+    return { path: `/api/made-games/${row.id}/page?t=${text}.${sign(text)}` };
+  });
+
+  /** The code game's page, for a frame that can't send a login (so the ticket says who it's for). */
+  const servePage = (req: IncomingMessage, res: ServerResponse, id: number, url: URL) => {
+    const [gid, uid, exp, sig = ''] = String(url.searchParams.get('t') ?? '').split('.');
+    const want = sign(`${gid}.${uid}.${exp}`);
+    const good = Number(gid) === id && sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want)) && Number(exp) > ctx.now();
+    const row = good ? get(id) : undefined;
+    if (!row || row.kind !== 'code' || !ctx.isMember(row.server_id, Number(uid))) {
+      return res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('This game isn\'t here any more.');
+    }
+    // After the doctype, so the page isn't put in quirks mode.
+    const html = String((JSON.parse(row.cards) as { html: string }).html).replace(/^(\s*<!doctype[^>]*>)?/i, (doctype) => doctype + PAGE_BRIDGE);
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      // The sandbox makes the page its own opaque origin wherever it's opened, even in a tab of its
+      // own: it can't read Peiskos's storage or act as anyone. No network, no forms, no plugins.
+      'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'",
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=()',
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : html);
+  };
+
   return {
+    servePage,
     /** The made game a fire may start: one from the fire's own hearth. */
     forHearth: (serverId: number, id: number) => {
       const row = get(id);
@@ -218,3 +268,35 @@ export function madeGames(ctx: MadeGamesContext) {
     },
   };
 }
+
+/**
+ * Put in front of every code game's page: the Peiskos object a game talks through. Messages go to
+ * the engine page that framed it (games/maker), which passes them on to the other players.
+ */
+const PAGE_BRIDGE = `<script>
+const Peiskos = (() => {
+  const handlers = { init: [], players: [], msg: [] };
+  const post = (m) => { parent.postMessage(m, '*'); };
+  const self = {
+    me: null, hostId: null, isHost: false, players: [],
+    on(kind, fn) { if (handlers[kind]) handlers[kind].push(fn); },
+    send(to, data) { post({ kind: 'send', to, data }); },
+    result(scores) { post({ kind: 'result', scores }); },
+    leave() { post({ kind: 'leave' }); },
+  };
+  addEventListener('message', (e) => {
+    if (e.source !== parent || !e.data || typeof e.data !== 'object') return;
+    const m = e.data;
+    if (m.kind === 'init' || m.kind === 'players') {
+      if (m.me) self.me = m.me;
+      self.hostId = m.hostId;
+      self.isHost = !!self.me && self.me.id === m.hostId;
+      self.players = m.players || [];
+      handlers[m.kind].forEach((fn) => fn(m.kind === 'init' ? self : self.players));
+    } else if (m.kind === 'msg') handlers.msg.forEach((fn) => fn(m.from, m.data));
+  });
+  addEventListener('DOMContentLoaded', () => post({ kind: 'ready' }));
+  return self;
+})();
+</script>
+`;

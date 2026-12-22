@@ -16,6 +16,8 @@ const Peiskos = (() => {
     me: null, hostId: null, isHost: false, serverId: null, players: [],
     /** The made game being played, for the engine page (games/maker): its id in the hearth. */
     made: null,
+    /** Peiskos's server address (the apps open games from their own files). */
+    base: '',
     /** Low resource mode is on in Peiskos: draw less (fewer frames, no extra effects). */
     lowPower: false,
     on(kind, fn) { handlers[kind].push(fn); },
@@ -47,6 +49,7 @@ const Peiskos = (() => {
       self.isHost = m.me.id === m.hostId;
       self.serverId = m.serverId ?? null;
       self.made = Number.isInteger(m.made) ? m.made : null;
+      self.base = typeof m.base === 'string' ? m.base : '';
       self.players = m.players || [];
       self.lowPower = !!m.lowPower;
       handlers.init.forEach((fn) => fn(m.resume || null));

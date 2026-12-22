@@ -20,3 +20,4 @@ export const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 export const MAX_MADE_GAMES = 100;
 export const MAX_MADE_CARDS = 200;
 export const MAX_MADE_TITLE = 40;
+export const MAX_MADE_CODE = 100_000; // a code game's page, in characters

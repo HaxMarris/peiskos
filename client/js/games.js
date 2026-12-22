@@ -66,7 +66,7 @@ const FIRE_GAMES = {
 const gameMax = (name) => FIRE_GAMES[name]?.maxPlayers ?? 4;
 // What a game's page may ask Peiskos's server for, on its player's behalf (games can't reach the network themselves).
 // A pair is a path and the one method it may use.
-const GAME_API = [/^\/api\/trivia\/(categories\?serverId=\d+|round)$/, /^\/api\/servers\/\d+\/(trivia(\/\d+)?|game-words)$/, [/^\/api\/made-games\/\d+$/, 'GET']];
+const GAME_API = [/^\/api\/trivia\/(categories\?serverId=\d+|round)$/, /^\/api\/servers\/\d+\/(trivia(\/\d+)?|game-words)$/, [/^\/api\/made-games\/\d+(\/ticket)?$/, 'GET']];
 
 let fireGame = null; // { channelId, game: { name, hostId, players, since } } at your fire
 let gamePlay = null; // { name, frame, queue, snapshot, busy } while you're playing, on this device
@@ -293,7 +293,7 @@ window.addEventListener('message', (e) => {
     // The page loads again when it moves between windows (popping out); the host's game picks up
     // where it left off from the last snapshot it gave.
     const hearthId = roomById(fireGame.channelId)?.s.id ?? null;
-    gamePlay.frame.contentWindow.postMessage({ kind: 'init', me: { id: state.me.id, name: nameOf(state.me.id, 'Player') }, hostId: g.hostId, players: gamePlayers(g), resume: gamePlay.snapshot, serverId: hearthId, made: g.made?.id ?? null, lowPower: lowPower() }, '*');
+    gamePlay.frame.contentWindow.postMessage({ kind: 'init', me: { id: state.me.id, name: nameOf(state.me.id, 'Player') }, hostId: g.hostId, players: gamePlayers(g), resume: gamePlay.snapshot, serverId: hearthId, made: g.made?.id ?? null, base: state.serverUrl, lowPower: lowPower() }, '*');
     for (const q of gamePlay.queue.splice(0)) postToGame(q);
   } else if (m.kind === 'send') {
     if (m.to === 'all' || Number.isInteger(m.to)) sendGame({ action: 'send', to: m.to, data: m.data });

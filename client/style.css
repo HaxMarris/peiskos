@@ -1508,6 +1508,11 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .mb-rule .icon-btn { margin-left: auto; min-width: 40px; min-height: 40px; font-size: 20px; }
 .mb-adds { display: flex; flex-wrap: wrap; gap: 6px; }
 .mb-time { max-width: 260px; }
+.made-code { display: flex; flex-direction: column; gap: 8px; }
+.made-code textarea { width: 100%; min-height: 320px; resize: vertical; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; }
+.made-code-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.made-code-help ul { padding-left: 18px; margin: 6px 0 0; }
+.made-code-help li { margin-bottom: 4px; }
 .modal-card .game-picks-head { display: flex; align-items: center; gap: 10px; margin: 8px 0 -4px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .game-picks-head::before, .game-picks-head::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 /* Casino games: smaller tiles, two to a row. */

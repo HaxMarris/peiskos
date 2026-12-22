@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- The desktop app opens this from its own files, with no security headers; in a browser the server's apply too. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; frame-src 'self' https: http:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Made game</title>
 <link rel="stylesheet" href="../shared/game.css">
 <link rel="stylesheet" href="../shared/party.css">
@@ -42,6 +42,9 @@
   .pad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; justify-content: center; }
   .pad-btn { min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 20px; touch-action: manipulation; }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
+  body.coding .screen { display: none; }
+  .code-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  .code-badge { position: fixed; left: 8px; bottom: 8px; padding: 3px 10px; border-radius: 999px; background: rgba(28, 22, 18, .8); color: var(--muted); font-size: 12px; pointer-events: none; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .error-box { border: 1.5px solid var(--bad); border-radius: 14px; padding: 12px 14px; }
   @media (max-width: 520px) { .answers { grid-template-columns: 1fr; } #ask { font-size: 22px; } }
 </style>
@@ -53,6 +56,7 @@
 <script src="../shared/party.js"></script>
 <script src="../../js/board-art.js"></script>
 <script src="board.js"></script>
+<script src="code.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

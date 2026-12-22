@@ -126,3 +126,53 @@ test('a board game: painted in the editor, played with the arrow keys, won by a 
   await sees(panel(sam), 'You win.');
   noErrors(seats);
 });
+
+test('a code game: the starter runs sealed off, and messages pass between players', async (t) => {
+  const { seats } = await fireWith(t, server.base, ['Lea', 'Sam']);
+  const [lea, sam] = seats;
+  await lea.page.click('#fire-game');
+  await card(lea).locator('#made-new').click();
+  await card(lea).locator('#made-title').fill('Tap race');
+  await card(lea).locator('[name="made-kind"][value="code"]').check({ force: true });
+  await sees(card(lea).locator('#made-code-size'), /of 100 KB/);
+  await card(lea).getByRole('button', { name: 'Make it' }).click();
+  await sees(card(lea).locator('.made-row'), /Tap race\s+Code · by you/);
+  await lea.page.keyboard.press('Escape');
+
+  await lea.page.click('#fire-game');
+  await card(lea).locator('[data-made]', { hasText: 'Tap race' }).click();
+  await lea.page.locator('#game-frame iframe').waitFor();
+  await joinGame(sam);
+  const game = (seat) => seat.game().frameLocator('iframe.code-frame');
+  await sees(game(sam).locator('#info'), 'First to 30 taps wins.');
+  await game(sam).locator('#tap').click();
+  await game(sam).locator('#tap').click();
+  await game(lea).locator('#tap').click();
+  await sees(game(lea).locator('#scores'), /Lea: 1.*Sam: 2/s);
+  await sees(game(sam).locator('#scores'), /Lea: 1.*Sam: 2/s);
+  await sees(lea.game().locator('.code-badge'), 'Tap race · made with code by Lea');
+  // Sealed off: no Peiskos storage, no network.
+  const sealed = await lea.page.frames().find((f) => f.url().includes('/page?t='))?.evaluate(async () => {
+    let storage = 'open';
+    try { localStorage.getItem('token'); } catch { storage = 'blocked'; }
+    let net = 'open';
+    try { await fetch('/api/me'); } catch { net = 'blocked'; }
+    return { origin: self.origin, storage, net };
+  });
+  assert.deepEqual(sealed, { origin: 'null', storage: 'blocked', net: 'blocked' });
+  // Playwright's own service-worker blocking runs in every frame and trips over the sandbox.
+  for (const s of seats) for (let i = s.errors.length - 1; i >= 0; i--) if (s.errors[i].includes("'serviceWorker' property")) s.errors.splice(i, 1);
+  noErrors(seats);
+});
+
+test('a code game that loads another page in its place is stopped', async (t) => {
+  const { hearth, seats } = await fireWith(t, server.base, ['Lea']);
+  const [lea] = seats;
+  const html = '<!DOCTYPE html><p>Moving…</p><script>setTimeout(() => { location.href = "data:text/html,<h1>Log in to Peiskos</h1>"; }, 300);</script>';
+  await call(server.base, `/api/servers/${hearth.id}/made-games`, { body: { title: 'Mover', kind: 'code', cards: { html } }, token: hearth.people[0].token });
+  await lea.page.click('#fire-game');
+  await card(lea).locator('[data-made]', { hasText: 'Mover' }).click();
+  await lea.page.locator('#game-frame iframe').waitFor();
+  await sees(panel(lea), 'This game tried to open another page, so it was stopped.');
+  assert.equal(await lea.game().locator('iframe.code-frame').count(), 0);
+});

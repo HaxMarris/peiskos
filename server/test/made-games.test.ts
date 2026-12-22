@@ -145,3 +145,30 @@ test('a board game needs a board this version plays, a start, and a way to win',
   assert.throws(() => cleanCards('board', { tiles, rules: [], time: 45 }), /time limit/);
   assert.equal((cleanCards('board', { tiles, rules: [], time: 120 }) as any).time, 120);
 });
+
+test('a code game is served sealed off, only with a ticket for someone in the hearth', async () => {
+  const { host, bob, eve, server } = await hearth();
+  assert.equal((await call(`/api/servers/${server.id}/made-games`, { body: { title: 'Empty', kind: 'code', cards: { html: '  ' } }, token: bob.token })).status, 400);
+  assert.equal((await call(`/api/servers/${server.id}/made-games`, { body: { title: 'Huge', kind: 'code', cards: { html: 'x'.repeat(100_001) } }, token: bob.token })).status, 400);
+  const html = '<!DOCTYPE html><p>Hi</p><script>Peiskos.on("init", () => {})</script>';
+  const id = (await call(`/api/servers/${server.id}/made-games`, { body: { title: 'Mine', kind: 'code', cards: { html } }, token: bob.token })).data.game.id;
+  assert.equal((await call(`/api/made-games/${id}/ticket`, { token: eve.token })).status, 404);
+  const { path } = (await call(`/api/made-games/${id}/ticket`, { token: host.token })).data;
+  const res = await fetch(base + path);
+  assert.equal(res.status, 200);
+  const csp = res.headers.get('content-security-policy')!;
+  assert.match(csp, /^sandbox allow-scripts;/);
+  assert.match(csp, /connect-src 'none'/);
+  assert.doesNotMatch(csp, /allow-same-origin/);
+  assert.equal(res.headers.get('x-frame-options'), null);
+  const page = await res.text();
+  assert.ok(page.startsWith('<!DOCTYPE html><script>\nconst Peiskos'), 'the bridge comes right after the doctype');
+  assert.ok(page.endsWith(html.slice('<!DOCTYPE html>'.length)));
+  // A changed ticket, or one for another game, is turned away.
+  assert.equal((await fetch(base + path.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')))).status, 404);
+  assert.equal((await fetch(base + `/api/made-games/${id + 1}/page?` + path.split('?')[1])).status, 404);
+  assert.equal((await fetch(base + `/api/made-games/${id}/page`)).status, 404);
+  // Once the game is removed its page is gone too.
+  await call(`/api/made-games/${id}`, { method: 'DELETE', token: bob.token });
+  assert.equal((await fetch(base + path)).status, 404);
+});

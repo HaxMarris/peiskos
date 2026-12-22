@@ -2245,6 +2245,8 @@ export function createApp(opts: AppOptions): Server {
       if (movie) return await movies.serveMovie(req, res, movie[1]);
       const picture = reading && url.pathname.match(/^\/api\/(avatars|burrow-pictures|emoji)\/([\w-]+\.(?:png|jpg|gif|webp))$/);
       if (picture) return await servePicture(req, res, picture[1], picture[2]);
+      const madePage = reading && url.pathname.match(/^\/api\/made-games\/(\d+)\/page$/);
+      if (madePage) return made.servePage(req, res, Number(madePage[1]), url);
       const sound = reading && url.pathname.match(/^\/api\/sounds\/([\w-]+\.(?:mp3|ogg|wav|webm|m4a))$/);
       if (sound) return await serveSound(req, res, sound[1]);
       const embedImage = reading && url.pathname.match(/^\/api\/embeds\/(\d+)\/(\d+)\/([\w-]+)$/);
