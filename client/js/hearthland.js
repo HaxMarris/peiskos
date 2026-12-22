@@ -525,6 +525,20 @@ function hlBuildWorld(layout, spots, camp = null, snow = false) {
   };
 }
 
+/** A private fire's hedge: bushes round the outside of its ring, with a way in at the bottom. */
+function hlHedge(g, spot) {
+  const T = HL_T, rx = (spot.r + 0.45) * T, ry = rx * 0.85, n = Math.round((2 * Math.PI * rx) / 9);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    if (Math.abs(a - Math.PI / 2) < 0.32) continue; // the gap you walk in through
+    const x = Math.round(spot.x * T + Math.cos(a) * rx), y = Math.round(spot.y * T + Math.sin(a) * ry);
+    hlPx(g, 'rgba(0,0,0,.18)', x - 5, y + 2, 11, 3);
+    hlPx(g, '#2c5a2e', x - 5, y - 5, 11, 8);
+    hlPx(g, '#3f7a3c', x - 4, y - 6, 8, 5);
+    hlPx(g, '#5b9a4e', x - 2, y - 5, 3, 2);
+  }
+}
+
 /** Seats round a fire spot, in pixels: `n` of them on an oval inside the ring, from the top clockwise. */
 function hlSeats(spot, n) {
   const rx = spot.r * 0.74 * HL_T, ry = spot.r * 0.62 * HL_T;
@@ -628,6 +642,7 @@ function openMap(serverId = state.serverId) {
   $('#map-night').checked = hl.night;
   mapDistanceBox();
   $('#map-first').checked = mapFirst();
+  $('#map-talk').checked = mapTalkPref();
   $('#map-title').textContent = s.name;
   mapEdButton();
   $('#hearthland').classList.remove('hidden');
@@ -646,6 +661,7 @@ function closeMap(keepReturn = false) {
   stopNearby();
   if (!hl.open) return;
   mapEditorEnd(); // unsaved changes to the map go
+  stopMapCall();
   hl.open = false;
   hl.keys.clear();
   $('#hearthland').classList.add('hidden');
@@ -703,13 +719,19 @@ function onMapEvent(ev) {
   if (ev.serverId !== hl.serverId) return;
   if (ev.type === 'map_state') {
     hl.walkers.clear();
-    for (const w of ev.walkers) hl.walkers.set(w.userId, { x: w.x * HL_T, y: w.y * HL_T, tx: w.x * HL_T, ty: w.y * HL_T, moving: w.moving });
+    for (const w of ev.walkers) hl.walkers.set(w.userId, { x: w.x * HL_T, y: w.y * HL_T, tx: w.x * HL_T, ty: w.y * HL_T, moving: w.moving, talk: !!w.talk });
+    mapTalkChanged();
   } else if (ev.type === 'map_move') {
     const w = hl.walkers.get(ev.userId);
     if (w) Object.assign(w, { tx: ev.x * HL_T, ty: ev.y * HL_T, moving: ev.moving });
     else hl.walkers.set(ev.userId, { x: ev.x * HL_T, y: ev.y * HL_T, tx: ev.x * HL_T, ty: ev.y * HL_T, moving: ev.moving });
   } else if (ev.type === 'map_gone') {
     hl.walkers.delete(ev.userId);
+    mapTalkChanged();
+  } else if (ev.type === 'map_talk') {
+    const w = hl.walkers.get(ev.userId);
+    if (w) w.talk = ev.talk;
+    mapTalkChanged();
   } else if (ev.type === 'map_elsewhere') {
     if (hl.open) { closeMap(); toast('You opened the map on another device.'); }
   }
@@ -863,7 +885,8 @@ function hlContext() {
     const others = (f.c.voiceUsers ?? []).filter((id) => id !== state.me.id);
     const on = liveEventAt(s, f.c.id);
     const who = others.length ? `You're in the call with ${escapeHtml(hlNames(others))}.` : "You're in the call. Nobody else is here yet.";
-    return { key: `in${f.c.id}:${others.join(',')}:${on?.title ?? ''}`, html: `${name} · ${who}${on ? ` ${escapeHtml(on.title)} is on now.` : ''}`, label: 'Sit down', run: goToVoice };
+    const priv = f.c.privateFire ? ' Private fire: nobody on the map hears it.' : '';
+    return { key: `in${f.c.id}:${others.join(',')}:${on?.title ?? ''}:${priv}`, html: `${name} · ${who}${priv}${on ? ` ${escapeHtml(on.title)} is on now.` : ''}`, label: 'Sit down', run: goToVoice };
   }
   const wd = hl.world;
   if (near(wd.dock, 1.8)) return { key: `dock${!!here}`, html: `<b>The dock</b> · Fish with Fireside Angler.${joinNote}`, label: 'Start fishing', run: () => hlAtAFire(openFishing) };
@@ -873,8 +896,9 @@ function hlContext() {
   if (site) return site;
   const more = (s?.channels ?? []).filter((c) => c.kind === 'voice').length - fires.length;
   const heard = state.nearby && fires.find((f) => f.c.id === state.nearby.channelId);
-  const heardNote = heard ? `You can hear <b>${escapeHtml(heard.c.name)}</b> from here. ` : '';
-  const key = `path${more}:${here?.c.id ?? ''}:${heard?.c.id ?? ''}`;
+  const talking = state.mapCall?.connected && !here;
+  const heardNote = (heard ? `You can hear <b>${escapeHtml(heard.c.name)}</b> from here. ` : '') + (talking ? 'You\'re in the map call: people near you hear you. ' : '');
+  const key = `path${more}:${here?.c.id ?? ''}:${heard?.c.id ?? ''}:${!!talking}`;
   if (here) return { key, html: `${heardNote}You're still in the call at <b>${escapeHtml(here.c.name)}</b>. Walk into another fire's ring to move there.` };
   return { key, html: `${heardNote}Walk into a fire's ring to join its call.${more > 0 ? ` ${more === 1 ? 'One more fire is' : `${more} more fires are`} in the list.` : ''}` };
 }
@@ -972,6 +996,7 @@ function hlFrame(now) {
     hl.spatialAt = now;
     if (state.voice) updateSpatial();
     nearbyTick(now);
+    mapCallTick();
   }
 
   // The world.
@@ -983,6 +1008,7 @@ function hlFrame(now) {
     const cx = f.spot.x * T, cy = f.spot.y * T + 2, lit = (f.c.voiceUsers ?? []).length > 0;
     if (lit) hlFlames(wg, cx, cy, t * (1 + f.c.id % 3 * 0.07), f.spot.big ? 1 : 0.7);
     else hlEmbers(wg, cx, cy, t);
+    if (f.c.privateFire) hlHedge(wg, f.spot);
     // An event on now: string lights over the ring.
     if (liveEventAt(s, f.c.id)) {
       const ax = cx - f.spot.r * 0.95 * T, bx = cx + f.spot.r * 0.95 * T, top = cy - f.spot.r * 0.95 * T;
@@ -1078,7 +1104,7 @@ function hlFrame(now) {
   for (const p of people) {
     const o = p.sit ? 3 : 0, hx = sx(p.x), hy = sy(p.y - 15 + o);
     if (hx < -60 || hy < -60 || hx > canvas.width + 60 || hy > canvas.height + 60) continue;
-    if (state.speaking.has(p.id)) {
+    if (state.speaking.has(p.id) || mapCallSpeaking(p.id)) {
       ctx.save(); ctx.strokeStyle = '#f08a4b'; ctx.lineWidth = 2.5 * dpr;
       ctx.beginPath(); ctx.arc(hx, hy, (7 + Math.sin(t * 12) * 0.6) * S, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }

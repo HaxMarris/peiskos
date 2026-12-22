@@ -141,6 +141,7 @@ export type Channel = {
   keepChat: number; // the fireside chat stays after everyone leaves
   spatialSound: number; // voices at the fire pan and fade by seat (mixed by each listener's app)
   listenNearby: number; // people walking near it on the hearth's map may listen (listen-nearby.ts)
+  privateFire: number; // nobody on the hearth's map hears it (hearthland.ts)
 };
 
 export type PollInput = { question: string; options: string[]; multi: boolean; closesAt: number | null; times?: number[] };
@@ -429,6 +430,7 @@ export function createApp(opts: AppOptions): Server {
         keepChat: !!c.keepChat,
         spatialSound: !!c.spatialSound,
         listenNearby: !!c.listenNearby,
+        privateFire: !!c.privateFire,
         private: !!priv,
         announce: !!announce,
         archived: archivedAt !== null,
@@ -637,6 +639,7 @@ export function createApp(opts: AppOptions): Server {
       const channel = channelById(channelId)!;
       inVoice.set(userId, channelId);
       nearby.seated(userId, channelId);
+      hearthMap.seated(userId, channel);
       voiceTime.start(userId, channel.serverId, channelId);
       lastActive.set(userId, Date.now());
       sendTo([userId], { type: 'fireside_history', channelId, messages: firesideHistory(channel) });
@@ -1493,6 +1496,9 @@ export function createApp(opts: AppOptions): Server {
     allowed: (serverId, user, perm) => allowed(serverId, user as User, perm),
     audit: (...a) => audit(...a),
     sendServerUpdate: (...a) => sendServerUpdate(...a),
+    voice: opts.voice as VoiceOptions | undefined,
+    firesOf: (serverId) => voiceRoomIds(serverId).map((id) => channelById(id)).filter((c): c is Channel => !!c),
+    inVoice,
   });
 
   // ---- listening to a fire from nearby on the map (listen-nearby.ts)
@@ -2453,6 +2459,8 @@ export function createApp(opts: AppOptions): Server {
           dock.handle(user, ws, msg);
         } else if (msg.type === 'map') {
           hearthMap.handle(user, ws, msg);
+        } else if (msg.type === 'map_talk') {
+          hearthMap.talk(user, ws, msg);
         } else if (msg.type === 'casino') {
           casinoTables.watch(ws, user.id, msg.channelId == null ? null : Number(msg.channelId));
         } else if (msg.type === 'typing') {

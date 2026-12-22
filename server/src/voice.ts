@@ -72,6 +72,22 @@ export function listenToken(opts: VoiceOptions, user: { id: number; username: st
   );
 }
 
+/**
+ * A pass into a hearth's map call (hearthland.ts): a microphone and the voice key exchange, under
+ * an identity of its own so they can sit in a fire's call at the same time.
+ */
+export function mapCallToken(opts: VoiceOptions, user: { id: number; username: string }, room: string, ttlSeconds = 5 * 60) {
+  return sign(
+    opts,
+    {
+      sub: `map-${user.id}`,
+      name: user.username,
+      video: { room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, canPublishSources: ['microphone'] },
+    },
+    ttlSeconds,
+  );
+}
+
 async function twirp(opts: VoiceOptions, method: string, grant: Record<string, unknown>, body: Record<string, unknown>) {
   const token = sign(opts, { video: grant }, 60);
   const res = await fetch(`${(opts.apiUrl ?? 'http://localhost:7880').replace(/\/$/, '')}/twirp/livekit.RoomService/${method}`, {

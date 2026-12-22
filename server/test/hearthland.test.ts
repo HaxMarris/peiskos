@@ -81,7 +81,7 @@ test('where people stand goes to the others on that map, and they vanish when th
 
   b.send({ type: 'map', serverId: server.id, x: 12.345, y: 999, moving: true });
   await wait(50);
-  assert.deepEqual(b.events.find((e) => e.type === 'map_state')?.walkers, [{ userId: host.user.id, x: 10, y: 10, moving: false }]);
+  assert.deepEqual(b.events.find((e) => e.type === 'map_state')?.walkers, [{ userId: host.user.id, x: 10, y: 10, moving: false, talk: false }]);
   const moved = a.events.find((e) => e.type === 'map_move' && e.userId === bob.user.id);
   assert.deepEqual({ x: moved.x, y: moved.y, moving: moved.moving }, { x: 12.35, y: 30, moving: true });
 

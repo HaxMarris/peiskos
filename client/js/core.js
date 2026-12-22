@@ -1008,6 +1008,7 @@ function handleEvent(ev) {
     case 'map_move':
     case 'map_gone':
     case 'map_elsewhere':
+    case 'map_talk':
       onMapEvent(ev);
       break;
     case 'camp':
