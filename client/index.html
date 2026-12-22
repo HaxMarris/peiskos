@@ -537,6 +537,7 @@
             <h1 id="map-title">Hearth map</h1>
             <span class="fire-sub">Hearth map</span>
           </div>
+          <button class="btn secondary" id="map-edit" hidden>Edit map</button>
           <button class="btn secondary" id="map-camp">Camp</button>
           <button class="btn secondary" id="map-look">Your look</button>
           <button class="btn secondary map-close" id="map-close">Back to chat</button>
@@ -544,6 +545,8 @@
         <div class="map-box">
           <canvas id="map-canvas" tabindex="0" aria-label="Hearth map" aria-describedby="map-hint"></canvas>
           <div class="map-banner"><span id="map-banner-text" aria-live="polite"></span><button type="button" class="btn" id="map-act" hidden>Use</button></div>
+          <div class="map-tools" id="map-tools" hidden></div>
+          <span class="sr-only" id="map-tools-where" aria-live="polite"></span>
           <div class="map-hint" id="map-hint">Arrow keys or WASD to walk, or click where to go. E to use what's here.</div>
         </div>
         <div class="map-options">
@@ -670,6 +673,7 @@
   <script src="js/meetup.js"></script>
   <script src="js/camp.js"></script>
   <script src="js/hearthland.js"></script>
+  <script src="js/map-editor.js"></script>
   <script src="js/listen-nearby.js"></script>
   <script src="js/extras.js"></script>
   <script src="js/fire-reactions.js"></script>

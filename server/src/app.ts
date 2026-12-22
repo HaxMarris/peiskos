@@ -391,7 +391,7 @@ export function createApp(opts: AppOptions): Server {
         `SELECT id, name, kind, owner_id AS ownerId, invite_code AS inviteCode, dm_key AS dmKey, description, rules,
                 welcome_channel_id AS welcomeChannelId, afk_channel_id AS afkChannelId, afk_minutes AS afkMinutes, live_channel_id AS liveChannelId,
                 COALESCE(fire_look, 'classic') AS fireLook, COALESCE(sky_look, 'evening') AS skyLook, backdrop,
-                hearthland,
+                hearthland, map_rev AS mapRev, map_layout IS NOT NULL AS mapOwn,
                 (SELECT cw.backdrop FROM casino_wallets cw WHERE cw.user_id = ? AND cw.server_id = servers.id) AS myBackdrop,
                 CASE WHEN icon IS NULL THEN NULL ELSE '/api/burrow-pictures/' || icon END AS icon,
                 CASE WHEN banner IS NULL THEN NULL ELSE '/api/burrow-pictures/' || banner END AS banner
@@ -404,8 +404,17 @@ export function createApp(opts: AppOptions): Server {
       server.group = server.dmKey === null;
     }
     delete server.dmKey;
-    if (server.kind === 'burrow') server.hearthland = !!server.hearthland;
-    else delete server.hearthland;
+    // mapOn and mapRev are the map as this version of the app sees it. Older desktop and phone
+    // builds only know the standard map and read hearthland, so a hearth with its own layout
+    // shows as a list there until they update.
+    if (server.kind === 'burrow') {
+      server.mapOn = !!server.hearthland;
+      server.hearthland = !!server.hearthland && !server.mapOwn;
+    } else {
+      delete server.hearthland;
+      delete server.mapRev;
+    }
+    delete server.mapOwn;
     const manager = can(serverId, viewerId, 'rooms');
     const ids = (sql: string, id: number) => (db.prepare(sql).all(id) as { id: number }[]).map((r) => r.id);
     const prefs = notifyPrefsOf(viewerId, serverId);
@@ -1477,7 +1486,14 @@ export function createApp(opts: AppOptions): Server {
 
   // ---- Hearthland (hearthland.ts): the hearth as a map, with everyone's look and where they stand
 
-  const hearthMap = hearthland({ db, route, isMember, sendTo, userChanged: (...a) => userChanged(...a), moved: (...a) => nearby.moved(...a) });
+  const hearthMap = hearthland({
+    db, route, isMember, sendTo,
+    userChanged: (...a) => userChanged(...a),
+    moved: (...a) => nearby.moved(...a),
+    allowed: (serverId, user, perm) => allowed(serverId, user as User, perm),
+    audit: (...a) => audit(...a),
+    sendServerUpdate: (...a) => sendServerUpdate(...a),
+  });
 
   // ---- listening to a fire from nearby on the map (listen-nearby.ts)
 
@@ -1487,6 +1503,7 @@ export function createApp(opts: AppOptions): Server {
     isJoint: (channelId) => !!joint_.voiceExtra(channelId),
     mapOn: (...a) => hearthMap.mapOn(...a),
     standsAt: (...a) => hearthMap.standsAt(...a),
+    fireSpot: (...a) => hearthMap.fireSpot(...a),
     changed: sendVoiceState,
   });
 

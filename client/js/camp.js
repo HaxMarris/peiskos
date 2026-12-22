@@ -38,7 +38,11 @@ const campKey = (camp) => (camp ? `${camp.builds.filter((b) => b.built).map((b) 
 /** Tiles the camp's builds take up, as y * width + x. */
 function campBlocked(camp, width) {
   const out = new Set();
-  for (const [id, site] of Object.entries(CAMP_SITES)) if (campBuilt(camp, id)) for (const [x, y] of site.block) out.add(y * width + x);
+  for (const [id, site] of Object.entries(CAMP_SITES)) {
+    if (!campBuilt(camp, id)) continue;
+    const [dx, dy] = hlAtTile(id); // where the hearth's layout moved it
+    for (const [x, y] of site.block) out.add((y + dy) * width + x + dx);
+  }
   return out;
 }
 
@@ -53,7 +57,7 @@ async function loadCamp(serverId) {
 function onCampEvent(ev) {
   campState.set(ev.serverId, ev.camp);
   const s = state.servers.get(ev.serverId);
-  if (!s?.hearthland) return;
+  if (!hasMap(s)) return;
   if ($('#camp-panel')) openCampPanel(ev.serverId);
   const whose = state.servers.size > 1 || state.serverId !== ev.serverId ? `${s.name}'s camp` : 'The camp';
   const list = (names) => names.map((n) => n.toLowerCase()).join(' and ');
@@ -72,7 +76,7 @@ function campDrawGround(g, camp) {
   const has = (id) => campBuilt(camp, id);
   const at = (id) => ({ X: CAMP_SITES[id].x * T, Y: CAMP_SITES[id].y * T });
 
-  if (has('woodpile')) {
+  if (has('woodpile')) hlShifted(g, 'woodpile', () => {
     const { X, Y } = at('woodpile');
     px('rgba(0,0,0,.22)', X - 14, Y - 2, 30, 4);
     for (let row = 0; row < 3; row++) for (let i = 0; i < 5 - row; i++) {
@@ -80,15 +84,15 @@ function campDrawGround(g, camp) {
       px('#6e4326', lx, ly, 6, 5); px('#87562f', lx, ly, 6, 1); px('#d1a571', lx + 1, ly + 1, 3, 3); px('#a47a4d', lx + 2, ly + 2, 1, 1);
     }
     px('#8a8a8a', X + 13, Y - 10, 1, 9); px('#5b3a22', X + 12, Y - 3, 3, 2); px('#b8b8b8', X + 11, Y - 11, 4, 2); // an axe in a stump
-  }
+  });
 
-  if (has('lanterns')) for (const [lx, ly] of CAMP_LANTERNS) {
+  if (has('lanterns')) hlShifted(g, 'campfire', () => { for (const [lx, ly] of CAMP_LANTERNS) {
     const X = lx * T, Y = ly * T;
     px('rgba(0,0,0,.2)', X - 3, Y, 7, 2); px('#3b2416', X - 1, Y - 13, 2, 13); px('#2a1a12', X - 3, Y - 15, 6, 2);
     px('#2a1a12', X - 3, Y - 21, 6, 1); px('#d9a441', X - 2, Y - 20, 4, 5); px('#2a1a12', X - 2, Y - 18, 4, 1);
-  }
+  } });
 
-  if (has('cabin')) {
+  if (has('cabin')) hlShifted(g, 'cabin', () => {
     const X = 37 * T, Y = 16 * T, w = 4 * T;
     px('rgba(0,0,0,.25)', X + 3, Y + 2 * T - 2, w, 5);
     for (let i = 0; i < 4; i++) { const yy = Y + 8 + i * 6; px(i % 2 ? '#8a5a34' : '#7a4f2d', X, yy, w, 6); px('#5a361f', X, yy + 5, w, 1); px('#c99a66', X - 2, yy + 1, 3, 3); px('#c99a66', X + w - 1, yy + 1, 3, 3); }
@@ -96,9 +100,9 @@ function campDrawGround(g, camp) {
     px('#3b2416', X + 26, Y + 14, 12, 18); px('#4e3020', X + 27, Y + 15, 10, 16); px('#d9a441', X + 35, Y + 23, 1, 2);
     px('#c99a66', X + 7, Y + 15, 12, 10); px('#2a1a12', X + 8, Y + 16, 10, 8); px('#c99a66', X + 12, Y + 16, 1, 8); px('#c99a66', X + 8, Y + 19, 10, 1);
     px('#c99a66', X + 45, Y + 15, 12, 10); px('#2a1a12', X + 46, Y + 16, 10, 8); px('#c99a66', X + 50, Y + 16, 1, 8); px('#c99a66', X + 46, Y + 19, 10, 1);
-  }
+  });
 
-  if (has('garden')) {
+  if (has('garden')) hlShifted(g, 'garden', () => {
     const X = 3 * T, Y = 13 * T, w = 3 * T, h = 2 * T;
     px('#6b4a2e', X + 2, Y + 3, w - 4, h - 6);
     for (let r = 0; r < 4; r++) {
@@ -113,9 +117,9 @@ function campDrawGround(g, camp) {
     for (let i = 0; i <= w; i += 6) { px('#c99a66', X + i - 1, Y - 2, 2, 7); px('#c99a66', X + i - 1, Y + h - 5, 2, 7); }
     for (let j = 0; j <= h; j += 6) { px('#c99a66', X - 1, Y + j - 2, 2, 5); px('#c99a66', X + w - 1, Y + j - 2, 2, 5); }
     px('#d9b580', X - 1, Y, w + 2, 1); px('#d9b580', X - 1, Y + h - 2, w + 2, 1);
-  }
+  });
 
-  if (has('sauna')) {
+  if (has('sauna')) hlShifted(g, 'sauna', () => {
     const X = 25 * T, Y = 6 * T, w = 3 * T;
     px('rgba(0,0,0,.25)', X + 3, Y + 2 * T - 2, w, 5);
     px('#4a2e1c', X, Y + 6, w, 2 * T - 6);
@@ -126,9 +130,9 @@ function campDrawGround(g, camp) {
     px('#c99a66', X + 26, Y + 14, 10, 7); px('#ffc46b', X + 27, Y + 15, 8, 5);
     px('#8a6a44', X + 2, Y + 2 * T, w - 4, 3); // a bench out front
     px('#6b6b6b', X + 40, Y + 2 * T - 4, 5, 5); px('#9a958d', X + 40, Y + 2 * T - 4, 5, 1); // the water bucket
-  }
+  });
 
-  if (has('tower')) {
+  if (has('tower')) hlShifted(g, 'tower', () => {
     const X = 15 * T, Y = 27 * T;
     px('rgba(0,0,0,.25)', X - 2, Y - 3, 2 * T + 6, 5);
     for (const lx of [X + 1, X + 2 * T - 4]) { px('#5b3a22', lx, Y - 52, 3, 52); px('#6e4326', lx, Y - 52, 1, 52); }
@@ -138,16 +142,16 @@ function campDrawGround(g, camp) {
     px('#5b3a22', X - 3, Y - 64, 2 * T + 6, 1);
     for (let r = 0; r < 10; r++) px(r % 3 === 2 ? '#6f2e1a' : '#94402a', X + 16 - r * 2 - 4, Y - 76 + r, r * 4 + 8, 1);
     px('#3b2416', X + 13, Y - 66, 1, 10); px('#3b2416', X + 18, Y - 66, 1, 10);
-  }
+  });
 
-  if (has('flag')) {
+  if (has('flag')) hlShifted(g, 'flag', () => {
     const X = CAMP_SITES.flag.x * T, Y = CAMP_SITES.flag.y * T;
     px('rgba(0,0,0,.22)', X - 6, Y - 2, 13, 3); px('#8b8680', X - 4, Y - 5, 9, 4); px('#a39e96', X - 4, Y - 5, 9, 1);
     px('#d9d2c6', X, Y - 52, 1, 48); px('#9a958d', X + 1, Y - 52, 1, 48); px('#e2b03a', X - 1, Y - 54, 3, 2);
-  }
+  });
 
   // Keepsakes.
-  for (const k of camp?.keepsakes ?? []) {
+  hlShifted(g, 'campfire', () => { for (const k of camp?.keepsakes ?? []) {
     const spot = CAMP_KEEPSAKES[k.key];
     if (!spot) continue;
     const X = spot[0] * T, Y = spot[1] * T;
@@ -179,48 +183,48 @@ function campDrawGround(g, camp) {
         px('#4f8f45', X + ox, Y + oy - 2 * r - 1, 1, 2);
       }
     }
-  }
+  } });
 }
 
 /** The camp's moving parts, each frame: the boat bobs, the sauna steams, the flag flies. */
 function campDrawFrame(g, camp, t) {
   const T = HL_T, px = (c, x, y, w = 1, h = 1) => hlPx(g, c, Math.round(x), Math.round(y), w, h);
-  if (campBuilt(camp, 'boat')) {
+  if (campBuilt(camp, 'boat')) hlShifted(g, 'boat', () => {
     const X = CAMP_SITES.boat.x * T, Y = CAMP_SITES.boat.y * T + Math.round(Math.sin(t * 1.6));
     px('rgba(20,40,60,.35)', X - 13, Y + 3, 26, 2);
     px('#5b3a22', X - 12, Y - 2, 24, 4); px('#6e4326', X - 10, Y + 2, 20, 1); px('#87562f', X - 12, Y - 2, 24, 1);
     px('#a47a4d', X - 9, Y - 1, 18, 2); px('#5b3a22', X - 2, Y - 2, 3, 3);
     px('#c99a66', X - 15, Y - 3, 8, 1); px('#c99a66', X + 7, Y + 1, 8, 1);
     px('#a47a4d', 30 * T, 11 * T + 10, 1, 6); // its rope to the dock
-  }
-  if (campBuilt(camp, 'sauna')) {
+  });
+  if (campBuilt(camp, 'sauna')) hlShifted(g, 'sauna', () => {
     for (let i = 0; i < 5; i++) {
       const p = (i / 5 + t * 0.18) % 1;
       g.fillStyle = `rgba(240,240,236,${0.6 * (1 - p)})`;
       g.beginPath(); g.arc(25 * T + 39 + Math.sin(t * 1.3 + p * 5) * 2 + p * 5, 6 * T - 14 - p * 26, 1.5 + p * 4, 0, Math.PI * 2); g.fill();
     }
-  }
-  if (campBuilt(camp, 'flag')) {
+  });
+  if (campBuilt(camp, 'flag')) hlShifted(g, 'flag', () => {
     const X = CAMP_SITES.flag.x * T + 1, Y = CAMP_SITES.flag.y * T - 51;
     for (let i = 0; i < 16; i++) {
       const dy = Math.round(Math.sin(t * 4 - i * 0.5) * (i / 8));
       px(i < 2 ? '#b9501a' : '#e06a2a', X + i, Y + dy, 1, 10);
       if (i > 4 && i < 11) px('#ffc94a', X + i, Y + dy + 3 + Math.abs(i - 8) / 2, 1, 4 - Math.abs(i - 8) / 1.5); // a flame on it
     }
-  }
+  });
 }
 
 /** Light the camp gives off at night, as calls to the map's glow(x, y, r). Lit windows and lanterns go on top after. */
 function campGlows(glow, camp, t) {
-  const T = HL_T;
-  if (campBuilt(camp, 'lanterns')) for (const [x, y] of CAMP_LANTERNS) glow(x * T, y * T - 17, 22 + Math.sin(t * 5 + x) * 1.5);
-  if (campBuilt(camp, 'cabin')) { glow(37 * T + 13, 16 * T + 20, 18); glow(37 * T + 51, 16 * T + 20, 18); }
-  if (campBuilt(camp, 'sauna')) glow(25 * T + 31, 6 * T + 17, 16);
+  const T = HL_T, [fx, fy] = hlAt('campfire'), [cx, cy] = hlAt('cabin'), [sx, sy] = hlAt('sauna');
+  if (campBuilt(camp, 'lanterns')) for (const [x, y] of CAMP_LANTERNS) glow(x * T + fx, y * T - 17 + fy, 22 + Math.sin(t * 5 + x) * 1.5);
+  if (campBuilt(camp, 'cabin')) { glow(37 * T + 13 + cx, 16 * T + 20 + cy, 18); glow(37 * T + 51 + cx, 16 * T + 20 + cy, 18); }
+  if (campBuilt(camp, 'sauna')) glow(25 * T + 31 + sx, 6 * T + 17 + sy, 16);
 }
 function campNightLights(g, camp) {
   const T = HL_T;
-  if (campBuilt(camp, 'lanterns')) for (const [x, y] of CAMP_LANTERNS) hlPx(g, '#ffe28a', Math.round(x * T) - 2, Math.round(y * T) - 20, 4, 5);
-  if (campBuilt(camp, 'cabin')) { hlPx(g, 'rgba(255,196,107,.85)', 37 * T + 8, 16 * T + 16, 10, 8); hlPx(g, 'rgba(255,196,107,.85)', 37 * T + 46, 16 * T + 16, 10, 8); }
+  if (campBuilt(camp, 'lanterns')) hlShifted(g, 'campfire', () => { for (const [x, y] of CAMP_LANTERNS) hlPx(g, '#ffe28a', Math.round(x * T) - 2, Math.round(y * T) - 20, 4, 5); });
+  if (campBuilt(camp, 'cabin')) hlShifted(g, 'cabin', () => { hlPx(g, 'rgba(255,196,107,.85)', 37 * T + 8, 16 * T + 16, 10, 8); hlPx(g, 'rgba(255,196,107,.85)', 37 * T + 46, 16 * T + 16, 10, 8); });
 }
 
 /** What the banner says when you're standing at a camp site, built or not yet. */
@@ -228,7 +232,9 @@ function campContext(camp, x, y) {
   if (!camp) return null;
   for (const b of camp.builds) {
     const site = CAMP_SITES[b.id];
-    if (!site || !site.clear || Math.hypot(x - site.x, y - site.y) > site.clear + 0.6) continue;
+    if (!site || !site.clear) continue;
+    const [dx, dy] = hlAtTile(b.id);
+    if (Math.hypot(x - site.x - dx, y - site.y - dy) > site.clear + 0.6) continue;
     return b.built
       ? { key: `camp-${b.id}`, html: `<b>${escapeHtml(b.name)}</b> · Built by this hearth.`, label: 'See camp', run: () => openCampPanel(hl.serverId) }
       : { key: `camp-${b.id}-todo`, html: `<b>${escapeHtml(b.name)}</b> goes here at ${b.points} camp points. The camp has ${camp.points}.`, label: 'See camp', run: () => openCampPanel(hl.serverId) };

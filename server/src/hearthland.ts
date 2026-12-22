@@ -5,20 +5,16 @@
 import type { WebSocket } from 'ws';
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
+import { cleanLayout, FIRE_SPOTS, readLayout, ringOf, type Layout } from './map-layout.ts';
+
+export { FIRE_SPOTS };
 
 type Handler = (ctx: { user: { id: number }; params: string[]; body: Json; url: URL }) => unknown;
 
-// The map's size in tiles. It's the same for every hearth (client/js/hearthland.js draws it).
+// The standard map's size in tiles (client/js/hearthland.js draws it). A hearth's own layout
+// (map-layout.ts) can make its map bigger.
 export const MAP_W = 44;
 export const MAP_H = 30;
-/** Where the hearth's first fires sit on the map, in tiles, with their ring's radius (HL_SPOTS in hearthland.js). */
-export const FIRE_SPOTS = [
-  { x: 22.5, y: 16.5, r: 4.2 },
-  { x: 9.5, y: 8.8, r: 3.3 },
-  { x: 34.5, y: 22.5, r: 3.2 },
-  { x: 20.5, y: 5.6, r: 3 },
-  { x: 25, y: 25.2, r: 2.7 },
-] as const;
 
 // What a character can wear. Colours are picked by number from the palettes in hearthland.js.
 export const LOOK_PARTS = {
@@ -60,13 +56,13 @@ export function readLook(text: string | null | undefined): Look | null {
 }
 
 /** A spot on the map: where someone's feet are, in tiles, and whether they're walking. */
-export function cleanSpot(raw: unknown): { x: number; y: number; moving: boolean } | null {
+export function cleanSpot(raw: unknown, w = MAP_W, h = MAP_H): { x: number; y: number; moving: boolean } | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const x = Number(r.x), y = Number(r.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   // Rounded, so a position is a few bytes and nobody can stuff anything else in it.
   const round = (v: number, max: number) => Math.round(Math.min(max, Math.max(0, v)) * 100) / 100;
-  return { x: round(x, MAP_W), y: round(y, MAP_H), moving: r.moving === true };
+  return { x: round(x, w), y: round(y, h), moving: r.moving === true };
 }
 
 type Walker = { ws: WebSocket; x: number; y: number; moving: boolean };
@@ -79,6 +75,9 @@ export type HearthlandContext = {
   userChanged: (userId: number) => unknown;
   /** Someone moved on a map or left it (listening nearby checks they're still near enough). */
   moved?: (userId: number) => void;
+  allowed: (serverId: number, user: { id: number }, perm: 'burrow') => unknown;
+  audit: (serverId: number, actorId: number, action: string, targetId: number | null, detail?: string) => void;
+  sendServerUpdate: (serverId: number) => void;
 };
 
 export function hearthland(ctx: HearthlandContext) {
@@ -88,6 +87,11 @@ export function hearthland(ctx: HearthlandContext) {
 
   const mapOn = (serverId: number) =>
     !!(db.prepare("SELECT hearthland FROM servers WHERE id = ? AND kind = 'burrow'").get(serverId) as { hearthland: number } | undefined)?.hearthland;
+
+  const layoutOf = (serverId: number): Layout | null =>
+    readLayout((db.prepare('SELECT map_layout FROM servers WHERE id = ?').get(serverId) as { map_layout: string | null } | undefined)?.map_layout);
+  const fireIdsOf = (serverId: number) =>
+    new Set((db.prepare("SELECT id FROM channels WHERE server_id = ? AND kind = 'voice'").all(serverId) as { id: number }[]).map((r) => r.id));
 
   const others = (serverId: number, userId: number) => [...(maps.get(serverId)?.keys() ?? [])].filter((id) => id !== userId);
 
@@ -104,6 +108,28 @@ export function hearthland(ctx: HearthlandContext) {
     ctx.moved?.(userId);
   };
 
+  // The hearth's own layout. Anyone in the hearth can read it; its managers change it, or put the
+  // standard map back with { layout: null }.
+  route('GET', '/api/servers/:id/map-layout', ({ user, params }) => {
+    const serverId = Number(params[0]);
+    if (!isMember(serverId, user.id)) throw new HttpError(404, 'That hearth is gone');
+    return { layout: layoutOf(serverId) };
+  });
+  route('PUT', '/api/servers/:id/map-layout', ({ user, params, body }) => {
+    const serverId = Number(params[0]);
+    if (!isMember(serverId, user.id)) throw new HttpError(404, 'That hearth is gone');
+    ctx.allowed(serverId, user, 'burrow');
+    const layout = body.layout === null ? null : cleanLayout(body.layout, fireIdsOf(serverId));
+    db.prepare('UPDATE servers SET map_layout = ?, map_rev = map_rev + 1 WHERE id = ?').run(layout ? JSON.stringify(layout) : null, serverId);
+    ctx.audit(serverId, user.id, 'burrow_edit', null, layout ? 'hearth map layout' : 'hearth map layout (back to the standard map)');
+    ctx.sendServerUpdate(serverId);
+    // Whoever is standing somewhere that's now off the map comes back inside it.
+    const map = maps.get(serverId);
+    if (map && layout) for (const wk of map.values()) { wk.x = Math.min(wk.x, layout.w); wk.y = Math.min(wk.y, layout.h); }
+    const { mapRev } = db.prepare('SELECT map_rev AS mapRev FROM servers WHERE id = ?').get(serverId) as { mapRev: number };
+    return { layout, mapRev };
+  });
+
   route('PUT', '/api/me/look', ({ user, body }) => {
     const look = cleanLook(body.look);
     db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify(look), user.id);
@@ -119,7 +145,8 @@ export function hearthland(ctx: HearthlandContext) {
     handle(user: { id: number }, ws: WebSocket, msg: Json) {
       const serverId = msg.serverId == null ? null : Number(msg.serverId);
       if (serverId === null) return leave(user.id, ws);
-      const spot = cleanSpot(msg);
+      const size = layoutOf(serverId);
+      const spot = cleanSpot(msg, size?.w, size?.h);
       if (!spot) return;
       if (!isMember(serverId, user.id) || !mapOn(serverId)) {
         leave(user.id, ws);
@@ -144,6 +171,19 @@ export function hearthland(ctx: HearthlandContext) {
       ctx.moved?.(user.id);
     },
     mapOn,
+    layoutOf,
+    /**
+     * Where a fire's ring is on the hearth's map, for someone who sees `fires` (the hearth's fires,
+     * in the list's order): placed by the layout, or the standard map's spots for the first few.
+     */
+    fireSpot(serverId: number, fires: { id: number }[], channelId: number) {
+      const i = fires.findIndex((c) => c.id === channelId);
+      if (i < 0) return undefined;
+      const layout = layoutOf(serverId);
+      if (!layout) return i < FIRE_SPOTS.length ? FIRE_SPOTS[i] : undefined;
+      const at = layout.fires[String(channelId)];
+      return at ? { x: at[0], y: at[1], r: ringOf(i) } : undefined;
+    },
     /** Where someone stands on a hearth's map, in tiles, if they're on it. */
     standsAt(serverId: number, userId: number) {
       const w = maps.get(serverId)?.get(userId);

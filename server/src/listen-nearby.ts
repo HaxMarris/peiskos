@@ -12,7 +12,6 @@ import { HttpError, type Json } from './http.ts';
 import type { AppOptions, Channel, User } from './app.ts';
 import type { Db } from './db.ts';
 import { listenToken, removeFromRoom, type VoiceOptions } from './voice.ts';
-import { FIRE_SPOTS } from './hearthland.ts';
 
 type Handler = (ctx: { user: User; params: string[]; body: Json; url: URL }) => unknown;
 
@@ -44,6 +43,8 @@ export interface ListenContext {
   mapOn: (serverId: number) => boolean;
   /** Where someone stands on a hearth's map, in tiles, if they're on it. */
   standsAt: (serverId: number, userId: number) => { x: number; y: number } | undefined;
+  /** Where a fire's ring is on the hearth's map, for someone who sees `fires` (in the list's order). */
+  fireSpot: (serverId: number, fires: { id: number }[], channelId: number) => { x: number; y: number; r: number } | undefined;
   /** The fire's list changed: tell everyone who can see it. */
   changed: (channelId: number) => void;
 }
@@ -67,8 +68,7 @@ export function listenNearby(ctx: ListenContext) {
     const fires = (db.prepare("SELECT id FROM channels WHERE server_id = ? AND kind = 'voice' ORDER BY COALESCE(position, id), id").all(channel.serverId) as { id: number }[])
       .map((r) => channelById(r.id))
       .filter((c): c is Channel => !!c && canSee(c, userId));
-    const i = fires.findIndex((c) => c.id === channel.id);
-    return i >= 0 && i < FIRE_SPOTS.length ? FIRE_SPOTS[i] : undefined;
+    return ctx.fireSpot(channel.serverId, fires, channel.id);
   };
 
   /** Why someone can't listen to this fire right now, or null if they can. */

@@ -14,7 +14,7 @@
 const HL_T = 16, HL_W = 44, HL_H = 30; // tile size in pixels, map size in tiles (as MAP_W/MAP_H on the server)
 // Where fires go, first to last. The first is the big one in the middle.
 const HL_SPOTS = [
-  { x: 22.5, y: 16.5, r: 4.2, seats: 6 },
+  { x: 22.5, y: 16.5, r: 4.2, seats: 6, big: true },
   { x: 9.5, y: 8.8, r: 3.3, seats: 4 },
   { x: 34.5, y: 22.5, r: 3.2, seats: 4 },
   { x: 20.5, y: 5.6, r: 3, seats: 4 },
@@ -57,6 +57,10 @@ const hl = {
   last: 0,
   spatialAt: 0,
   night: false,
+  layouts: new Map(), // hearth id -> { rev, layout } its own layout, as last fetched (map-layout.ts)
+  draft: null,        // the layout being edited (map-editor.js), drawn in place of the hearth's
+  draftRev: 0,
+  at: {},             // where the map being drawn puts each place, from its standard spot (hlPlaceOffsets)
 };
 
 // ---- your look
@@ -176,22 +180,25 @@ const HL_SNOWY = {
   snow: '#f6f9fc',
 };
 
+// ---- the layout: the standard map, or the hearth's own (server/src/map-layout.ts)
+
 /**
- * The ground, trees and buildings for a map with `fires` fires and its camp (camp.js): drawn once, then reused
- * every frame. In the holiday season (`snow`) the same map is drawn under snow: only the colors change, and the
- * random numbers are drawn in the same order, so every tree and stone stays where it was.
+ * The standard map as a layout, for a hearth with these fires: the paths and trees the map has
+ * always had, for the first five fires. Every hearth without a layout of its own gets this, and
+ * the camp editor starts from it, so nothing moves when a hearth first edits its map.
  */
-function hlBuildWorld(fires, camp = null, snow = false) {
-  const T = HL_T, W = HL_W, H = HL_H;
+const hlStandard = new Map();
+function hlStandardLayout(fires) {
+  const placed = fires.slice(0, HL_SPOTS.length), key = placed.map((c) => c.id).join(',');
+  if (hlStandard.has(key)) return hlStandard.get(key);
+  const W = HL_W, H = HL_H;
   const tiles = new Uint8Array(W * H);
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? HL_TREE : tiles[y * W + x]);
   const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < W && y < H) tiles[y * W + x] = v; };
   let seed = 11;
   const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const spots = HL_SPOTS.slice(0, fires);
-  const C = HL_CASINO, doorX = (C.x0 + C.w / 2) * T;
-  const P = snow ? HL_SNOWY : HL_GREEN;
-
+  const spots = HL_SPOTS.slice(0, placed.length);
+  const C = HL_CASINO;
   const lakeD = (x, y) => { const dx = (x + 0.5 - 36.5) / 8, dy = (y + 0.5 - 9.5) / 6; return dx * dx + dy * dy; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = lakeD(x, y); if (d < 1) set(x, y, HL_WATER); else if (d < 1.35) set(x, y, HL_SAND); }
   const path = (ax, ay, bx, by) => {
@@ -210,15 +217,150 @@ function hlBuildWorld(fires, camp = null, snow = false) {
   set(9, 23, HL_CARPET); set(9, 24, HL_CARPET);
   for (const s of spots) set(Math.floor(s.x), Math.floor(s.y), HL_BLOCK); // the fire itself
   const clear = [...HL_SPOTS.map((s) => [s.x, s.y, s.r + 1.4]), [9.5, 7.5, 4.6], [9.5, 24, 4.6], [17.5, 20.6, 1.5], ...campClearings()];
+  const items = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (at(x, y) !== HL_G) continue;
     const border = x < 2 || y < 2 || x > W - 3 || y > H - 3;
     const inClear = clear.some(([cx, cy, r]) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r);
-    if (border || (!inClear && rnd() < 0.2)) set(x, y, rnd() < 0.62 ? HL_PINE : HL_TREE);
+    if (border || (!inClear && rnd() < 0.2)) { const pine = rnd() < 0.62; set(x, y, pine ? HL_PINE : HL_TREE); items.push([pine ? 'pine' : 'tree', x, y]); }
+  }
+  // A few stones and bushes on the grass.
+  for (let i = 0; i < 26; i++) {
+    const x = (rnd() * W) | 0, y = (rnd() * H) | 0, bush = rnd() < 0.5;
+    if (at(x, y) !== HL_G || HL_SPOTS.some((s) => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < s.r + 0.5) || items.some((it) => it[1] === x && it[2] === y)) continue;
+    items.push([bush ? 'bush' : 'rock', x, y]);
+  }
+  const paths = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (tiles[y * W + x] === HL_DIRT) paths.push([x, y]);
+  const layout = { v: 1, w: W, h: H, at: {}, fires: Object.fromEntries(placed.map((c, i) => [c.id, [HL_SPOTS[i].x, HL_SPOTS[i].y]])), items, paths };
+  hlStandard.set(key, layout);
+  return layout;
+}
+
+/** The layout a hearth's map is drawn from: the one being edited, the hearth's own, or the standard map. */
+function hlLayoutOf(serverId) {
+  if (hl.draft && hl.serverId === serverId) return hl.draft;
+  const s = state.servers.get(serverId);
+  const own = s?.mapRev ? hl.layouts.get(serverId)?.layout : null;
+  return own ?? hlStandardLayout(hlVoiceFires(s));
+}
+const hlVoiceFires = (s) => (s?.channels ?? []).filter((c) => c.kind === 'voice');
+/** A key that changes whenever the layout a hearth's map is drawn from does. */
+function hlLayoutKey(serverId) {
+  if (hl.draft && hl.serverId === serverId) return `draft${hl.draftRev}`;
+  const s = state.servers.get(serverId);
+  const own = s?.mapRev ? hl.layouts.get(serverId) : null;
+  return own?.layout ? `own${own.rev}` : `std${hlVoiceFires(s).slice(0, HL_SPOTS.length).map((c) => c.id).join(',')}`;
+}
+/** Whether the map can be drawn yet: a hearth with its own layout waits for it the first time. */
+const hlLayoutReady = (serverId) => !state.servers.get(serverId)?.mapRev || hl.layouts.get(serverId)?.layout !== undefined;
+/** Fetches the hearth's own layout when it's new or changed. The map draws again once it's here. */
+async function loadLayout(serverId) {
+  const s = state.servers.get(serverId), have = hl.layouts.get(serverId);
+  if (!s?.mapRev || have?.rev === s.mapRev || have?.loading === s.mapRev) return;
+  hl.layouts.set(serverId, { ...have, loading: s.mapRev });
+  try {
+    const r = await api(`/api/servers/${serverId}/map-layout`);
+    hl.layouts.set(serverId, { rev: s.mapRev, layout: r.layout });
+  } catch {
+    // Drawn from what it had (or the standard map), and tried again on the next change.
+    hl.layouts.set(serverId, { rev: s.mapRev, layout: have?.layout ?? null });
+  }
+}
+
+/** Has the map (the setting on), for this version of the app. Older builds only read hearthland. */
+const hasMap = (s) => !!(s?.mapOn ?? s?.hearthland);
+
+/**
+ * How far each place stands from its spot on the standard map, in tiles, on the map being drawn.
+ * The lanterns and keepsakes round the Campfire move with the hearth's first fire.
+ */
+function hlPlaceOffsets(layout, spots) {
+  const out = { ...(layout.at ?? {}) };
+  const first = spots[0];
+  out.campfire = first ? [first.x - HL_SPOTS[0].x, first.y - HL_SPOTS[0].y] : [0, 0];
+  out.boat = out.lake;
+  return out;
+}
+/** A place's offset in pixels, for drawing it where the layout put it. */
+const hlAt = (place) => { const a = hl.at[place]; return a ? [a[0] * HL_T, a[1] * HL_T] : [0, 0]; };
+/** A place's offset in tiles. */
+const hlAtTile = (place) => hl.at[place] ?? [0, 0];
+/** Draws with the canvas moved to where the layout put `place`. */
+function hlShifted(g, place, draw) {
+  const [dx, dy] = hlAt(place);
+  if (!dx && !dy) return draw();
+  g.save(); g.translate(dx, dy); draw(); g.restore();
+}
+
+// Pieces a layout can put down, beside trees: drawn onto the ground, and some can't be walked through.
+const HL_SOLID_ITEMS = new Set(['lantern', 'bench', 'fence']);
+function hlDrawItem(px, k, x, y, snow) {
+  const X = x * HL_T, Y = y * HL_T, P = snow ? HL_SNOWY : HL_GREEN;
+  if (k === 'rock') {
+    const a = X + 4, b = Y + 6;
+    px('rgba(0,0,0,.18)', a, b + 5, 8, 2); px('#8b8680', a, b + 1, 8, 5); px('#a8a39b', a + 1, b, 5, 2); px('#6f6a64', a + 2, b + 5, 6, 1);
+    if (snow) { px(P.snow, a, b, 7, 2); px(P.snow, a + 1, b - 1, 4, 1); }
+  } else if (k === 'bush') {
+    const a = X + 4, b = Y + 6;
+    px('rgba(0,0,0,.18)', a, b + 6, 9, 2); px('#3f7a3a', a, b + 1, 9, 6); px('#4f8f45', a + 1, b, 6, 3); px('#c0383a', a + 2, b + 3, 1, 1); px('#c0383a', a + 6, b + 2, 1, 1);
+    if (snow) { px(P.snow, a, b + 1, 9, 2); px(P.snow, a + 1, b, 6, 1); }
+  } else if (k === 'flowers') {
+    if (snow) return;
+    for (const [dx, dy, c] of [[3, 4, '#f3e7a0'], [9, 7, '#e9a7c0'], [5, 11, '#ffffff'], [11, 12, '#b9c7f0']]) {
+      px('#3f6e2c', X + dx, Y + dy + 2, 1, 2); px(c, X + dx, Y + dy, 1, 1); px(c, X + dx - 1, Y + dy + 1, 3, 1); px(c, X + dx, Y + dy + 2, 1, 1); px('#d9a441', X + dx, Y + dy + 1, 1, 1);
+    }
+  } else if (k === 'lantern') {
+    px('rgba(0,0,0,.2)', X + 5, Y + 13, 7, 2); px('#3b2416', X + 7, Y + 1, 2, 13); px('#2a1a12', X + 5, Y - 1, 6, 2);
+    px('#2a1a12', X + 5, Y - 7, 6, 1); px('#d9a441', X + 6, Y - 6, 4, 5); px('#2a1a12', X + 6, Y - 4, 4, 1);
+    if (snow) px(P.snow, X + 5, Y - 8, 6, 1);
+  } else if (k === 'bench') {
+    px('rgba(0,0,0,.2)', X, Y + 12, 16, 3); px('#6e4326', X, Y + 4, 16, 3); px('#87562f', X, Y + 8, 16, 3); px('#a06a3a', X, Y + 8, 16, 1);
+    px('#4b2f1c', X + 2, Y + 11, 2, 4); px('#4b2f1c', X + 12, Y + 11, 2, 4);
+    if (snow) px(P.snow, X, Y + 7, 16, 1);
+  } else if (k === 'fence') {
+    px('#8a6a44', X, Y + 6, 16, 2); px('#8a6a44', X, Y + 10, 16, 2); px('#6a4a2c', X + 2, Y + 3, 3, 12); px('#6a4a2c', X + 11, Y + 3, 3, 12);
+    if (snow) { px(P.snow, X + 2, Y + 2, 3, 1); px(P.snow, X + 11, Y + 2, 3, 1); }
+  }
+}
+
+/**
+ * The ground, trees and buildings for a layout, its fires' `spots` and its camp (camp.js): drawn once, then
+ * reused every frame. In the holiday season (`snow`) the same map is drawn under snow: only the colors change, and the
+ * random numbers are drawn in the same order, so every tree and stone stays where it was.
+ */
+function hlBuildWorld(layout, spots, camp = null, snow = false) {
+  const T = HL_T, W = layout.w, H = layout.h;
+  hl.at = hlPlaceOffsets(layout, spots);
+  const [lx, ly] = hlAtTile('lake'), [ox, oy] = hlAtTile('lodge'), [cx0, cy0] = hlAtTile('casino');
+  const tiles = new Uint8Array(W * H);
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? HL_TREE : tiles[y * W + x]);
+  const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < W && y < H) tiles[y * W + x] = v; };
+  let seed = 11;
+  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const C = { ...HL_CASINO, x0: HL_CASINO.x0 + cx0, y0: HL_CASINO.y0 + cy0 }, doorX = (C.x0 + C.w / 2) * T;
+  const P = snow ? HL_SNOWY : HL_GREEN;
+
+  const lakeD = (x, y) => { const dx = (x + 0.5 - 36.5 - lx) / 8, dy = (y + 0.5 - 9.5 - ly) / 6; return dx * dx + dy * dy; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = lakeD(x, y); if (d < 1) set(x, y, HL_WATER); else if (d < 1.35) set(x, y, HL_SAND); }
+  for (const [x, y] of layout.paths) if (at(x, y) === HL_G) set(x, y, HL_DIRT);
+  for (let x = 28; x <= 33; x++) set(x + lx, 11 + ly, HL_DOCKT);
+  for (let y = 3; y <= 5; y++) for (let x = 6; x <= 10; x++) set(x + ox, y + oy, HL_BLOCK); // the lodge
+  for (let y = C.y0; y < C.y0 + C.h; y++) for (let x = C.x0; x < C.x0 + C.w; x++) set(x, y, HL_BLOCK);
+  set(9 + cx0, 23 + cy0, HL_CARPET); set(9 + cx0, 24 + cy0, HL_CARPET);
+  for (const s of spots) set(Math.floor(s.x), Math.floor(s.y), HL_BLOCK); // the fire itself
+  const decor = [], solidItems = new Set();
+  for (const [k, x, y] of layout.items) {
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const v = at(x, y);
+    if (v !== HL_G && v !== HL_DIRT) continue; // never on water, a building or a fire
+    if (k === 'tree' || k === 'pine') set(x, y, k === 'pine' ? HL_PINE : HL_TREE);
+    else { decor.push([k, x, y]); if (HL_SOLID_ITEMS.has(k)) solidItems.add(y * W + x); }
   }
   // The camp's builds are kept apart from the tiles: setting them there would change the trees and flowers drawn after.
   const built = campBlocked(camp, W);
-  if (snow) for (const [x, y] of HOLIDAY_TREE_BLOCK) built.add(y * W + x);
+  if (snow) { const [tx, ty] = hlAtTile('tree'); for (const [x, y] of HOLIDAY_TREE_BLOCK) built.add((y + ty) * W + x + tx); }
+  for (const i of solidItems) built.add(i);
   const solid = (tx, ty) => { const v = at(tx, ty); return v === HL_TREE || v === HL_PINE || v === HL_WATER || v === HL_BLOCK || built.has(ty * W + tx); };
 
   const ground = document.createElement('canvas');
@@ -269,13 +411,7 @@ function hlBuildWorld(fires, camp = null, snow = false) {
       px('#5b3a22', X + 1, Y + 14, 2, 2); px('#5b3a22', X + 13, Y + 14, 2, 2);
     }
   }
-  for (let i = 0; i < 26; i++) {
-    const x = (rnd() * W) | 0, y = (rnd() * H) | 0;
-    if (at(x, y) !== HL_G || HL_SPOTS.some((s) => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < s.r + 0.5)) continue;
-    const X = x * T + 4, Y = y * T + 6;
-    if (rnd() < 0.5) { px('rgba(0,0,0,.18)', X, Y + 5, 8, 2); px('#8b8680', X, Y + 1, 8, 5); px('#a8a39b', X + 1, Y, 5, 2); px('#6f6a64', X + 2, Y + 5, 6, 1); if (snow) { px(P.snow, X, Y, 7, 2); px(P.snow, X + 1, Y - 1, 4, 1); } }
-    else { px('rgba(0,0,0,.18)', X, Y + 6, 9, 2); px('#3f7a3a', X, Y + 1, 9, 6); px('#4f8f45', X + 1, Y, 6, 3); px('#c0383a', X + 2, Y + 3, 1, 1); px('#c0383a', X + 6, Y + 2, 1, 1); if (snow) { px(P.snow, X, Y + 1, 9, 2); px(P.snow, X + 1, Y, 6, 1); } }
-  }
+  for (const [k, x, y] of decor) hlDrawItem(px, k, x, y, snow);
   const tree = (x, y, pine) => {
     const X = x * T, Y = y * T, ol = '#163a22';
     px('rgba(0,0,0,.22)', X + 1, Y + 13, 14, 3);
@@ -302,7 +438,7 @@ function hlBuildWorld(fires, camp = null, snow = false) {
 
   // The lodge: a log cabin with a stone chimney.
   {
-    const X = 6 * T, Y = 3 * T, w = 5 * T, h = 3 * T;
+    const X = (6 + ox) * T, Y = (3 + oy) * T, w = 5 * T, h = 3 * T;
     px('rgba(0,0,0,.25)', X + 3, Y + h - 2, w, 5);
     for (let i = 0; i < 6; i++) { const yy = Y + 18 + i * 5; px(i % 2 ? '#7a4a2a' : '#6b4226', X, yy, w, 5); px('#5a361f', X, yy + 4, w, 1); px('#c99a66', X - 2, yy + 1, 3, 3); px('#c99a66', X + w - 1, yy + 1, 3, 3); }
     for (let r = 0; r < 16; r++) px(r % 4 === 3 ? '#6f2e1a' : r < 3 ? '#b4552f' : '#94402a', X - 4, Y + 2 + r, w + 8, 1);
@@ -366,7 +502,7 @@ function hlBuildWorld(fires, camp = null, snow = false) {
     }
   };
   for (const s of spots) {
-    const cx = s.x * T, cy = s.y * T, big = s === HL_SPOTS[0];
+    const cx = s.x * T, cy = s.y * T, big = !!s.big;
     px('rgba(40,20,10,.35)', cx - 9, cy - 6, 18, 12);
     ring(cx, cy, big ? 9 : 7);
     for (const seat of hlSeats(s, s.seats)) {
@@ -383,7 +519,10 @@ function hlBuildWorld(fires, camp = null, snow = false) {
   view.width = W * T; view.height = H * T;
   const light = document.createElement('canvas');
   light.width = W * T; light.height = H * T;
-  return { fires, camp: campKey(camp), snow, spots, solid, ground, view, light, marquee, marqueeBulbs, sparkles, doorX };
+  return {
+    w: W, h: H, layout, spots, camp: campKey(camp), snow, solid, ground, view, light, marquee, marqueeBulbs, sparkles, doorX, casino: C,
+    door: { x: HL_DOOR.x + cx0, y: HL_DOOR.y + cy0 }, dock: { x: HL_DOCK.x + lx, y: HL_DOCK.y + ly }, lodge: [ox * T, oy * T], lake: [lx * T, ly * T],
+  };
 }
 
 /** Seats round a fire spot, in pixels: `n` of them on an oval inside the ring, from the top clockwise. */
@@ -412,10 +551,19 @@ function hlEmbers(g, cx, cy, t) {
 
 // ---- the hearth's fires on the map
 
-/** The hearth's fires that have a spot on the map, in order, with their spot. */
+/**
+ * The hearth's fires that have a spot on the map, in order, with their spot. Rings and seats go by
+ * the fire's place in the list, as on the standard map; the layout says where each one is.
+ */
 function mapFires(s) {
-  const fires = (s?.channels ?? []).filter((c) => c.kind === 'voice');
-  return fires.slice(0, HL_SPOTS.length).map((c, i) => ({ c, spot: HL_SPOTS[i] }));
+  if (!s) return [];
+  const layout = hlLayoutOf(s.id);
+  return hlVoiceFires(s).flatMap((c, i) => {
+    const at = layout.fires[c.id];
+    if (!at) return [];
+    const like = HL_SPOTS[i] ?? { r: 3, seats: 4 };
+    return [{ c, spot: { x: at[0], y: at[1], r: like.r, seats: like.seats, big: i === 0 } }];
+  });
 }
 const hlMapFires = () => mapFires(state.servers.get(hl.serverId));
 
@@ -463,21 +611,17 @@ const mapFirst = () => (store.get(hlPrefKey) ?? (isPhone() ? 'list' : 'map')) ==
 
 function openMap(serverId = state.serverId) {
   const s = state.servers.get(serverId);
-  if (!s?.hearthland) return;
+  if (!hasMap(s)) return;
   if (state.stageOpen) { closeStage(); hl.returnToMap = false; }
-  if (hl.serverId !== serverId) { hl.walkers.clear(); hl.world = null; hl.backAt = null; }
+  if (hl.serverId !== serverId) { mapEditorEnd(); hl.walkers.clear(); hl.world = null; hl.backAt = null; }
   hl.serverId = serverId;
   hl.open = true;
   loadCamp(serverId);
+  loadLayout(serverId);
   hl.returnToMap = false;
-  // Back at the fire you're in, the casino door or the dock, or else on the path below the first fire.
-  const fires = hlMapFires();
-  const at = fires.find((f) => f.c.id === state.voice?.channelId);
-  const spot = hl.backAt ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : HL_START);
-  hl.me.x = spot.x * HL_T; hl.me.y = spot.y * HL_T;
-  hl.backAt = null;
+  hl.placeMe = true; // where you start is picked once the map is drawn (hlPlaceMe)
   hl.route = []; hl.keys.clear();
-  hl.zone = hlZoneAt(hl.me.x, hl.me.y, null);
+  hl.zone = null;
   hl.failed = null;
   hl.bannerKey = '';
   hl.night = daylight().night > 0.5;
@@ -485,9 +629,9 @@ function openMap(serverId = state.serverId) {
   mapDistanceBox();
   $('#map-first').checked = mapFirst();
   $('#map-title').textContent = s.name;
+  mapEdButton();
   $('#hearthland').classList.remove('hidden');
   $('#app').classList.add('watching');
-  hlSend(true);
   if (!hl.frame) hl.frame = requestAnimationFrame(hlFrame);
   renderChannels();
   updateSpatial();
@@ -501,6 +645,7 @@ function closeMap(keepReturn = false) {
   hl.pendingJoin = null;
   stopNearby();
   if (!hl.open) return;
+  mapEditorEnd(); // unsaved changes to the map go
   hl.open = false;
   hl.keys.clear();
   $('#hearthland').classList.add('hidden');
@@ -531,7 +676,7 @@ const mapWaiting = () => hl.returnToMap;
 /** The hearth just opened: on the map, if that's how you like it. */
 function mapOnArrival(s) {
   // Not over the fire view, which may have opened meanwhile (sitting down at a fire in another hearth).
-  if (!s?.hearthland || isDm(s) || !mapFirst() || state.stageOpen || state.serverId !== s.id) return;
+  if (!hasMap(s) || isDm(s) || !mapFirst() || state.stageOpen || state.serverId !== s.id) return;
   showView('chat');
   openMap(s.id);
 }
@@ -545,7 +690,7 @@ function mapReconnected() {
 
 function hlSend(force = false) {
   const ws = state.ws;
-  if (!hl.open || ws?.readyState !== WebSocket.OPEN) return;
+  if (!hl.open || hl.placeMe || ws?.readyState !== WebSocket.OPEN) return;
   const x = hl.me.x / HL_T, y = hl.me.y / HL_T, now = performance.now();
   const s = hl.sent;
   const changed = Math.abs(x - s.x) > 0.02 || Math.abs(y - s.y) > 0.02 || hl.me.moving !== s.moving;
@@ -574,7 +719,7 @@ function onMapEvent(ev) {
 
 function renderMapRow(s) {
   const row = $('#map-row');
-  const on = !!s?.hearthland && !state.inDms;
+  const on = hasMap(s) && !state.inDms;
   row.classList.toggle('hidden', !on);
   row.classList.toggle('active', on && hl.open && hl.serverId === s.id);
   row.setAttribute('aria-current', on && hl.open ? 'page' : 'false');
@@ -591,13 +736,14 @@ function hlFeetBlocked(x, y) {
   if (hlMapFires().some((f) => Math.hypot(x / HL_T - f.spot.x, (y / HL_T - f.spot.y - 0.3) / 0.8) < 0.8)) return true;
   return [[-4, -3], [4, -3], [-4, 0], [4, 0]].some(([ox, oy]) => {
     const tx = Math.floor((x + ox) / HL_T), ty = Math.floor((y + oy) / HL_T);
-    return tx < 0 || ty < 0 || tx >= HL_W || ty >= HL_H || w.solid(tx, ty);
+    return tx < 0 || ty < 0 || tx >= w.w || ty >= w.h || w.solid(tx, ty);
   });
 }
 
 /** The way there round trees and water, tile by tile; to the nearest open tile if that one isn't. */
 function hlFindRoute(tx, ty) {
-  const solid = (x, y) => x < 0 || y < 0 || x >= HL_W || y >= HL_H || hl.world.solid(x, y);
+  const W = hl.world.w, H = hl.world.h;
+  const solid = (x, y) => x < 0 || y < 0 || x >= W || y >= H || hl.world.solid(x, y);
   if (solid(tx, ty)) {
     let best = null, bd = 9;
     for (let oy = -3; oy <= 3; oy++) for (let ox = -3; ox <= 3; ox++) if (!solid(tx + ox, ty + oy) && Math.hypot(ox, oy) < bd) { bd = Math.hypot(ox, oy); best = [tx + ox, ty + oy]; }
@@ -605,27 +751,51 @@ function hlFindRoute(tx, ty) {
     [tx, ty] = best;
   }
   const sx = Math.floor(hl.me.x / HL_T), sy = Math.floor((hl.me.y - 2) / HL_T);
-  const prev = new Int32Array(HL_W * HL_H).fill(-1), q = [sy * HL_W + sx];
-  prev[sy * HL_W + sx] = sy * HL_W + sx;
+  const prev = new Int32Array(W * H).fill(-1), q = [sy * W + sx];
+  prev[sy * W + sx] = sy * W + sx;
   for (let qi = 0; qi < q.length; qi++) {
-    const c = q[qi], cx = c % HL_W, cy = (c / HL_W) | 0;
+    const c = q[qi], cx = c % W, cy = (c / W) | 0;
     if (cx === tx && cy === ty) break;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = cx + dx, ny = cy + dy, n = ny * HL_W + nx;
+      const nx = cx + dx, ny = cy + dy, n = ny * W + nx;
       if (solid(nx, ny) || prev[n] !== -1) continue;
       prev[n] = c;
       q.push(n);
     }
   }
-  const end = ty * HL_W + tx;
+  const end = ty * W + tx;
   if (prev[end] === -1) return [];
   const out = [];
-  for (let c = end; c !== prev[c]; c = prev[c]) out.unshift([((c % HL_W) + 0.5) * HL_T, (((c / HL_W) | 0) + 0.7) * HL_T]);
+  for (let c = end; c !== prev[c]; c = prev[c]) out.unshift([((c % W) + 0.5) * HL_T, (((c / W) | 0) + 0.7) * HL_T]);
   return out;
+}
+
+/**
+ * Where you stand when the map opens: back at the fire you're in, the casino door or the dock, or
+ * else on the path below the first fire.
+ */
+function hlPlaceMe(fires) {
+  hl.placeMe = false;
+  const at = fires.find((f) => f.c.id === state.voice?.channelId), first = fires[0]?.spot;
+  const spot = hl.backAt ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
+  hl.backAt = null;
+  hlMoveToOpen(spot.x, spot.y);
+  hl.zone = hlZoneAt(hl.me.x, hl.me.y, null);
+  hlSend(true);
+}
+/** Stands you at (x, y) in tiles, or at the nearest place there that isn't in a tree, the water or a building. */
+function hlMoveToOpen(x, y) {
+  hl.route = [];
+  for (let r = 0; r <= 12; r += 0.5) for (let a = 0; a < (r ? 16 : 1); a++) {
+    const px = (x + Math.cos((a / 16) * 2 * Math.PI) * r) * HL_T, py = (y + Math.sin((a / 16) * 2 * Math.PI) * r) * HL_T;
+    if (!hlFeetBlocked(px, py)) { hl.me.x = px; hl.me.y = py; return; }
+  }
+  hl.me.x = x * HL_T; hl.me.y = y * HL_T;
 }
 
 const HL_MOVE_KEYS = { arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r' };
 $('#map-canvas').addEventListener('keydown', (e) => {
+  if (mapEd.on) return; // the camp editor has the keys (map-editor.js)
   const k = e.key.toLowerCase();
   if (HL_MOVE_KEYS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) {
     hl.keys.add(HL_MOVE_KEYS[k]);
@@ -639,23 +809,24 @@ $('#map-canvas').addEventListener('keydown', (e) => {
 $('#map-canvas').addEventListener('keyup', (e) => hl.keys.delete(HL_MOVE_KEYS[e.key.toLowerCase()]));
 $('#map-canvas').addEventListener('blur', () => hl.keys.clear());
 $('#map-canvas').addEventListener('pointerdown', (e) => {
-  if (!hl.world) return;
+  if (!hl.world || mapEd.on) return;
   $('#map-canvas').focus({ preventScroll: true });
   const r = e.currentTarget.getBoundingClientRect();
   const { dpr, S, cam } = hl.view;
   hl.route = hlFindRoute(Math.floor((cam.x + ((e.clientX - r.left) * dpr) / S) / HL_T), Math.floor((cam.y + ((e.clientY - r.top) * dpr) / S) / HL_T));
 });
 hl.view = { dpr: 1, S: 3, cam: { x: 0, y: 0 } };
-new ResizeObserver(() => {
-  const canvas = $('#map-canvas'), v = hl.view;
+function hlFitView() {
+  const canvas = $('#map-canvas'), v = hl.view, W = hl.world?.w ?? HL_W, H = hl.world?.h ?? HL_H;
   v.dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(canvas.clientWidth * v.dpr);
   canvas.height = Math.round(canvas.clientHeight * v.dpr);
   // About 24 tiles across, in whole pixels so the art stays crisp, and never smaller than the map.
   v.S = Math.max(2, Math.round(canvas.width / (24 * HL_T)));
-  if (canvas.width / v.S > HL_W * HL_T) v.S = Math.ceil(canvas.width / (HL_W * HL_T));
-  if (canvas.height / v.S > HL_H * HL_T) v.S = Math.max(v.S, Math.ceil(canvas.height / (HL_H * HL_T)));
-}).observe($('#map-canvas'));
+  if (canvas.width / v.S > W * HL_T) v.S = Math.ceil(canvas.width / (W * HL_T));
+  if (canvas.height / v.S > H * HL_T) v.S = Math.max(v.S, Math.ceil(canvas.height / (H * HL_T)));
+}
+new ResizeObserver(hlFitView).observe($('#map-canvas'));
 
 // ---- what's here: the banner's words and button
 
@@ -694,9 +865,10 @@ function hlContext() {
     const who = others.length ? `You're in the call with ${escapeHtml(hlNames(others))}.` : "You're in the call. Nobody else is here yet.";
     return { key: `in${f.c.id}:${others.join(',')}:${on?.title ?? ''}`, html: `${name} · ${who}${on ? ` ${escapeHtml(on.title)} is on now.` : ''}`, label: 'Sit down', run: goToVoice };
   }
-  if (near(HL_DOCK, 1.8)) return { key: `dock${!!here}`, html: `<b>The dock</b> · Fish with Fireside Angler.${joinNote}`, label: 'Start fishing', run: () => hlAtAFire(openFishing) };
-  if (near(HL_DOOR, 1.6)) return { key: `casino${!!here}`, html: `<b>Casino</b> · Hold 'em, blackjack, slots and cases.${joinNote}`, label: 'Go inside', run: () => hlAtAFire(() => whenCasino(() => openCasino())) };
-  if (near({ x: 9.5, y: 25.5 }, 3.2)) return { key: 'casino-near', html: '<b>Casino</b> · Walk up the red carpet to go in.' };
+  const wd = hl.world;
+  if (near(wd.dock, 1.8)) return { key: `dock${!!here}`, html: `<b>The dock</b> · Fish with Fireside Angler.${joinNote}`, label: 'Start fishing', run: () => hlAtAFire(openFishing) };
+  if (near(wd.door, 1.6)) return { key: `casino${!!here}`, html: `<b>Casino</b> · Hold 'em, blackjack, slots and cases.${joinNote}`, label: 'Go inside', run: () => hlAtAFire(() => whenCasino(() => openCasino())) };
+  if (near({ x: wd.door.x, y: wd.door.y + 1.5 }, 3.2)) return { key: 'casino-near', html: '<b>Casino</b> · Walk up the red carpet to go in.' };
   const site = campContext(campState.get(hl.serverId), hl.me.x / HL_T, hl.me.y / HL_T);
   if (site) return site;
   const more = (s?.channels ?? []).filter((c) => c.kind === 'voice').length - fires.length;
@@ -737,14 +909,21 @@ function hlFrame(now) {
   const dt = Math.min(0.05, (now - (hl.last || now)) / 1000);
   hl.last = now;
   const t = now / 1000;
+  loadLayout(hl.serverId); // a newer layout was saved: fetched once, then drawn
+  if (!hlLayoutReady(hl.serverId)) return;
   const fires = hlMapFires();
   const camp = campState.get(hl.serverId) ?? null;
   const snow = festive();
-  if (!hl.world || hl.world.fires !== fires.length || hl.world.camp !== campKey(camp) || hl.world.snow !== snow) {
-    hl.world = hlBuildWorld(fires.length, camp, snow);
-    // Something was just built where you stand: step back onto the path.
-    if (hlFeetBlocked(hl.me.x, hl.me.y)) { hl.me.x = HL_START.x * HL_T; hl.me.y = HL_START.y * HL_T; hl.route = []; }
+  const key = `${hlLayoutKey(hl.serverId)}|${fires.map((f) => f.c.id).join(',')}|${campKey(camp)}|${snow}`;
+  if (!hl.world || hl.world.key !== key) {
+    const size = hl.world && `${hl.world.w}x${hl.world.h}`;
+    hl.world = hlBuildWorld(hlLayoutOf(hl.serverId), fires.map((f) => f.spot), camp, snow);
+    hl.world.key = key;
+    if (`${hl.world.w}x${hl.world.h}` !== size) hlFitView();
+    // Something was just built (or moved) where you stand: step out of it.
+    if (!hl.placeMe && hlFeetBlocked(hl.me.x, hl.me.y)) hlMoveToOpen(hl.me.x / HL_T, hl.me.y / HL_T);
   }
+  if (hl.placeMe) hlPlaceMe(fires);
   const w = hl.world, T = HL_T, me = hl.me;
 
   // You.
@@ -802,7 +981,7 @@ function hlFrame(now) {
   const s = state.servers.get(hl.serverId);
   for (const f of fires) {
     const cx = f.spot.x * T, cy = f.spot.y * T + 2, lit = (f.c.voiceUsers ?? []).length > 0;
-    if (lit) hlFlames(wg, cx, cy, t * (1 + f.c.id % 3 * 0.07), f.spot === HL_SPOTS[0] ? 1 : 0.7);
+    if (lit) hlFlames(wg, cx, cy, t * (1 + f.c.id % 3 * 0.07), f.spot.big ? 1 : 0.7);
     else hlEmbers(wg, cx, cy, t);
     // An event on now: string lights over the ring.
     if (liveEventAt(s, f.c.id)) {
@@ -812,13 +991,15 @@ function hlFrame(now) {
     }
   }
   // The lodge's chimney smokes.
-  for (let i = 0; i < 6; i++) { const p = (i / 6 + t * 0.12) % 1; wg.fillStyle = `rgba(220,215,205,${0.55 * (1 - p)})`; wg.beginPath(); wg.arc(6 * T + 67 + Math.sin(t + p * 6) * 3 + p * 8, 3 * T - 10 - p * 30, 2 + p * 4, 0, Math.PI * 2); wg.fill(); }
+  hlShifted(wg, 'lodge', () => {
+    for (let i = 0; i < 6; i++) { const p = (i / 6 + t * 0.12) % 1; wg.fillStyle = `rgba(220,215,205,${0.55 * (1 - p)})`; wg.beginPath(); wg.arc(6 * T + 67 + Math.sin(t + p * 6) * 3 + p * 8, 3 * T - 10 - p * 30, 2 + p * 4, 0, Math.PI * 2); wg.fill(); }
+  });
   const chase = Math.floor(t * 8), m = w.marquee;
   hlPixText(wg, 'CASINO', Math.round(m.x + (m.w - 27) / 2), m.y + 6, (chase >> 3) % 2 ? '#ffd35a' : '#ffe9a0');
   w.marqueeBulbs.forEach(([bx, by], i) => hlPx(wg, (i + chase) % 3 ? '#ffd35a' : '#7a5a1e', bx, by, 1, 1));
-  const C = HL_CASINO;
+  const C = w.casino;
   for (const lx of [C.x0 * T - 6, (C.x0 + C.w) * T + 4]) { hlPx(wg, '#ffe9a0', lx - 1, (C.y0 + C.h) * T - 23, 4, 3); hlPx(wg, '#c9953a', lx - 2, (C.y0 + C.h) * T - 24, 6, 1); }
-  hlPx(wg, '#5b3a22', 33.6 * T, 11 * T - 6, 1, 8); hlPx(wg, '#2a2226', 33.6 * T - 2, 11 * T - 11, 5, 1); hlPx(wg, '#ffd35a', 33.6 * T - 1, 11 * T - 10, 3, 3);
+  hlShifted(wg, 'lake', () => { hlPx(wg, '#5b3a22', 33.6 * T, 11 * T - 6, 1, 8); hlPx(wg, '#2a2226', 33.6 * T - 2, 11 * T - 11, 5, 1); hlPx(wg, '#ffd35a', 33.6 * T - 1, 11 * T - 10, 3, 3); });
   campDrawFrame(wg, camp, t);
   if (snow) holidayDrawFrame(wg, camp, t);
 
@@ -829,7 +1010,7 @@ function hlFrame(now) {
   people.sort((a, b) => a.y - b.y);
   for (const p of people) { p.asleep = hlAway(p.id); hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit, asleep: p.asleep }); }
 
-  if (hl.night) {
+  if (hl.night && !mapEd.on) {
     const lg = w.light.getContext('2d');
     lg.globalCompositeOperation = 'source-over';
     lg.clearRect(0, 0, w.light.width, w.light.height);
@@ -838,28 +1019,32 @@ function hlFrame(now) {
     lg.globalCompositeOperation = 'destination-out';
     const glow = (x, y, r) => { const gr = lg.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = gr; lg.fillRect(x - r, y - r, r * 2, r * 2); };
     for (const f of fires) { const lit = (f.c.voiceUsers ?? []).length > 0; glow(f.spot.x * T, f.spot.y * T, (lit ? f.spot.r * 20 : 26) + Math.sin(t * 7 + f.c.id) * 3); }
-    glow(6 * T + 16, 3 * T + 31, 22); glow(6 * T + 64, 3 * T + 31, 22);
+    const [lox, loy] = w.lodge, [lkx, lky] = w.lake;
+    glow(6 * T + 16 + lox, 3 * T + 31 + loy, 22); glow(6 * T + 64 + lox, 3 * T + 31 + loy, 22);
     glow(w.doorX, m.y + 8, 40); glow(w.doorX, (C.y0 + C.h) * T + 8, 40); glow(C.x0 * T + 14, C.y0 * T + 37, 22); glow(C.x0 * T + 98, C.y0 * T + 37, 22);
     glow(C.x0 * T - 5, (C.y0 + C.h) * T - 22, 26); glow((C.x0 + C.w) * T + 5, (C.y0 + C.h) * T - 22, 26);
-    glow(33.6 * T, 10.5 * T, 26);
+    glow(33.6 * T + lkx, 10.5 * T + lky, 26);
+    for (const [k, x, y] of w.layout.items) if (k === 'lantern') glow((x + 0.5) * T, y * T - 4, 20 + Math.sin(t * 5 + x) * 1.5);
     glow(me.x, me.y - 8, 30);
     campGlows(glow, camp, t);
     if (snow) holidayGlows(glow, camp);
     wg.drawImage(w.light, 0, 0);
     campNightLights(wg, camp);
     if (snow) holidayDrawFrame(wg, camp, t, true);
-    hlPx(wg, 'rgba(255,196,107,.85)', 6 * T + 10, 3 * T + 26, 12, 10); hlPx(wg, 'rgba(255,196,107,.85)', 6 * T + 58, 3 * T + 26, 12, 10);
+    hlPx(wg, 'rgba(255,196,107,.85)', 6 * T + 10 + lox, 3 * T + 26 + loy, 12, 10); hlPx(wg, 'rgba(255,196,107,.85)', 6 * T + 58 + lox, 3 * T + 26 + loy, 12, 10);
+    for (const [k, x, y] of w.layout.items) if (k === 'lantern') hlPx(wg, '#ffe28a', x * T + 6, y * T - 6, 4, 5);
     hlPixText(wg, 'CASINO', Math.round(m.x + (m.w - 27) / 2), m.y + 6, '#ffe28a');
     w.marqueeBulbs.forEach(([bx, by], i) => (i + chase) % 3 && hlPx(wg, '#ffd35a', bx, by, 1, 1));
   }
 
-  if (snow && !lessMotion()) holidaySnowfall(wg, t);
+  if (snow && !lessMotion() && !mapEd.on) holidaySnowfall(wg, t);
 
   // Onto the screen, following you.
   const canvas = $('#map-canvas'), ctx = canvas.getContext('2d'), { dpr, S, cam } = hl.view;
   const vw = canvas.width / S, vh = canvas.height / S;
-  cam.x = vw >= HL_W * T ? (HL_W * T - vw) / 2 : Math.max(0, Math.min(HL_W * T - vw, me.x - vw / 2));
-  cam.y = vh >= HL_H * T ? (HL_H * T - vh) / 2 : Math.max(0, Math.min(HL_H * T - vh, me.y - vh / 2 - (28 * dpr) / S)); // a little low, clear of the banner
+  const MW = w.w * T, MH = w.h * T, look = hl.look ?? me; // the camp editor can look round without you walking there
+  cam.x = vw >= MW ? (MW - vw) / 2 : Math.max(0, Math.min(MW - vw, look.x - vw / 2));
+  cam.y = vh >= MH ? (MH - vh) / 2 : Math.max(0, Math.min(MH - vh, look.y - vh / 2 - (28 * dpr) / S)); // a little low, clear of the banner
   cam.x = Math.round(cam.x * S) / S; cam.y = Math.round(cam.y * S) / S;
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#1b2a17';
@@ -885,6 +1070,7 @@ function hlFrame(now) {
   vg.addColorStop(1, 'rgba(10,8,4,.32)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (mapEd.on) mapEditorDraw(ctx, sx, sy, S, dpr);
   // Talking rings (for the people in your call) and names.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -917,7 +1103,7 @@ function hlFrame(now) {
   // Just under the fire's lowest seat, so it reads as the fire's name. Further down it sat on the
   // name tag of whoever had just arrived.
   for (const f of fires) label(f.c.name.length > 20 ? f.c.name.slice(0, 19) + '…' : f.c.name, f.spot.x * T, (f.spot.y + f.spot.r * 0.62 + 1) * T);
-  label('Dock', 30.5 * T, 12.6 * T);
+  label('Dock', 30.5 * T + w.lake[0], 12.6 * T + w.lake[1]);
 
   hl.current = hlContext();
   if (hl.current.key !== hl.bannerKey) {
