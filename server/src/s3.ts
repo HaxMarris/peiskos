@@ -1,4 +1,4 @@
-// Just enough of the S3 protocol to copy backups somewhere else: put, get and list objects.
+// Just enough of the S3 protocol to copy backups somewhere else: put, get, list and delete objects.
 // Works with Amazon S3 and the services that speak its language (Backblaze B2, Cloudflare R2,
 // Wasabi, MinIO and others). Requests are signed with AWS Signature Version 4.
 import { createHash, createHmac } from 'node:crypto';
@@ -16,6 +16,8 @@ export interface S3Config {
   secret: string;
   /** Put in front of every name, e.g. "burrow/". */
   prefix: string;
+  /** Days a copy is kept there once it's old (a database backup) or gone from the server (an upload); 0 keeps everything. */
+  keepDays: number;
 }
 
 /** Off-site backup settings from the environment, or null when they aren't all there. */
@@ -24,7 +26,9 @@ export function s3FromEnv(env = process.env): S3Config | null {
   if (!bucket || !keyId || !secret) return null;
   let prefix = env.BACKUP_S3_PREFIX ?? 'burrow/';
   if (prefix && !prefix.endsWith('/')) prefix += '/';
-  return { bucket, keyId, secret, prefix, region: env.BACKUP_S3_REGION || 'us-east-1', endpoint: env.BACKUP_S3_ENDPOINT?.replace(/\/$/, '') || undefined };
+  const days = Number(env.BACKUP_S3_KEEP_DAYS ?? 30);
+  const keepDays = Number.isFinite(days) && days > 0 ? Math.floor(days) : 0;
+  return { bucket, keyId, secret, prefix, keepDays, region: env.BACKUP_S3_REGION || 'us-east-1', endpoint: env.BACKUP_S3_ENDPOINT?.replace(/\/$/, '') || undefined };
 }
 
 const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
@@ -80,6 +84,13 @@ export async function getFile(cfg: S3Config, name: string, file: string) {
   const res = await fetch(req.url, { headers: req.headers });
   if (!res.ok || !res.body) throw await failed(res, `Download of ${name} failed`);
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(file));
+}
+
+/** Deletes `name` (under the prefix). One that's already gone is fine. */
+export async function deleteFile(cfg: S3Config, name: string) {
+  const req = signedRequest(cfg, 'DELETE', cfg.prefix + name);
+  const res = await fetch(req.url, { method: 'DELETE', headers: req.headers });
+  if (!res.ok && res.status !== 404) throw await failed(res, `Deleting ${name} failed`);
 }
 
 /** Everything stored under `under` (inside the prefix): names without the prefix, and sizes. */

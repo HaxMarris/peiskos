@@ -26,6 +26,9 @@
     "electron": "^45.0.0",
     "electron-builder": "^26.0.0"
   },
+  "overrides": {
+    "tar": "^8.1.12"
+  },
   "build": {
     "appId": "chat.burrow.desktop",
     "productName": "Peiskos",

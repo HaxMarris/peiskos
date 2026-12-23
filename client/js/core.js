@@ -122,6 +122,7 @@ const state = {
   typing: new Map(),        // channelId -> Map(username -> timer)
   ws: null,
   wsRetry: 0,
+  wsRestartUntil: 0,        // the server said it's restarting: reconnect quickly until then
   voiceEnabled: false,      // the server has LiveKit set up
   maxUploadBytes: 0,        // 0 = uploads are off on this server
   gifsEnabled: false,       // the server has a KLIPY key for the GIF picker
@@ -726,6 +727,7 @@ function connect() {
   ws.onopen = () => {
     const wasRetry = state.wsRetry > 0;
     state.wsRetry = 0;
+    state.wsRestartUntil = 0;
     connPhase.to('open');
     setConnected(true, 'Connected');
     // Dropping off took you out of any game at the fire (and ended it, if it was yours).
@@ -764,7 +766,12 @@ function connect() {
     if (state.ws !== ws) return;
     if (!state.token) return connPhase.to('offline');
     connPhase.to('waiting');
-    const delay = Math.min(30000, 1000 * 2 ** state.wsRetry++);
+    // The server said it's restarting (an update): it's back in seconds, so keep trying every two
+    // for a couple of minutes instead of backing off.
+    if (e.code === 1012) state.wsRestartUntil = Date.now() + 120000;
+    const restarting = Date.now() < (state.wsRestartUntil ?? 0);
+    const delay = restarting ? 2000 : Math.min(30000, 1000 * 2 ** state.wsRetry);
+    state.wsRetry++;
     clearTimeout(wsTimer);
     wsTimer = setTimeout(connect, delay);
   };

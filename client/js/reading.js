@@ -839,6 +839,7 @@ const AUDIT_LABELS = {
   room_delete: (e) => `deleted the room ${e.detail}`,
   message_delete: (e) => `deleted a message from ${e.target} ${e.detail}`,
   bulk_delete: (e) => `deleted ${e.detail}`,
+  game_remove: (e) => `removed ${e.target}'s game ${e.detail}`,
   voice_disconnect: (e) => `disconnected ${e.target} from ${e.detail}`,
   voice_mute: (e) => `muted ${e.target} at the fire`,
   voice_unmute: (e) => `unmuted ${e.target} at the fire`,
