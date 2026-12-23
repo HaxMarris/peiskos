@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const SPEED_BUDGET_MS = 3500; // about 1.8s today
-const BYTES_BUDGET = 640_000; // compressed bytes for a cold open; about 601 kB with the hearth map editor, cabins, pets, trails and map call (Dec 2026)
+const BYTES_BUDGET = 640_000; // compressed bytes for a cold open; about 610 to 615 kB with the hearth map scripts (Dec 2026)
 
 const base = process.env.BASE_URL ?? 'http://localhost:3000';
 const out = process.env.OUT_DIR ?? 'screens';
