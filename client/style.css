@@ -1473,6 +1473,46 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .game-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .game-pick-text b { color: var(--text-strong); }
 .game-pick .btn { flex: none; pointer-events: none; }
+/* Made games (made-games.js): the list to manage them, and the card editor. */
+.modal-card.made-modal { max-width: 760px; }
+.made-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.made-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface-2); }
+.made-row .game-pick-text { flex: 1 1 200px; }
+.made-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.made-form { display: flex; flex-direction: column; gap: 10px; }
+.made-kinds { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
+.made-kinds legend { margin-bottom: 6px; font-weight: 700; }
+.made-kind { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
+.made-kind:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.made-kind input { margin: 0; }
+.made-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: min(50vh, 460px); overflow-y: auto; }
+.made-card { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 8px; border-radius: var(--radius-md); background: var(--surface-2); }
+.made-card-n { font-weight: 800; color: var(--muted); text-align: center; padding-top: 10px; }
+.made-card-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+.made-card-fields input { width: 100%; }
+.made-card-fields input[data-f="q"], .made-card-fields input[data-f="quote"], .made-card-fields input[data-f="s"] { grid-column: 1 / -1; }
+.made-card .icon-btn { min-width: 40px; min-height: 40px; font-size: 20px; }
+.made-add { justify-content: space-between; align-items: center; }
+.made-board { display: flex; flex-direction: column; gap: 10px; }
+.mb-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.mb-tool { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 10px 4px 4px; border-radius: var(--radius-md); border: 2px solid transparent; background: var(--surface-2); color: var(--text); font-weight: 600; }
+.mb-tool canvas { width: 30px; height: 30px; border-radius: 6px; }
+.mb-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.mb-board { width: 100%; aspect-ratio: 12 / 9; border-radius: var(--radius-lg); touch-action: none; cursor: crosshair; display: block; }
+.mb-board:focus-visible { outline: 3px solid var(--moss); outline-offset: 2px; }
+.mb-under { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.mb-head { margin: 6px 0 0; font-size: 16px; }
+.mb-rules { display: flex; flex-direction: column; gap: 6px; }
+.mb-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface-2); font-weight: 600; }
+.mb-rule input { width: 4.5em; }
+.mb-rule .icon-btn { margin-left: auto; min-width: 40px; min-height: 40px; font-size: 20px; }
+.mb-adds { display: flex; flex-wrap: wrap; gap: 6px; }
+.mb-time { max-width: 260px; }
+.made-code { display: flex; flex-direction: column; gap: 8px; }
+.made-code textarea { width: 100%; min-height: 320px; resize: vertical; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; }
+.made-code-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.made-code-help ul { padding-left: 18px; margin: 6px 0 0; }
+.made-code-help li { margin-bottom: 4px; }
 .modal-card .game-picks-head { display: flex; align-items: center; gap: 10px; margin: 8px 0 -4px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .game-picks-head::before, .game-picks-head::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 /* Casino games: smaller tiles, two to a row. */

@@ -30,7 +30,7 @@ export const LOOK_PARTS = {
   pants: 4,
   hairStyle: ['short', 'long', 'bun', 'spiky', 'bald'],
   top: ['tee', 'hoodie', 'jacket', 'sweater'],
-  hat: ['none', 'beanie', 'cap', 'straw', 'antlers', 'crown'],
+  hat: ['none', 'beanie', 'cap', 'straw', 'antlers', 'crown', 'frost'],
   // The free pets that follow you on the map. A casino pet out in a hearth follows you there instead.
   pet: ['none', 'cat', 'dog', 'fox', 'bunny', 'axolotl', 'owl'],
 } as const;
@@ -101,6 +101,8 @@ export type HearthlandContext = {
   cabinOnMap?: (serverId: number, cabinId: number) => boolean;
   /** The layout was saved (cabins whose plot went come off the map). */
   layoutChanged?: (serverId: number, layout: Layout | null) => void;
+  /** Whether someone may wear a hat they have to earn (Ashwood's Frost antler crown). */
+  mayWear?: (userId: number, hat: string) => boolean;
 };
 
 export function hearthland(ctx: HearthlandContext) {
@@ -202,6 +204,7 @@ export function hearthland(ctx: HearthlandContext) {
 
   route('PUT', '/api/me/look', ({ user, body }) => {
     const look = cleanLook(body.look);
+    if (ctx.mayWear && !ctx.mayWear(user.id, look.hat)) throw new HttpError(403, 'Beat the Hush Warden in Ashwood to wear that.');
     db.prepare('UPDATE users SET look = ? WHERE id = ?').run(JSON.stringify(look), user.id);
     ctx.userChanged(user.id);
     return { look };

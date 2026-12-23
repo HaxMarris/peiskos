@@ -1,7 +1,7 @@
 import { backup, type DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readdirSync, rmSync, existsSync, statSync, readFileSync, writeFileSync, renameSync, copyFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { putFile, listFiles, type S3Config } from './s3.ts';
+import { putFile, listFiles, deleteFile, type S3Config } from './s3.ts';
 
 const NAME = /^burrow-(\d{4}-\d{2}-\d{2})\.db$/;
 
@@ -52,9 +52,8 @@ export function localBackups(dir: string) {
 export type OffsiteStatus = { lastOk: number | null; lastError: string | null; lastErrorAt: number | null; files: number };
 
 /**
- * Copies the newest database backup, and any uploads not copied yet, to an S3 bucket. Nothing is
- * ever deleted there (set the bucket to delete old versions if you like). What has been copied is
- * remembered in `dir/offsite.json`.
+ * Copies the newest database backup, and any uploads not copied yet, to an S3 bucket, then clears
+ * out what's past keeping (pruneOffsite). What has been copied is remembered in `dir/offsite.json`.
  */
 let copyingOffsite: Promise<void> | null = null;
 export function copyOffsite(cfg: S3Config, dir: string, uploadDir: string | undefined, latest: string) {
@@ -65,16 +64,18 @@ export function copyOffsite(cfg: S3Config, dir: string, uploadDir: string | unde
 }
 async function copyOffsiteOnce(cfg: S3Config, dir: string, uploadDir: string | undefined, latest: string) {
   const stateFile = join(dir, 'offsite.json');
-  let state: { sent: Record<string, number>; status?: OffsiteStatus } = { sent: {} };
+  let state: { sent: Record<string, number>; gone?: Record<string, number>; status?: OffsiteStatus } = { sent: {} };
   try { state = JSON.parse(readFileSync(stateFile, 'utf8')); } catch {}
   const save = () => writeFileSync(stateFile, JSON.stringify(state));
   const status: OffsiteStatus = state.status ?? { lastOk: null, lastError: null, lastErrorAt: null, files: 0 };
   try {
     await putFile(cfg, `db/${latest.split(sep).pop()}`, latest);
+    const here = new Set<string>();
     if (uploadDir && existsSync(uploadDir)) {
       for (const file of walk(uploadDir)) {
         const name = relative(uploadDir, file).split(sep).join('/');
         if (!sentOffsite(name)) continue;
+        here.add(name);
         const size = statSync(file).size;
         if (state.sent[name] === size) continue;
         await putFile(cfg, `uploads/${name}`, file);
@@ -84,12 +85,55 @@ async function copyOffsiteOnce(cfg: S3Config, dir: string, uploadDir: string | u
       }
     }
     Object.assign(status, { lastOk: Date.now(), files: Object.keys(state.sent).length });
+    // Clearing out is its own step: a copy that worked still counts if a delete fails.
+    try {
+      await pruneOffsite(cfg, state, here, latest);
+      status.files = Object.keys(state.sent).length;
+    } catch (err) {
+      Object.assign(status, { lastError: `Couldn't clear out old copies: ${err instanceof Error ? err.message : err}`, lastErrorAt: Math.max(Date.now(), (status.lastOk ?? 0) + 1) });
+    }
   } catch (err) {
     Object.assign(status, { lastError: err instanceof Error ? err.message : String(err), lastErrorAt: Date.now() });
     throw err;
   } finally {
     state.status = status;
     save();
+  }
+}
+
+const DAY = 24 * 3600_000;
+/** However old they are, the newest few database copies stay, in case backups stopped a while ago. */
+const OFFSITE_DB_MIN = 7;
+
+/**
+ * Keeps the bucket to what's needed to get the server back. Database copies older than
+ * `keepDays` go, apart from the newest few. An upload deleted on the server (a removed message,
+ * a deleted account) goes `keepDays` after it was first missed, so the privacy page can say when
+ * it's gone for good, and there's still time to restore from the bucket if the disk was lost.
+ * An uploads folder that's empty while the bucket has files means a lost disk, not deletions, so
+ * nothing is counted as missing then.
+ */
+export async function pruneOffsite(
+  cfg: S3Config, state: { sent: Record<string, number>; gone?: Record<string, number> }, here: Set<string>, latest: string, t = Date.now(),
+) {
+  if (!cfg.keepDays) return;
+  const before = t - cfg.keepDays * DAY;
+  const cutoff = new Date(before).toISOString().slice(0, 10);
+  const copies = (await listFiles(cfg, 'db/')).map((f) => f.name.slice(3)).filter((n) => NAME.test(n)).sort().reverse();
+  for (const name of copies.slice(OFFSITE_DB_MIN)) {
+    if (name.match(NAME)![1] < cutoff && name !== latest.split(sep).pop()) await deleteFile(cfg, `db/${name}`);
+  }
+  const gone = (state.gone ??= {});
+  const sent = Object.keys(state.sent);
+  if (sent.length && !here.size) return;
+  for (const name of Object.keys(gone)) if (here.has(name) || !(name in state.sent)) delete gone[name];
+  for (const name of sent) {
+    if (here.has(name)) continue;
+    gone[name] ??= t;
+    if (gone[name] > before) continue;
+    await deleteFile(cfg, `uploads/${name}`);
+    delete state.sent[name];
+    delete gone[name];
   }
 }
 
@@ -103,9 +147,9 @@ export async function offsiteBackups(cfg: S3Config) {
 }
 
 /**
- * Which uploads get an off-site copy. Copies there are never deleted, so clips (voice, which the
- * privacy page says is deleted from the server) stay here, and so do movies (big, and gone after a
- * couple of weeks) and anything still being written.
+ * Which uploads get an off-site copy. Copies there outlast the file here by a month, so clips
+ * (voice, which the privacy page says is deleted from the server) stay here, and so do movies (big,
+ * and gone after a couple of weeks) and anything still being written.
  */
 export function sentOffsite(name: string) {
   const top = name.split('/')[0];
