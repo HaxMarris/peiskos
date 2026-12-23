@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- The desktop app opens this from its own files, with no security headers; in a browser the server's apply too. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Ashwood</title>
+<link rel="stylesheet" href="../shared/game.css">
+<style>
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0a09; }
+  #frame { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+  .hud { position: absolute; pointer-events: none; font-size: 13px; line-height: 1.3; color: #f3e9dc; }
+  .card { background: rgba(22, 16, 12, .84); border: 1px solid rgba(255, 190, 130, .2); border-radius: 10px; padding: 7px 9px; }
+  #party { left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); display: grid; gap: 5px; width: min(200px, 32%); }
+  .pm { display: grid; grid-template-columns: 22px 1fr; gap: 2px 7px; align-items: center; }
+  .pm .face { width: 22px; height: 22px; border-radius: 50%; grid-row: span 2; display: grid; place-items: center; font-weight: 800; font-size: 11px; color: #1a120d; }
+  .pm .nm { font-weight: 700; font-size: 12px; display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; overflow: hidden; }
+  .pm .st { color: #ffb4a6; font-weight: 700; font-size: 11px; }
+  .bar { height: 5px; background: #3a2a20; border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #e0533a, #ff9a4a); width: 100%; }
+  #quest { right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); width: min(230px, 34%); display: grid; gap: 6px; }
+  #mini { width: 100%; aspect-ratio: 64 / 56; border-radius: 6px; display: block; image-rendering: pixelated; background: #000; }
+  #quest h2 { margin: 0; font: 600 13px/1.2 'Fraunces', Georgia, serif; color: #ffc46b; }
+  #quest ol { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  #quest li { font-size: 12px; padding-left: 16px; position: relative; }
+  #quest li::before { content: ""; position: absolute; left: 1px; top: 4px; width: 8px; height: 8px; border: 1.5px solid #c2b19c; border-radius: 2px; }
+  #quest li.done { color: #c2b19c; text-decoration: line-through; }
+  #quest li.done::before { background: #f08a4b; border-color: #f08a4b; }
+  #quest li small { display: block; color: #c2b19c; font-size: 11px; }
+  #boss { left: 50%; bottom: calc(70px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(360px, 60%); text-align: center; }
+  #boss b { font: 600 14px 'Fraunces', serif; color: #cfeaf5; text-shadow: 0 1px 3px #000; }
+  #boss .bar { height: 8px; margin-top: 3px; border: 1px solid #6aa0b8; }
+  #boss .bar i { background: linear-gradient(90deg, #5fb8de, #d9f3ff); }
+  #bottom { right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); display: flex; justify-content: flex-end; gap: 6px; }
+  #bottom button { pointer-events: auto; position: relative; min-width: 56px; min-height: 48px; border-radius: 10px; border: 1px solid rgba(255, 190, 130, .3); background: rgba(30, 22, 16, .9); color: #f3e9dc; font: 700 12px 'Nunito Sans', sans-serif; padding: 4px 8px; overflow: hidden; }
+  #bottom button kbd { display: block; font: 700 10px 'Nunito Sans'; color: #ffc46b; }
+  #bottom button .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .6); height: 0; }
+  #me { left: max(8px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(200px, 30%); }
+  #me .bar { height: 9px; }
+  #me .row { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
+  #me .gear { font-size: 11px; color: #c2b19c; }
+  #toast { left: 50%; top: 24%; transform: translateX(-50%); text-align: center; font: 600 clamp(15px, 2.2vw, 19px)/1.25 'Fraunces', serif; text-shadow: 0 2px 6px #000; width: 80%; opacity: 0; transition: opacity .4s; }
+  #toast.on { opacity: 1; }
+  #prompt { left: 50%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-weight: 700; white-space: nowrap; }
+  .ov { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 8, 6, .74); z-index: 5; padding: 12px; }
+  .box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; max-width: 520px; width: 100%; max-height: 100%; overflow: auto; color: var(--text); }
+  .box h2 { font: 600 clamp(20px, 3vw, 28px)/1.1 'Fraunces', serif; margin: 0 0 6px; color: var(--strong); }
+  .box p { margin: 6px 0; font-size: 14px; }
+  .box .btn { margin: 10px 8px 0 0; min-height: 44px; }
+  .box .btn.alt { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; margin: 10px 0; }
+  .keys kbd { font: 700 12px 'Nunito Sans'; background: var(--surface-2); border-radius: 5px; padding: 1px 6px; justify-self: start; }
+  .crew { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .crew span { background: var(--surface-2); border-radius: 20px; padding: 3px 10px; font-size: 13px; font-weight: 700; }
+  .opt { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; min-height: 32px; }
+  .opt input { width: 20px; height: 20px; }
+  .wait { font-weight: 700; color: var(--glow); }
+  .items { display: grid; gap: 6px; margin: 10px 0; }
+  .it { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 8px; align-items: center; background: var(--surface-2); border-radius: 9px; padding: 7px 10px; }
+  .it b { font-size: 14px; } .it small { font-size: 12px; grid-column: 1; }
+  .it button { grid-row: span 2; font: 700 13px 'Nunito Sans'; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; min-height: 40px; padding: 0 10px; }
+  .it button:disabled { opacity: .55; }
+  .it.on { outline: 1.5px solid var(--ember); }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  @media (max-width: 600px) {
+    #quest ol, #me { display: none; }
+    #party { width: 40%; gap: 3px; } #party .card { padding: 4px 6px; }
+    .pm { grid-template-columns: 16px 1fr; gap: 1px 5px; } .pm .face { width: 16px; height: 16px; font-size: 9px; }
+    #quest { width: 32%; } #quest h2 { font-size: 11px; } #quest .card { padding: 4px 6px; }
+    #toast { top: 40%; } #bottom { left: 0; right: 0; justify-content: center; gap: 4px; } #bottom button { min-width: 52px; padding: 4px 5px; }
+    .it { grid-template-columns: 1fr auto; } .it button.alt { grid-row: auto; grid-column: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<div id="frame" tabindex="0" aria-label="Ashwood. Arrow keys or WASD to walk, Space to attack.">
+  <canvas id="cv" aria-hidden="true"></canvas>
+  <div class="hud" id="party" aria-label="Your party"></div>
+  <div class="hud" id="quest"><canvas id="mini" width="128" height="112" aria-hidden="true"></canvas><div class="card"><h2>The waystones</h2><ol id="steps"></ol></div></div>
+  <div class="hud" id="boss" hidden><b id="bossName"></b><div class="bar"><i id="bossHp"></i></div></div>
+  <div class="hud card" id="me"><div class="row"><span>Health</span><span id="meHp"></span></div><div class="bar"><i id="meBar"></i></div><div class="gear" id="meGear"></div></div>
+  <div class="hud" id="toast" role="status"></div>
+  <div class="hud card" id="prompt" role="status" hidden></div>
+  <div class="hud" id="bottom">
+    <button id="bAtk" type="button">Attack<kbd>Space</kbd><span class="cd"></span></button>
+    <button id="bDodge" type="button">Roll<kbd>Shift</kbd><span class="cd"></span></button>
+    <button id="bKindle" type="button">Kindle<kbd>Q</kbd><span class="cd"></span></button>
+    <button id="bUse" type="button">Use<kbd>E</kbd></button>
+    <button id="bBag" type="button">Bag<kbd>I</kbd></button>
+  </div>
+  <div class="ov" id="lobby"><div class="box" id="lobbyBox" role="dialog" aria-label="Ashwood"></div></div>
+  <div class="ov" id="bag" hidden><div class="box" role="dialog" aria-label="Your bag"><h2>Your bag</h2><p>Drops are yours alone. Friends get their own. Your gear is kept between games.</p><div class="items" id="items"></div><button class="btn alt" id="bagClose" type="button">Close</button></div></div>
+  <div class="ov" id="end" hidden><div class="box" id="endBox" role="dialog" aria-label="The end of the trail"></div></div>
+</div>
+<script src="../shared/bridge.js"></script>
+<script src="items.js"></script>
+<script src="world.js"></script>
+<script src="draw.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
