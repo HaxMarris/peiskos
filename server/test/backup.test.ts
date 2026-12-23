@@ -34,3 +34,53 @@ test('off-site copies leave out clips, movies and files still being written', ()
   assert.equal(sentOffsite('movies/film.part'), false);
   assert.equal(sentOffsite('upload.part'), false);
 });
+
+test('off-site copies are cleared out once old, or a month after the file is deleted here', async () => {
+  const { createServer } = await import('node:http');
+  const { pruneOffsite } = await import('../src/backup.ts');
+  // A stand-in bucket: lists what's in it and records deletes.
+  const bucket = new Set<string>();
+  const deleted: string[] = [];
+  const s3 = createServer((req, res) => {
+    const url = new URL(req.url!, 'http://x');
+    const key = decodeURIComponent(url.pathname.replace(/^\/b\//, ''));
+    if (req.method === 'DELETE') { deleted.push(key); bucket.delete(key); return res.writeHead(204).end(); }
+    const prefix = url.searchParams.get('prefix') ?? '';
+    const items = [...bucket].filter((k) => k.startsWith(prefix)).map((k) => `<Contents><Key>${k}</Key><Size>1</Size></Contents>`).join('');
+    res.writeHead(200).end(`<ListBucketResult>${items}<IsTruncated>false</IsTruncated></ListBucketResult>`);
+  });
+  await new Promise<void>((r) => s3.listen(0, r));
+  const cfg = { bucket: 'b', endpoint: `http://localhost:${(s3.address() as any).port}`, region: 'auto', keyId: 'k', secret: 's', prefix: 'p/', keepDays: 30 };
+  try {
+    const day = (d: number) => `burrow-2026-${String(Math.floor((d - 1) / 30) + 10).padStart(2, '0')}-${String(((d - 1) % 30) + 1).padStart(2, '0')}.db`;
+    for (let d = 1; d <= 50; d++) bucket.add(`p/db/${day(d)}`); // 1 Oct .. 20 Nov
+    const t = Date.UTC(2026, 10, 20, 12);
+    const state = { sent: { 'a.png': 1, 'kept.png': 1 } as Record<string, number> };
+    for (const n of Object.keys(state.sent)) bucket.add(`p/uploads/${n}`);
+
+    // a.png was deleted here: it's only noted the first time it's missed.
+    await pruneOffsite(cfg, state, new Set(['kept.png']), `/x/${day(50)}`, t);
+    const dbLeft = [...bucket].filter((k) => k.startsWith('p/db/')).sort();
+    assert.equal(dbLeft[0], 'p/db/burrow-2026-10-21.db', 'copies from 30 days back on stay');
+    assert.equal(dbLeft.length, 30);
+    assert.ok(bucket.has('p/uploads/a.png'));
+
+    // An empty uploads folder is a lost disk, not every file deleted.
+    await pruneOffsite(cfg, state, new Set(), `/x/${day(50)}`, t + 40 * 86400e3);
+    assert.ok(bucket.has('p/uploads/a.png') && bucket.has('p/uploads/kept.png'));
+
+    // 30 days after it was missed, it goes; the file still here stays.
+    await pruneOffsite(cfg, state, new Set(['kept.png']), `/x/${day(50)}`, t + 31 * 86400e3);
+    assert.ok(!bucket.has('p/uploads/a.png'));
+    assert.ok(bucket.has('p/uploads/kept.png'));
+    assert.deepEqual(Object.keys(state.sent), ['kept.png']);
+
+    // However old, the newest 7 database copies stay (backups may have stopped).
+    bucket.clear();
+    for (let d = 1; d <= 10; d++) bucket.add(`p/db/${day(d)}`);
+    await pruneOffsite(cfg, { sent: {} }, new Set(), `/x/${day(10)}`, Date.UTC(2027, 5, 1));
+    assert.equal([...bucket].length, 7);
+  } finally {
+    s3.close();
+  }
+});

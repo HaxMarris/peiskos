@@ -234,5 +234,5 @@ export function alerts(ctx: AlertsContext) {
     }
   };
 
-  return { alertAway, nudgeGathered, pushTo };
+  return { alertAway, nudgeGathered, pushTo, lastNudge };
 }

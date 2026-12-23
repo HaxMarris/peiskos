@@ -82,6 +82,7 @@ services:
       BACKUP_S3_KEY_ID: ${BACKUP_S3_KEY_ID:-}
       BACKUP_S3_SECRET: ${BACKUP_S3_SECRET:-}
       BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
+      BACKUP_S3_KEEP_DAYS: ${BACKUP_S3_KEEP_DAYS:-30}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

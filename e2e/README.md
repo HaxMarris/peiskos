@@ -18,6 +18,7 @@ go by.
 | `fire-event.test.mjs` | An event on now at a fire: the lights and banner, a seat kept for someone going, the sidebar saying where it's on |
 | `meetup.test.mjs` | An event with a meeting place: sharing where you are on the way, others seeing how far off, sharing turning off on arrival |
 | `capsules.test.mjs` | A time capsule sealed from the + menu with a photo, then opened at the fire for everyone sitting there |
+| `made-games.test.mjs` | Made games: a quiz written in the game picker, played by two, removed by the host mid-game; hot takes with a slider each |
 | `party-games.test.mjs` | Same Page (and its result reaching the league), Odd One Out, Fireside Trivia |
 | `hearthland.test.mjs` | The hearth map: walking into a fire's ring joins its call and out leaves, Sit down and back, a new look showing for others |
 | `map-editor.test.mjs` | The camp editor: dragging the lodge, a path, a rock, Undo, a bigger map, a friend seeing it saved, Start over, the keyboard, the lake refusing a building, a fire taken off and put back, Cancel asking first |
@@ -35,6 +36,7 @@ go by.
 | `casino.test.mjs` | Chips, blackjack, slots, cases, the poker table, a case battle |
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |
 | `puzzle.test.mjs` | Kindling, the daily puzzle: opened from the hearth's today box, solved, the day's post in the room, a friend playing from it on a phone |
+| `ashwood.test.mjs` | Ashwood: the lobby, a friend walking on the host's trail, a swing the host lands, a drop going into the right bag on the server |
 
 ## Running them
 

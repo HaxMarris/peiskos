@@ -2,7 +2,9 @@ import { resolve, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { endLiveStreams, openDb } from './db.ts';
-import { createApp } from './app.ts';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createApp, type RestartState } from './app.ts';
 import { finishRestore, scheduleBackups } from './backup.ts';
 import { s3FromEnv } from './s3.ts';
 import { parseCertList } from './app-links.ts';
@@ -42,8 +44,20 @@ function nightHours(text: string | undefined): [number, number] | undefined {
   return m && Number(m[1]) <= 24 && Number(m[2]) <= 24 ? [Number(m[1]), Number(m[2])] : undefined;
 }
 
+// What the Peiskos before this one kept in memory and saved as it stopped (see RestartState). Read
+// once and removed, so it's never picked up by a later start.
+const restartFile = join(dirname(dbFile), 'restart.json');
+let restored: RestartState | undefined;
+try {
+  const saved = JSON.parse(readFileSync(restartFile, 'utf8'));
+  rmSync(restartFile, { force: true });
+  // Put back to an older day, the fires may not be the same ones.
+  if (!replaced) restored = saved;
+} catch { /* a first start, or it stopped without saving */ }
+
 const app = createApp({
   db,
+  restored,
   publicDir: resolve(process.env.PUBLIC_DIR ?? resolve(here, '../../client')),
   registrationCode: process.env.REGISTRATION_CODE || undefined,
   uploadDir,
@@ -108,6 +122,9 @@ const app = createApp({
 });
 
 app.listen(port, () => {
+  // People stay in LiveKit while Peiskos restarts. Asking it who's at each fire right away puts
+  // them back before their apps reconnect, so nobody sees an empty fire or hears everyone rejoin.
+  (app as unknown as { sweepFires: () => Promise<void> }).sweepFires().catch(() => {});
   // The app's files are compressed the first time someone asks for them, which takes a second or
   // two. Asking once now means the first person to open Peiskos after a restart doesn't wait for it.
   fetch(`http://localhost:${port}/`, { headers: { 'accept-encoding': 'br' } }).then((r) => r.arrayBuffer()).catch(() => {});
@@ -135,13 +152,38 @@ const shutDown = (signal: string) => {
   if (stopping) return;
   stopping = true;
   console.log(`${signal}: stopping.`);
+  try {
+    writeFileSync(restartFile, JSON.stringify((app as unknown as { saveForRestart: () => RestartState }).saveForRestart()));
+  } catch (err) { console.error("Couldn't save the fireside chats for the restart:", (err as Error).message); }
   const done = () => {
     try { db.close(); } catch { /* already closed */ }
     process.exit(0);
   };
   app.close(done);
+  (app as unknown as { sayRestarting: () => void }).sayRestarting();
   app.closeIdleConnections();
   setTimeout(() => { app.closeAllConnections(); done(); }, 5000).unref();
 };
 process.on('SIGTERM', () => shutDown('SIGTERM'));
 process.on('SIGINT', () => shutDown('SIGINT'));
+
+// A mistake that reaches here leaves Peiskos in a state nobody can vouch for, so it stops and Docker
+// starts it again. First it goes on the admin page's crash list beside the apps' own reports,
+// where whoever runs the server will see it, rather than only in the container's log.
+const crashed = (err: unknown) => {
+  const e = err instanceof Error ? err : new Error(String(err));
+  console.error('Peiskos crashed:', e.stack ?? e.message);
+  try {
+    const message = `Server: ${e.message}`.slice(0, 500);
+    const stack = String(e.stack ?? '').slice(0, 4000);
+    const hash = createHash('sha256').update(message + '\n' + stack.split('\n').slice(0, 3).join('\n')).digest('hex');
+    const t = Date.now();
+    db.prepare(`INSERT INTO client_errors (hash, message, stack, where_at, app, user_id, first_at, last_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
+                ON CONFLICT(hash) DO UPDATE SET count = count + 1, last_at = excluded.last_at`)
+      .run(hash, message, stack, 'server', `Peiskos server (Node ${process.versions.node})`, t, t);
+    db.close();
+  } catch { /* the database may be what failed */ }
+  process.exit(1);
+};
+process.on('uncaughtException', crashed);
+process.on('unhandledRejection', crashed);
