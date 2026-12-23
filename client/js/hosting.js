@@ -69,11 +69,11 @@ function adminOverview(pane) {
   const online = people.filter((x) => x.online).length;
   const update = !u?.running
     ? `<p class="small muted">Updates are installed over SSH. To install them from here instead, turn on the updater: see "Updating from the admin page" in the README.</p>`
-    : u.updating ? '<p><b>Updating…</b> Peiskos restarts by itself when it\'s done; this page reloads.</p>'
+    : u.updating ? `<p><b>Updating…</b> Peiskos restarts by itself when it's done; ${state.voice ? 'reload once you leave the fire to get the new version.' : 'this page reloads.'}</p>`
     : u.behind ? `<p><b>A new version is out</b> (${u.behind} change${u.behind === 1 ? '' : 's'}).</p>
         <ul class="small update-changes">${u.changes.slice(0, 8).map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
         <div><button type="button" class="btn" id="admin-update">Update now</button></div>
-        <p class="small muted">Peiskos is away for a minute or two while it rebuilds; voice calls reconnect after.</p>`
+        <p class="small muted">Peiskos rebuilds, then restarts for a few seconds. Calls carry on; games at the fire end.</p>`
     : `<p class="small muted">Up to date (${escapeHtml(u.commit)}, ${dateText(u.commitDate * 1000)}). Last checked ${ago(u.checkedAt * 1000)}.</p>`;
   const result = u?.result === 'failed' ? `<p class="error">The last update didn't finish (${ago(u.resultAt * 1000)}). Its log is in the data folder: updater/log.txt.</p>` : '';
   pane.innerHTML = `
@@ -107,7 +107,7 @@ function adminOverview(pane) {
   };
   const go = $('#admin-update');
   if (go) go.onclick = async () => {
-    if (!(await askConfirm('Update Peiskos now? It goes away for a minute or two while it rebuilds.'))) return;
+    if (!(await askConfirm('Update Peiskos now? It rebuilds, then restarts for a few seconds. Calls carry on; games at the fire end.'))) return;
     try {
       adminData.updater = (await api('/api/admin/update', { method: 'POST' })).updater;
       adminData.updater.updating = true;
@@ -125,7 +125,16 @@ function watchUpdate() {
   updatePoll = setInterval(async () => {
     const r = await api('/api/admin/update').catch(() => null);
     if (!r?.updater) return; // Peiskos is restarting
-    if (r.updater.commit !== from && !r.updater.updating) { clearInterval(updatePoll); location.reload(); return; }
+    if (r.updater.commit !== from && !r.updater.updating) {
+      clearInterval(updatePoll);
+      updatePoll = null;
+      // Reloading would drop the call, so at a fire it waits for them.
+      if (!state.voice) return location.reload();
+      adminData.updater = r.updater;
+      if ($('#admin-pane')) showAdminTab('overview');
+      toast('Updated. Reload Peiskos once you leave the fire to get the new version.');
+      return;
+    }
     if (!r.updater.updating && !r.updater.requested && r.updater.result === 'failed') {
       clearInterval(updatePoll);
       updatePoll = null;
