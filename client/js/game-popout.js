@@ -7,7 +7,7 @@
 // fishing.js) and Melon Bomber only moves between rounds. Closing the window puts it back.
 
 const GAME_POPS = {
-  game: { view: '.game-view', title: () => FIRE_GAMES[gamePlay?.name]?.title ?? 'Game', live: () => !!gamePlay, show: () => showGame() },
+  game: { view: '.game-view', title: () => gamePlay?.frame.title || 'Game', live: () => !!gamePlay, show: () => showGame() },
   casino: { view: '.casino-view', title: () => 'Casino', live: () => !!ifCasino(() => casino.channelId !== null), show: () => whenCasino(() => openCasino()) },
   fishing: { view: '.fishing-view', title: () => 'Fireside Angler', live: () => !!fishing.play, show: () => openFishing() },
 };
