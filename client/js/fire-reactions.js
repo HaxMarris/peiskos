@@ -26,8 +26,8 @@ function openReactions(anchor) {
     b.type = 'button';
     b.className = 'react-emoji';
     b.innerHTML = emojiImg(emoji);
-    // Labelled here, not left to apps.js (which copies titles a frame later): the picker focuses
-    // its first button straight away, and a screen reader reads that label then.
+    // Labelled here, not left to apps.js (which labels icon buttons a frame later): the first emoji
+    // takes focus right away, so a screen reader would otherwise announce it with no name.
     b.title = `React with ${name}`;
     b.setAttribute('aria-label', b.title);
     b.onclick = () => sendReaction({ emoji });

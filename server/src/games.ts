@@ -6,10 +6,12 @@ import { WebSocket } from 'ws';
 import { HttpError, type Json } from './http.ts';
 
 /** The games, and how many can play each. */
-export const GAMES = { melonbomber: 4, stockpile: 8, sketchguess: 12, trivia: 12, oddoneout: 12, samepage: 12, smokesignals: 12, sketchpad: 16 } as const;
+export const GAMES = { melonbomber: 4, stockpile: 8, sketchguess: 12, trivia: 12, oddoneout: 12, samepage: 12, smokesignals: 12, sketchpad: 16, maker: 12, ashwood: 4 } as const;
 type GameName = keyof typeof GAMES;
 // played: everyone who's been in this game, so a result still counts someone who just left.
-type Game = { name: GameName; hostId: number; players: Map<number, WebSocket>; played: Set<number>; since: number };
+// made: which of the hearth's made games the engine page (maker) is playing.
+type Made = { id: number; title: string; kind: string };
+type Game = { name: GameName; hostId: number; players: Map<number, WebSocket>; played: Set<number>; since: number; made?: Made };
 
 const MAX_MESSAGE = 16 * 1024; // one message's game data, as JSON
 
@@ -22,6 +24,8 @@ export interface GamesContext {
   result?: (channelId: number, game: GameName, players: Set<number>, standings: unknown) => void;
   /** A game is over: how many played it, and for how long (the camp counts games played together). */
   ended?: (channelId: number, players: number, ms: number) => void;
+  /** A made game this fire may start (one from its own hearth), or null. */
+  madeGame?: (channelId: number, id: number) => Made | null;
 }
 
 export function fireGames(ctx: GamesContext) {
@@ -30,7 +34,7 @@ export function fireGames(ctx: GamesContext) {
 
   const gameEvent = (channelId: number) => {
     const g = games.get(channelId);
-    return { type: 'game_state', channelId, game: g ? { name: g.name, hostId: g.hostId, players: [...g.players.keys()], since: g.since } : null };
+    return { type: 'game_state', channelId, game: g ? { name: g.name, hostId: g.hostId, players: [...g.players.keys()], since: g.since, made: g.made ?? null } : null };
   };
   const tellFire = (channelId: number) => sendTo(usersInVoice(channelId), gameEvent(channelId));
 
@@ -71,15 +75,22 @@ export function fireGames(ctx: GamesContext) {
     if (msg.action === 'start') {
       const name = (Object.keys(GAMES) as GameName[]).find((n) => n === msg.game);
       if (!name) throw new HttpError(400, "That game isn't here");
+      // A made game is named by its id; joining one needs the same id.
+      const madeId = name === 'maker' ? Number(msg.made) : null;
       if (!g) {
-        games.set(channelId, { name, hostId: user.id, players: new Map([[user.id, ws]]), played: new Set([user.id]), since: Date.now() });
+        let made: Made | undefined;
+        if (madeId !== null) {
+          made = (Number.isInteger(madeId) && ctx.madeGame?.(channelId, madeId)) || undefined;
+          if (!made) throw new HttpError(404, "That game isn't in this hearth any more");
+        }
+        games.set(channelId, { name, hostId: user.id, players: new Map([[user.id, ws]]), played: new Set([user.id]), since: Date.now(), made });
       } else if (g.players.has(user.id)) {
         // Playing from this device now: the other one's copy closes instead of sitting there frozen.
         const old = g.players.get(user.id);
         if (old && old !== ws && old.readyState === WebSocket.OPEN) old.send(JSON.stringify({ type: 'game_moved', channelId }));
         g.players.set(user.id, ws);
       } else {
-        if (g.name !== name) throw new HttpError(409, 'Another game is going at this fire');
+        if (g.name !== name || (madeId !== null && msg.made !== undefined && g.made?.id !== madeId)) throw new HttpError(409, 'Another game is going at this fire');
         if (g.players.size >= GAMES[name]) throw new HttpError(409, `The game is full (${GAMES[name]} players)`);
         g.players.set(user.id, ws);
         g.played.add(user.id);
@@ -92,9 +103,23 @@ export function fireGames(ctx: GamesContext) {
 
   return {
     handle,
+    /** A made game was removed from its hearth: it stops wherever it's being played. */
+    endMade: (id: number) => {
+      for (const [channelId, g] of games) {
+        if (g.made?.id !== id) continue;
+        games.delete(channelId);
+        sendTo(usersInVoice(channelId), { ...gameEvent(channelId), removed: true });
+      }
+    },
     /** Someone sat down at a fire: they see the game going there, if there is one. */
     joined: (channelId: number, userId: number) => {
       if (games.has(channelId)) sendTo([userId], gameEvent(channelId));
+    },
+    /** The game at the fire someone is at, with who's playing it (Ashwood's drops check this). */
+    gameOf: (userId: number) => {
+      const channelId = ctx.inVoice.get(userId);
+      const g = channelId === undefined ? undefined : games.get(channelId);
+      return g ? { name: g.name, hostId: g.hostId, players: new Set(g.players.keys()), since: g.since } : undefined;
     },
     /** Someone left a fire, so they're out of its game. */
     left: (channelId: number, userId: number) => drop(channelId, userId),
