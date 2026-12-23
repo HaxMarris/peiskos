@@ -242,9 +242,11 @@ const HOLIDAY_COLORS = ['#ff4d4d', '#ffd35a', '#4dd17a', '#5ab0ff', '#ff9a3c'];
 /** String lights under the eaves: the lodge, the casino, and the camp's cabin and sauna once built. As [x0, x1, y]. */
 function holidayStrings(camp) {
   const T = HL_T, C = HL_CASINO;
-  const out = [[6 * T - 3, 11 * T + 3, 3 * T + 19], [C.x0 * T - 1, (C.x0 + C.w) * T + 1, C.y0 * T + 5]];
-  if (campBuilt(camp, 'cabin')) out.push([37 * T - 3, 41 * T + 3, 16 * T + 5]);
-  if (campBuilt(camp, 'sauna')) out.push([25 * T - 2, 28 * T + 2, 6 * T + 7]);
+  // Each place where the hearth's layout put it.
+  const at = (place, x0, x1, y) => { const [dx, dy] = hlAt(place); return [x0 + dx, x1 + dx, y + dy]; };
+  const out = [at('lodge', 6 * T - 3, 11 * T + 3, 3 * T + 19), at('casino', C.x0 * T - 1, (C.x0 + C.w) * T + 1, C.y0 * T + 5)];
+  if (campBuilt(camp, 'cabin')) out.push(at('cabin', 37 * T - 3, 41 * T + 3, 16 * T + 5));
+  if (campBuilt(camp, 'sauna')) out.push(at('sauna', 25 * T - 2, 28 * T + 2, 6 * T + 7));
   return out;
 }
 
@@ -286,26 +288,31 @@ function holidayWreath(px, cx, cy) {
 /** What the season adds to the map's ground (drawn once): snow on the camp's roofs, wreaths, and the tree. */
 function holidayDrawGround(g, camp) {
   const T = HL_T, snow = HL_SNOWY.snow, px = (c, x, y, w = 1, h = 1) => hlPx(g, c, Math.round(x), Math.round(y), w, h);
-  px(snow, 6 * T + 61, 3 * T - 10, 12, 2); // the lodge's chimney
-  if (campBuilt(camp, 'cabin')) {
+  hlShifted(g, 'lodge', () => {
+    px(snow, 6 * T + 61, 3 * T - 10, 12, 2); // the lodge's chimney
+    holidayWreath(px, 6 * T + 40, 3 * T + 37);
+  });
+  hlShifted(g, 'casino', () => holidayWreath(px, (HL_CASINO.x0 + HL_CASINO.w / 2) * T, HL_CASINO.y0 * T + 43));
+  if (campBuilt(camp, 'cabin')) hlShifted(g, 'cabin', () => {
     const X = 37 * T, Y = 16 * T, w = 4 * T;
     for (let r = 0; r < 5; r++) px(r === 4 ? '#dbe5ee' : snow, X - 4 + Math.max(0, 6 - r), Y - 10 + r, w + 8 - 2 * Math.max(0, 6 - r), 1);
     holidayWreath(px, X + 32, Y + 21);
-  }
-  if (campBuilt(camp, 'sauna')) {
+  });
+  if (campBuilt(camp, 'sauna')) hlShifted(g, 'sauna', () => {
     const X = 25 * T, Y = 6 * T, w = 3 * T;
     for (let r = 0; r < 3; r++) px(r === 2 ? '#dbe5ee' : snow, X - 3 + Math.max(0, 4 - r), Y - 4 + r, w + 6 - 2 * Math.max(0, 4 - r), 1);
     px(snow, X + 36, Y - 14, 6, 2);
-  }
-  if (campBuilt(camp, 'tower')) {
+  });
+  if (campBuilt(camp, 'tower')) hlShifted(g, 'tower', () => {
     const X = 15 * T, Y = 27 * T;
     for (let r = 0; r < 4; r++) px(snow, X + 16 - r * 2 - 4, Y - 76 + r, r * 4 + 8, 1);
     px(snow, X - 3, Y - 57, 2 * T + 6, 1);
-  }
-  holidayWreath(px, 6 * T + 40, 3 * T + 37);
-  holidayWreath(px, (HL_CASINO.x0 + HL_CASINO.w / 2) * T, HL_CASINO.y0 * T + 43);
+  });
+  hlShifted(g, 'tree', () => holidayDrawTree(px, snow));
+}
 
-  // The tree: four tiers of pine with snow on their tips, presents underneath.
+/** The tree: four tiers of pine with snow on their tips, presents underneath. */
+function holidayDrawTree(px, snow) {
   const { x: cx, y: base } = HOLIDAY_TREE, top = base - 40;
   px('rgba(0,0,0,.22)', cx - 15, base - 1, 30, 4);
   px('#5b3a22', cx - 2, base - 7, 4, 7); px('#6e4326', cx - 2, base - 7, 1, 7);
@@ -337,24 +344,28 @@ function holidayDrawFrame(g, camp, t, bright = false) {
       hlPx(g, on ? HOLIDAY_COLORS[(i + (phase >> 2)) % HOLIDAY_COLORS.length] : '#5a4a44', x - 1, by, 2, 2);
     }
   }
-  HOLIDAY_TREE_BULBS.forEach(([x, y], i) => {
-    const on = (i + phase) % 3 !== 0;
-    if (bright && !on) return;
-    hlPx(g, on ? HOLIDAY_COLORS[i % HOLIDAY_COLORS.length] : '#1f4a2c', x - 1, y, 2, 2);
+  hlShifted(g, 'tree', () => {
+    HOLIDAY_TREE_BULBS.forEach(([x, y], i) => {
+      const on = (i + phase) % 3 !== 0;
+      if (bright && !on) return;
+      hlPx(g, on ? HOLIDAY_COLORS[i % HOLIDAY_COLORS.length] : '#1f4a2c', x - 1, y, 2, 2);
+    });
+    const { x: cx, y: base } = HOLIDAY_TREE, sy = base - 40, star = Math.sin(t * 3) > -0.3 ? '#ffe28a' : '#f1c76a';
+    hlPx(g, star, cx - 1, sy - 3, 2, 7); hlPx(g, star, cx - 3, sy - 1, 6, 3); hlPx(g, '#fff6cf', cx - 1, sy - 1, 2, 2);
   });
-  const { x: cx, y: base } = HOLIDAY_TREE, sy = base - 40, star = Math.sin(t * 3) > -0.3 ? '#ffe28a' : '#f1c76a';
-  hlPx(g, star, cx - 1, sy - 3, 2, 7); hlPx(g, star, cx - 3, sy - 1, 6, 3); hlPx(g, '#fff6cf', cx - 1, sy - 1, 2, 2);
 }
 /** Where the season's lights glow at night. */
 function holidayGlows(glow, camp) {
   for (const [x0, x1, y] of holidayStrings(camp)) for (let x = x0 + 6; x < x1; x += 14) glow(x, y + 2, 11);
-  glow(HOLIDAY_TREE.x, HOLIDAY_TREE.y - 20, 34);
+  const [tx, ty] = hlAt('tree');
+  glow(HOLIDAY_TREE.x + tx, HOLIDAY_TREE.y - 20 + ty, 34);
 }
 
 /** Snow falling over the whole map, worked out from the time so nothing is kept. */
 function holidaySnowfall(g, t) {
-  const W = HL_W * HL_T, H = HL_H * HL_T;
-  for (let i = 0; i < 120; i++) {
+  const W = (hl.world?.w ?? HL_W) * HL_T, H = (hl.world?.h ?? HL_H) * HL_T;
+  const n = Math.round((120 * W * H) / (HL_W * HL_H * HL_T * HL_T)); // as thick on a bigger map
+  for (let i = 0; i < n; i++) {
     const speed = 12 + ((i * 37) % 23);
     const y = (((i * 71.3) % H) + t * speed) % H;
     const x = ((i * 131.7) % W) + Math.sin(t * 0.7 + i) * 5;

@@ -437,7 +437,7 @@ function openEditBurrow(serverId) {
         <select id="burrow-puzzle"><option value="off" ${s.puzzle?.off ? 'selected' : ''}>Off</option><option value="" ${!s.puzzle?.off && !s.puzzle?.pickedId ? 'selected' : ''}>The welcome room</option>${s.channels.filter((c) => c.kind === 'text' && !c.archived).map((c) => `<option value="${c.id}" ${!s.puzzle?.off && c.id === s.puzzle?.pickedId ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('')}</select>
         <span class="small muted">Each day, the first person here to solve Kindling posts the day's results in this room, and everyone else's fill in.</span>
       </label>
-      <label class="check"><input type="checkbox" id="burrow-map" aria-describedby="burrow-map-note" ${s.hearthland ? 'checked' : ''} /> Hearth map</label>
+      <label class="check"><input type="checkbox" id="burrow-map" aria-describedby="burrow-map-note" ${(s.mapOn ?? s.hearthland) ? 'checked' : ''} /> Hearth map</label>
       <span class="small muted" id="burrow-map-note">A map of the hearth people can walk around. Walking into a fire's ring joins its call. The list of rooms and fires stays as it is.</span>
       ${state.maxUploadBytes ? `<label>Largest file people can share
         <span class="inline-form"><input type="number" id="burrow-upload" min="0" max="${Math.floor(state.maxUploadBytes / 1048576)}" placeholder="${Math.floor(state.maxUploadBytes / 1048576)}" value="${s.uploadMb ?? ''}" /><span class="muted">MB</span></span>

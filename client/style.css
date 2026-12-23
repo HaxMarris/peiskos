@@ -3111,6 +3111,31 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
   .map-options { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 761px) { .map-head .back-btn { display: none; } }
+/* The camp editor (js/map-editor.js): its tools over the bottom of the map, in place of the banner. */
+.hearthland.editing .map-banner, .hearthland.editing .map-hint, .hearthland.editing #map-camp, .hearthland.editing #map-look { display: none; }
+.hearthland.editing #map-canvas { cursor: crosshair; }
+.map-tools { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: rgba(24, 17, 12, .92); color: #fbf4ec; box-shadow: 0 6px 22px rgba(0,0,0,.3); }
+.map-tools[hidden] { display: none; }
+.map-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.map-tools-title { margin: 0 6px 0 0; font-size: 15px; font-weight: 800; color: var(--glow); }
+.map-tools-group { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(255,255,255,.08); }
+.map-tools button { min-height: 36px; padding: 4px 11px; border: 1px solid rgba(251,244,236,.22); border-radius: 8px; background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.map-tools-group button { border-color: transparent; }
+.map-tools button:hover:not(:disabled) { background: rgba(255,255,255,.14); }
+.map-tools button.on { background: #f8e3c8; border-color: #f8e3c8; color: #1f1813; }
+.map-tools button.primary { background: #f08a4b; border-color: #f08a4b; color: #1f1813; }
+.map-tools button:disabled { opacity: .45; cursor: default; }
+.map-tools button:focus-visible, .map-tools select:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+.map-tools .map-tools-size { flex-direction: row; align-items: center; gap: 6px; color: #e4d6c6; }
+.map-tools select { min-height: 36px; padding: 2px 8px; border-radius: 8px; border: 1px solid rgba(251,244,236,.3); background: #2c211a; color: #fbf4ec; font: inherit; font-size: 14px; }
+.map-tools-end { display: flex; gap: 6px; margin-left: auto; }
+.map-tools-hint { margin: 0; font-size: 12.5px; color: #e4d6c6; }
+@media (max-width: 760px) {
+  .map-tools { left: 6px; right: 6px; bottom: 6px; padding: 8px; gap: 6px; }
+  .map-tools-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .map-tools-row > * { flex: none; }
+  .map-tools-end { margin-left: 0; }
+}
 /* Your look */
 .look-edit { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 8px; }
 @media (max-width: 600px) { .look-edit { grid-template-columns: minmax(0, 1fr); } }

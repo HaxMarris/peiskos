@@ -553,6 +553,12 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
       wins    INTEGER NOT NULL DEFAULT 0
     );
   `) },
+  // A hearth's own map layout (map-layout.ts), and a number that goes up each time it's saved so
+  // apps know to fetch it again. map_rev stays 0 while the hearth has the standard map.
+  { why: 'Hearth map layouts', run: (db) => db.exec(`
+    ALTER TABLE servers ADD COLUMN map_layout TEXT;
+    ALTER TABLE servers ADD COLUMN map_rev INTEGER NOT NULL DEFAULT 0;
+  `) },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */
