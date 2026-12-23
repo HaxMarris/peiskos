@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { HttpError, type Json } from './http.ts';
 
 /** The games, and how many can play each. */
-export const GAMES = { melonbomber: 4, stockpile: 8, sketchguess: 12, trivia: 12, oddoneout: 12, samepage: 12, smokesignals: 12, sketchpad: 16, maker: 12 } as const;
+export const GAMES = { melonbomber: 4, stockpile: 8, sketchguess: 12, trivia: 12, oddoneout: 12, samepage: 12, smokesignals: 12, sketchpad: 16, maker: 12, ashwood: 4 } as const;
 type GameName = keyof typeof GAMES;
 // played: everyone who's been in this game, so a result still counts someone who just left.
 // made: which of the hearth's made games the engine page (maker) is playing.
@@ -114,6 +114,12 @@ export function fireGames(ctx: GamesContext) {
     /** Someone sat down at a fire: they see the game going there, if there is one. */
     joined: (channelId: number, userId: number) => {
       if (games.has(channelId)) sendTo([userId], gameEvent(channelId));
+    },
+    /** The game at the fire someone is at, with who's playing it (Ashwood's drops check this). */
+    gameOf: (userId: number) => {
+      const channelId = ctx.inVoice.get(userId);
+      const g = channelId === undefined ? undefined : games.get(channelId);
+      return g ? { name: g.name, hostId: g.hostId, players: new Set(g.players.keys()), since: g.since } : undefined;
     },
     /** Someone left a fire, so they're out of its game. */
     left: (channelId: number, userId: number) => drop(channelId, userId),

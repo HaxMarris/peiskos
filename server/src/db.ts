@@ -541,6 +541,18 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
     );
     CREATE INDEX made_games_by_hearth ON made_games (server_id, updated_at);
   `) },
+  // Ashwood, the co-op trail game (ashwood.ts): each person's bag of gear, what they use, and the
+  // story steps they've done. Bag and steps are JSON lists of names from client/games/ashwood/items.js.
+  { why: 'Ashwood saves', run: (db) => db.exec(`
+    CREATE TABLE ashwood_saves (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      bag     TEXT NOT NULL,
+      weapon  TEXT NOT NULL,
+      charm   TEXT NOT NULL,
+      steps   TEXT NOT NULL DEFAULT '[]',
+      wins    INTEGER NOT NULL DEFAULT 0
+    );
+  `) },
 ];
 
 /** Runs the numbered steps this database hasn't had yet. */

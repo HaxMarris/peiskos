@@ -54,6 +54,12 @@ const FIRE_GAMES = {
     maxPlayers: 16,
     blurb: 'One big page everyone at the fire draws on together. Save it as a picture when you\'re done.',
   },
+  ashwood: {
+    title: 'Ashwood',
+    icon: '🌲',
+    maxPlayers: 4,
+    blurb: 'Take the trail out of camp together: relight the waystones, find the lantern and face the Hush Warden. Your gear is kept between games. One to four players, with computer friends if you like.',
+  },
   // Plays the games friends make (made-games.js); it's listed under "Made in this hearth", not here.
   maker: {
     title: 'Made game',
@@ -66,7 +72,7 @@ const FIRE_GAMES = {
 const gameMax = (name) => FIRE_GAMES[name]?.maxPlayers ?? 4;
 // What a game's page may ask Peiskos's server for, on its player's behalf (games can't reach the network themselves).
 // A pair is a path and the one method it may use.
-const GAME_API = [/^\/api\/trivia\/(categories\?serverId=\d+|round)$/, /^\/api\/servers\/\d+\/(trivia(\/\d+)?|game-words)$/, [/^\/api\/made-games\/\d+(\/ticket)?$/, 'GET']];
+const GAME_API = [/^\/api\/trivia\/(categories\?serverId=\d+|round)$/, /^\/api\/servers\/\d+\/(trivia(\/\d+)?|game-words)$/, [/^\/api\/made-games\/\d+(\/ticket)?$/, 'GET'], /^\/api\/ashwood\/(save|drop|progress)$/];
 
 let fireGame = null; // { channelId, game: { name, hostId, players, since } } at your fire
 let gamePlay = null; // { name, frame, queue, snapshot, busy } while you're playing, on this device

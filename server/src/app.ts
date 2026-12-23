@@ -61,6 +61,7 @@ import { madeGames } from './made-games.ts';
 import { casino, type CasinoContext } from './casino.ts';
 import { fireTapes, type TapeOptions } from './tapes.ts';
 import { fishing, fishingDock } from './fishing.ts';
+import { ashwood } from './ashwood.ts';
 import { league } from './league.ts';
 import { dailyPuzzle } from './puzzle.ts';
 import { hearthland, readLook } from './hearthland.ts';
@@ -132,6 +133,8 @@ export interface AppOptions {
   casino?: Pick<CasinoContext, 'timing' | 'deck' | 'spin' | 'dice' | 'plinkoPath' | 'minesAt' | 'liarsRoll'>;
   /** Tests move the league's clock (seasons are calendar months). */
   league?: { now?: () => number };
+  /** Tests move Ashwood's clock (the boss's drops need a game that's been going a while). */
+  ashwood?: { now?: () => number };
   /** Tests move the puzzle's clock (a new puzzle each day). */
   puzzle?: { now?: () => number };
   /** Holiday gifts (see gifts.ts): 'on' or 'off' holds the season whatever the date; tests move the clock. */
@@ -1502,9 +1505,19 @@ export function createApp(opts: AppOptions): Server {
     saved: (...a) => camping.fishSaved(...a),
   });
 
+  // ---- Ashwood (ashwood.ts): the co-op trail game's saves; drops only come from a game's host
+
+  const trail = ashwood({
+    db, route, now: opts.ashwood?.now,
+    gameOf: (userId) => { const g = games.gameOf(userId); return g?.name === 'ashwood' ? g : undefined; },
+  });
+
   // ---- Hearthland (hearthland.ts): the hearth as a map, with everyone's look and where they stand
 
-  const hearthMap = hearthland({ db, route, isMember, sendTo, userChanged: (...a) => userChanged(...a), moved: (...a) => nearby.moved(...a) });
+  const hearthMap = hearthland({
+    db, route, isMember, sendTo, userChanged: (...a) => userChanged(...a), moved: (...a) => nearby.moved(...a),
+    mayWear: (userId, hat) => hat !== 'frost' || trail.owns(userId, 'crown'),
+  });
 
   // ---- listening to a fire from nearby on the map (listen-nearby.ts)
 
