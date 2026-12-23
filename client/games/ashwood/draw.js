@@ -65,6 +65,8 @@ const dark = document.createElement('canvas'), dctx = dark.getContext('2d');
 let k = 3;
 function fit() {
   const r = frame.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  // Hidden (the fire view or the map opened over the game): keep the last size rather than divide by zero.
+  if (!r.width || !r.height) return;
   VW = r.width < 600 ? 216 : 384; VH = Math.round(VW * r.height / r.width);
   k = Math.max(2, Math.ceil(r.width * dpr / VW));
   cv.width = VW * k; cv.height = VH * k; dark.width = VW; dark.height = VH;

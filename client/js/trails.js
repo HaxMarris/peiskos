@@ -58,8 +58,10 @@ async function followTrail(tr) {
 async function mapReturn(serverId, at, from = null) {
   const s = state.servers.get(serverId);
   if (!hasMap(s)) return;
-  if (state.serverId !== serverId) await selectServer(serverId);
-  if (state.stageOpen) return; // sat down at a fire meanwhile
+  if (state.serverId !== serverId) {
+    await selectServer(serverId);
+    if (state.stageOpen) return; // sat down at a fire meanwhile
+  }
   showView('chat');
   openMap(serverId);
   hl.backAt = at ?? null;

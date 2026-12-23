@@ -55,7 +55,15 @@ test('a trail to another hearth, and back', async (t) => {
   await fp.evaluate((id) => mapReturn(id, null), hearth.id);
   await fp.waitForFunction((id) => hl.serverId === id && hl.world && !hl.placeMe, hearth.id);
   await fp.evaluate(({ x, y }) => { hl.me.x = (x + 0.5) * HL_T; hl.me.y = (y + 1.2) * HL_T; }, toWilds);
-  await sees(fp.locator('#map-banner-text'), /Trail into the wilds/);
+  await sees(fp.locator('#map-banner-text'), /Ashwood is played from a fire/);
+  // At a fire, the sign starts Ashwood there.
+  await fp.evaluate((id) => joinVoice(id, { stay: true }), hearth.fireId);
+  await sees(fp.locator('#map-banner-text'), /Play Ashwood with everyone at/);
+  await fp.locator('#map-act').click();
+  await fp.locator('#game-frame iframe').waitFor();
+  await fp.waitForFunction(() => fireGame?.game?.name === 'ashwood');
+  await fp.evaluate((id) => mapReturn(id, null), hearth.id);
+  await fp.waitForFunction((id) => hl.open && hl.serverId === id && !hl.placeMe, hearth.id);
 
   // Lakeside gets a trail back; following the first one now puts Theo beside it.
   const back = { x: 36, y: 25 };
