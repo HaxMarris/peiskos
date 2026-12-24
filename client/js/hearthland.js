@@ -53,6 +53,7 @@ const hl = {
   sent: { at: 0, x: -1, y: -1, moving: false },
   returnToMap: false, // the fire view was opened from the map, so closing it comes back here
   backAt: null,       // where to stand when the map opens again (the casino door, the dock)
+  arriveFrom: null,   // the hearth a trail brought you from: you start at this map's trail back (trails.js)
   current: null,      // what the banner offers here
   bannerKey: '',
   frame: 0,
@@ -73,7 +74,7 @@ function defaultLook(userId) {
   const next = (n) => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return h % n; };
   return {
     skin: next(HL_SKINS.length), hairStyle: HL_HAIR_STYLES[next(4)][0], hair: next(HL_HAIR.length),
-    top: HL_TOP_STYLES[next(HL_TOP_STYLES.length)][0], topColor: next(HL_TOPS.length), pants: next(HL_PANTS.length), hat: 'none',
+    top: HL_TOP_STYLES[next(HL_TOP_STYLES.length)][0], topColor: next(HL_TOPS.length), pants: next(HL_PANTS.length), hat: 'none', pet: 'none',
   };
 }
 function lookOf(userId) {
@@ -321,6 +322,13 @@ function hlDrawItem(px, k, x, y, snow) {
     px('rgba(0,0,0,.2)', X, Y + 12, 16, 3); px('#6e4326', X, Y + 4, 16, 3); px('#87562f', X, Y + 8, 16, 3); px('#a06a3a', X, Y + 8, 16, 1);
     px('#4b2f1c', X + 2, Y + 11, 2, 4); px('#4b2f1c', X + 12, Y + 11, 2, 4);
     if (snow) px(P.snow, X, Y + 7, 16, 1);
+  } else if (k === 'trail') {
+    // A signpost on trodden ground, its board pointing off the map (trails.js).
+    px('#9d7a4f', X + 2, Y + 11, 12, 3); px('rgba(0,0,0,.2)', X + 5, Y + 13, 7, 2);
+    px('#5c3a22', X + 7, Y + 1, 2, 13);
+    px('#a06a3a', X + 1, Y + 2, 12, 5); px('#87562f', X + 1, Y + 6, 12, 1); px('#a06a3a', X + 13, Y + 3, 1, 3); px('#a06a3a', X + 14, Y + 4, 1, 1);
+    px('#e8d6b0', X + 3, Y + 4, 8, 1);
+    if (snow) px(P.snow, X + 1, Y + 1, 12, 1);
   } else if (k === 'fence') {
     px('#8a6a44', X, Y + 6, 16, 2); px('#8a6a44', X, Y + 10, 16, 2); px('#6a4a2c', X + 2, Y + 3, 3, 12); px('#6a4a2c', X + 11, Y + 3, 3, 12);
     if (snow) { px(P.snow, X + 2, Y + 2, 3, 1); px(P.snow, X + 11, Y + 2, 3, 1); }
@@ -352,9 +360,10 @@ function hlBuildWorld(layout, spots, camp = null, snow = false) {
   for (let y = C.y0; y < C.y0 + C.h; y++) for (let x = C.x0; x < C.x0 + C.w; x++) set(x, y, HL_BLOCK);
   set(9 + cx0, 23 + cy0, HL_CARPET); set(9 + cx0, 24 + cy0, HL_CARPET);
   for (const s of spots) set(Math.floor(s.x), Math.floor(s.y), HL_BLOCK); // the fire itself
-  const decor = [], solidItems = new Set();
+  const decor = [], solidItems = new Set(), plots = [];
   for (const [k, x, y] of layout.items) {
     if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    if (k === 'plot') { plots.push([x, y]); continue; } // cabins.js
     const v = at(x, y);
     if (v !== HL_G && v !== HL_DIRT) continue; // never on water, a building or a fire
     if (k === 'tree' || k === 'pine') set(x, y, k === 'pine' ? HL_PINE : HL_TREE);
@@ -364,6 +373,7 @@ function hlBuildWorld(layout, spots, camp = null, snow = false) {
   const built = campBlocked(camp, W);
   if (snow) { const [tx, ty] = hlAtTile('tree'); for (const [x, y] of HOLIDAY_TREE_BLOCK) built.add((y + ty) * W + x + tx); }
   for (const i of solidItems) built.add(i);
+  for (const i of cabinsBlocked(plots, W)) built.add(i);
   const solid = (tx, ty) => { const v = at(tx, ty); return v === HL_TREE || v === HL_PINE || v === HL_WATER || v === HL_BLOCK || built.has(ty * W + tx); };
 
   const ground = document.createElement('canvas');
@@ -495,6 +505,7 @@ function hlBuildWorld(layout, spots, camp = null, snow = false) {
   }
 
   campDrawGround(gg, camp);
+  cabinsDrawGround(gg, plots);
   if (snow) holidayDrawGround(gg, camp);
 
   // Each fire's stone ring and log seats.
@@ -635,6 +646,7 @@ function openMap(serverId = state.serverId) {
   hl.open = true;
   loadCamp(serverId);
   loadLayout(serverId);
+  loadCabins(serverId);
   hl.returnToMap = false;
   hl.placeMe = true; // where you start is picked once the map is drawn (hlPlaceMe)
   hl.route = []; hl.keys.clear();
@@ -664,6 +676,7 @@ function closeMap(keepReturn = false) {
   stopNearby();
   if (!hl.open) return;
   mapEditorEnd(); // unsaved changes to the map go
+  leaveCabin();
   stopMapCall();
   hl.open = false;
   hl.keys.clear();
@@ -715,19 +728,20 @@ function hlSend(force = false) {
   const changed = Math.abs(x - s.x) > 0.02 || Math.abs(y - s.y) > 0.02 || hl.me.moving !== s.moving;
   if (!force && (!changed || now - s.at < 160)) return;
   hl.sent = { at: now, x, y, moving: hl.me.moving };
-  ws.send(JSON.stringify({ type: 'map', serverId: hl.serverId, x, y, moving: hl.me.moving }));
+  ws.send(JSON.stringify({ type: 'map', serverId: hl.serverId, x, y, moving: hl.me.moving, inside: hl.inside?.id ?? null }));
 }
 
 function onMapEvent(ev) {
   if (ev.serverId !== hl.serverId) return;
   if (ev.type === 'map_state') {
     hl.walkers.clear();
-    for (const w of ev.walkers) hl.walkers.set(w.userId, { x: w.x * HL_T, y: w.y * HL_T, tx: w.x * HL_T, ty: w.y * HL_T, moving: w.moving, talk: !!w.talk });
+    for (const w of ev.walkers) hl.walkers.set(w.userId, { x: w.x * HL_T, y: w.y * HL_T, tx: w.x * HL_T, ty: w.y * HL_T, moving: w.moving, talk: !!w.talk, inside: w.inside ?? null });
     mapTalkChanged();
   } else if (ev.type === 'map_move') {
-    const w = hl.walkers.get(ev.userId);
-    if (w) Object.assign(w, { tx: ev.x * HL_T, ty: ev.y * HL_T, moving: ev.moving });
-    else hl.walkers.set(ev.userId, { x: ev.x * HL_T, y: ev.y * HL_T, tx: ev.x * HL_T, ty: ev.y * HL_T, moving: ev.moving });
+    const w = hl.walkers.get(ev.userId), inside = ev.inside ?? null;
+    // Going in or out of a cabin: straight there, not gliding across from the other side.
+    if (w && w.inside === inside) Object.assign(w, { tx: ev.x * HL_T, ty: ev.y * HL_T, moving: ev.moving });
+    else hl.walkers.set(ev.userId, { ...w, x: ev.x * HL_T, y: ev.y * HL_T, tx: ev.x * HL_T, ty: ev.y * HL_T, moving: ev.moving, inside });
   } else if (ev.type === 'map_gone') {
     hl.walkers.delete(ev.userId);
     mapTalkChanged();
@@ -802,8 +816,9 @@ function hlFindRoute(tx, ty) {
 function hlPlaceMe(fires) {
   hl.placeMe = false;
   const at = fires.find((f) => f.c.id === state.voice?.channelId), first = fires[0]?.spot;
-  const spot = hl.backAt ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
+  const spot = hl.backAt ?? trailArrival() ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
   hl.backAt = null;
+  hl.arriveFrom = null;
   hlMoveToOpen(spot.x, spot.y);
   hl.zone = hlZoneAt(hl.me.x, hl.me.y, null);
   hlSend(true);
@@ -835,6 +850,7 @@ $('#map-canvas').addEventListener('keyup', (e) => hl.keys.delete(HL_MOVE_KEYS[e.
 $('#map-canvas').addEventListener('blur', () => hl.keys.clear());
 $('#map-canvas').addEventListener('pointerdown', (e) => {
   if (!hl.world || mapEd.on) return;
+  if (hl.inside) { $('#map-canvas').focus({ preventScroll: true }); return cabinPointerDown(e); }
   $('#map-canvas').focus({ preventScroll: true });
   const r = e.currentTarget.getBoundingClientRect();
   const { dpr, S, cam } = hl.view;
@@ -894,7 +910,11 @@ function hlContext() {
   const wd = hl.world;
   if (near(wd.dock, 1.8)) return { key: `dock${!!here}`, html: `<b>The dock</b> · Fish with Fireside Angler.${joinNote}`, label: 'Start fishing', run: () => hlAtAFire(openFishing) };
   if (near(wd.door, 1.6)) return { key: `casino${!!here}`, html: `<b>Casino</b> · Hold 'em, blackjack, slots and cases.${joinNote}`, label: 'Go inside', run: () => hlAtAFire(() => whenCasino(() => openCasino())) };
+  const trail = trailContext();
+  if (trail) return trail;
   if (near({ x: wd.door.x, y: wd.door.y + 1.5 }, 3.2)) return { key: 'casino-near', html: '<b>Casino</b> · Walk up the red carpet to go in.' };
+  const cabin = cabinContext();
+  if (cabin) return cabin;
   const site = campContext(campState.get(hl.serverId), hl.me.x / HL_T, hl.me.y / HL_T);
   if (site) return site;
   const more = (s?.channels ?? []).filter((c) => c.kind === 'voice').length - fires.length;
@@ -930,7 +950,7 @@ function hlFrame(now) {
   hl.frame = requestAnimationFrame(hlFrame);
   // Low resource mode: 20 frames a second while anyone moves, 2 while the map only flickers.
   if (lowPower()) {
-    const busy = hl.keys.size || hl.route.length || [...hl.walkers.values()].some((p) => Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.5);
+    const busy = hl.keys.size || hl.route.length || [...hl.walkers.values()].some((p) => Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.5) || petsBusy();
     if (now - (hl.last || 0) < (busy ? 48 : 500)) return;
   }
   const dt = Math.min(0.05, (now - (hl.last || now)) / 1000);
@@ -941,7 +961,7 @@ function hlFrame(now) {
   const fires = hlMapFires();
   const camp = campState.get(hl.serverId) ?? null;
   const snow = festive();
-  const key = `${hlLayoutKey(hl.serverId)}|${fires.map((f) => f.c.id).join(',')}|${campKey(camp)}|${snow}`;
+  const key = `${hlLayoutKey(hl.serverId)}|${fires.map((f) => f.c.id).join(',')}|${campKey(camp)}|${snow}|${cabinsKey(hl.serverId)}`;
   if (!hl.world || hl.world.key !== key) {
     const size = hl.world && `${hl.world.w}x${hl.world.h}`;
     hl.world = hlBuildWorld(hlLayoutOf(hl.serverId), fires.map((f) => f.spot), camp, snow);
@@ -951,6 +971,7 @@ function hlFrame(now) {
     if (!hl.placeMe && hlFeetBlocked(hl.me.x, hl.me.y)) hlMoveToOpen(hl.me.x / HL_T, hl.me.y / HL_T);
   }
   if (hl.placeMe) hlPlaceMe(fires);
+  if (hl.inside) return cabinFrame(t, dt); // in a cabin: its room in place of the map (cabins.js)
   const w = hl.world, T = HL_T, me = hl.me;
 
   // You.
@@ -1034,10 +1055,14 @@ function hlFrame(now) {
 
   // People, back to front.
   const people = [{ id: state.me.id, x: me.x, y: me.y, moving: me.moving, me: true }];
-  for (const [id, p] of hl.walkers) people.push({ id, x: p.x, y: p.y, moving: p.moving });
+  for (const [id, p] of hl.walkers) if (p.inside == null) people.push({ id, x: p.x, y: p.y, moving: p.moving });
   for (const f of fires) for (const p of hlSeated(f)) people.push({ ...p, sit: true });
   people.sort((a, b) => a.y - b.y);
-  for (const p of people) { p.asleep = hlAway(p.id); hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit, asleep: p.asleep }); }
+  // Pets follow whoever is walking (pets.js); people sitting at a fire keep theirs by the seat.
+  petsStep(people.filter((p) => !p.sit), dt);
+  const drawn = people.map((p) => ({ y: p.y, d: () => { p.asleep = hlAway(p.id); hlPerson(wg, lookOf(p.id), p.x, p.y, t, { moving: p.moving, sit: p.sit, asleep: p.asleep }); } }));
+  petsDraw(wg, drawn, t);
+  drawn.sort((a, b) => a.y - b.y).forEach((x) => x.d());
 
   if (hl.night && !mapEd.on) {
     const lg = w.light.getContext('2d');
@@ -1133,6 +1158,8 @@ function hlFrame(now) {
   // name tag of whoever had just arrived.
   for (const f of fires) label(f.c.name.length > 20 ? f.c.name.slice(0, 19) + '…' : f.c.name, f.spot.x * T, (f.spot.y + f.spot.r * 0.62 + 1) * T);
   label('Dock', 30.5 * T + w.lake[0], 12.6 * T + w.lake[1]);
+  // Under the sign, clear of the name tag of whoever stands at it.
+  for (const tr of trailsHere()) label(trailName(tr.to), (tr.x + 0.5) * T, (tr.y + 1) * T + 14);
 
   hl.current = hlContext();
   if (hl.current.key !== hl.bannerKey) {
@@ -1153,16 +1180,18 @@ const HL_LOOK_GROUPS = [
   { label: 'Top color', key: 'topColor', swatches: HL_TOPS.map((c, i) => [i, c, HL_TOP_NAMES[i]]) },
   { label: 'Pants', key: 'pants', swatches: HL_PANTS.map((c, i) => [i, c, HL_PANT_NAMES[i]]) },
   { label: 'Hat', key: 'hat', pills: HL_HATS },
+  { label: 'Pet', key: 'pet', pills: HL_PET_PICKS },
 ];
 
 async function openLookEditor() {
-  const look = { ...lookOf(state.me.id) };
+  const look = { pet: 'none', ...lookOf(state.me.id) };
+  const casinoPet = state.servers.get(hl.serverId)?.members?.find((m) => m.id === state.me.id)?.pet;
   const crown = look.hat === 'frost' || await api('/api/ashwood/save').then((s) => s.bag.includes('crown'), () => false);
   const groups = HL_LOOK_GROUPS.map((g) => (g.key === 'hat' && crown ? { ...g, pills: [...HL_HATS, HL_FROST] } : g));
   modal(`<h2>Your look</h2>
-    <p class="small muted">How you look on every hearth's map.</p>
+    <p class="small muted">How you look on every hearth's map.${casinoPet && PIXEL_ART[casinoPet] ? ` Your ${escapeHtml(FIRE_ITEM_NAMES[casinoPet].replace(/^An? /, '').toLowerCase())} from the casino follows you on this hearth's map in place of your pet.` : ''}</p>
     <div class="look-edit">
-      <div class="look-preview"><div class="look-stage"><canvas id="look-canvas" width="24" height="30" role="img" aria-label="Your character"></canvas></div>
+      <div class="look-preview"><div class="look-stage"><canvas id="look-canvas" width="36" height="30" role="img" aria-label="Your character"></canvas></div>
         <button type="button" class="btn secondary" id="look-shuffle">Shuffle</button></div>
       <div class="look-opts">${groups.map((g) => `<div class="look-row"><span id="look-l-${g.key}">${g.label}</span><div class="look-set" role="group" aria-labelledby="look-l-${g.key}">${
         (g.pills ? g.pills.map(([v, text]) => `<button type="button" class="look-pill" data-key="${g.key}" data-val="${v}">${text}</button>`)
@@ -1176,7 +1205,8 @@ async function openLookEditor() {
     for (const b of card.querySelectorAll('[data-key]')) b.setAttribute('aria-pressed', String(String(look[b.dataset.key]) === b.dataset.val));
     const c = $('#look-canvas'), g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
-    hlPerson(g, look, 12, 28, 0);
+    hlPerson(g, look, 14, 28, 0);
+    if (HL_PETS[look.pet]) g.drawImage(petSprite(look.pet, 0, true), 20, 28 - petSprite(look.pet, 0, true).height + 1);
   };
   card.querySelectorAll('[data-key]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.key;

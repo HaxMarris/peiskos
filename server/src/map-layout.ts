@@ -7,11 +7,15 @@ export const MAP_SIZES = { minW: 44, maxW: 96, minH: 30, maxH: 64 } as const;
 /** Things that stand in one place on the standard map; a layout moves them by whole tiles. The boat moves with the lake. */
 export const PLACES = ['lake', 'lodge', 'casino', 'tree', 'woodpile', 'cabin', 'garden', 'sauna', 'tower', 'flag'] as const;
 /** Pieces a layout can put down anywhere, one per tile. */
-export const ITEM_KINDS = ['tree', 'pine', 'rock', 'bush', 'flowers', 'lantern', 'bench', 'fence'] as const;
+export const ITEM_KINDS = ['tree', 'pine', 'rock', 'bush', 'flowers', 'lantern', 'bench', 'fence', 'plot'] as const;
 export const MAX_ITEMS = 4000;
+// Trail signs lead off the map: into the wilds (Ashwood, a game at the fire) or to another hearth's map.
+export const MAX_TRAILS = 8;
+export type TrailTo = 'wilds' | number;
 
 type Place = (typeof PLACES)[number];
 type ItemKind = (typeof ITEM_KINDS)[number];
+type Item = [ItemKind, number, number] | ['trail', number, number, TrailTo];
 export type Layout = {
   v: 1;
   w: number;
@@ -20,7 +24,8 @@ export type Layout = {
   at: Partial<Record<Place, [number, number]>>;
   /** Fire channel id -> the middle of its ring, in tiles (to a tenth of a tile). */
   fires: Record<string, [number, number]>;
-  items: [ItemKind, number, number][];
+  /** Pieces by kind and tile. A trail sign carries where it leads as a fourth entry. */
+  items: Item[];
   paths: [number, number][];
 };
 
@@ -69,11 +74,18 @@ export function cleanLayout(raw: unknown, fireIds: Set<number>): Layout {
   }
 
   if (!Array.isArray(r.items) || r.items.length > MAX_ITEMS) throw bad(Array.isArray(r.items) ? 'more pieces than' : 'pieces');
-  const items = new Map<number, [ItemKind, number, number]>();
+  const items = new Map<number, Item>();
   for (const it of r.items) {
-    if (!Array.isArray(it) || it.length !== 3 || !(ITEM_KINDS as readonly string[]).includes(it[0]) || !int(it[1], 0, w - 1) || !int(it[2], 0, h - 1)) throw bad('a piece');
-    items.set(it[2] * w + it[1], [it[0], it[1], it[2]]);
+    if (!Array.isArray(it) || !int(it[1], 0, w - 1) || !int(it[2], 0, h - 1)) throw bad('a piece');
+    if (it[0] === 'trail') {
+      if (it.length !== 4 || !(it[3] === 'wilds' || (Number.isInteger(it[3]) && it[3] > 0))) throw bad('a trail');
+      items.set(it[2] * w + it[1], ['trail', it[1], it[2], it[3]]);
+    } else {
+      if (it.length !== 3 || !(ITEM_KINDS as readonly string[]).includes(it[0])) throw bad('a piece');
+      items.set(it[2] * w + it[1], [it[0], it[1], it[2]]);
+    }
   }
+  if ([...items.values()].filter((it) => it[0] === 'trail').length > MAX_TRAILS) throw new HttpError(400, `A map can have up to ${MAX_TRAILS} trails.`);
 
   if (!Array.isArray(r.paths) || r.paths.length > w * h) throw bad('paths');
   const paths = new Map<number, [number, number]>();

@@ -21,6 +21,9 @@ go by.
 | `made-games.test.mjs` | Made games: a quiz written in the game picker, played by two, removed by the host mid-game; hot takes with a slider each |
 | `party-games.test.mjs` | Same Page (and its result reaching the league), Odd One Out, Fireside Trivia |
 | `hearthland.test.mjs` | The hearth map: walking into a fire's ring joins its call and out leaves, Sit down and back, a new look showing for others |
+| `cabins.test.mjs` | Cabins: a plot from the camp editor, claimed at its door, furnished inside, a new outside, a friend seeing it and visiting |
+| `pets.test.mjs` | Pets: one picked in the look editor follows you on the map and friends see it; a casino pet takes its place in that hearth |
+| `trails.test.mjs` | Trails: signs from the camp editor lead to another hearth's map (at its trail back if it has one) and into the wilds |
 | `map-call.test.mjs` | The map call: Talk on the map, someone at a fire in it too, who may have its key, a private fire taking its people out of it |
 | `map-editor.test.mjs` | The camp editor: dragging the lodge, a path, a rock, Undo, a bigger map, a friend seeing it saved, Start over, the keyboard, the lake refusing a building, a fire taken off and put back, Cancel asking first |
 | `fishing.test.mjs` | Fishing together: a friend at the fire seeing who's fishing and joining them, the shared dock's bonus, a good catch stirring up the water and being cheered |

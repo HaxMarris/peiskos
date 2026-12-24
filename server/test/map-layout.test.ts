@@ -109,3 +109,28 @@ test('positions on a bigger map are kept past the standard size', async () => {
   assert.equal(move?.y, 40);
   ws.close(); ws2.close();
 });
+
+test('trails lead into the wilds or to a hearth the saver is in', async () => {
+  const { host, bob, server, fire } = await hearth();
+  const save = (items: unknown[], token = host.token) =>
+    call(`/api/servers/${server.id}/map-layout`, { method: 'PUT', body: { layout: layout(fire.id, { items }) }, token });
+  const mine = (await call('/api/servers', { body: { name: 'Lake' }, token: host.token })).data;
+  const theirs = (await call('/api/servers', { body: { name: 'Hidden' }, token: bob.token })).data;
+
+  const ok = await save([['trail', 20, 1, 'wilds'], ['trail', 1, 20, mine.id]]);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.data.layout.items, [['trail', 20, 1, 'wilds'], ['trail', 1, 20, mine.id]]);
+  // Not to a hearth you're not in, one that doesn't exist, or this one.
+  assert.equal((await save([['trail', 1, 20, theirs.id]])).status, 400);
+  assert.equal((await save([['trail', 1, 20, 99999]])).status, 400);
+  assert.equal((await save([['trail', 1, 20, server.id]])).status, 400);
+  assert.equal((await save([['trail', 1, 20, 'moon']])).status, 400);
+  assert.equal((await save([['pine', 1, 20, 'wilds']])).status, 400);
+  assert.equal((await save(Array.from({ length: 9 }, (_, i) => ['trail', i, 1, 'wilds']))).status, 400);
+  // A trail already on the map stays when someone who isn't in its hearth saves.
+  const visit = (await call('/api/servers', { body: { name: 'Visit' }, token: bob.token })).data;
+  await call('/api/join', { body: { inviteCode: visit.inviteCode }, token: host.token });
+  assert.equal((await save([['trail', 1, 20, visit.id]])).status, 200);
+  await call(`/api/servers/${visit.id}/leave`, { method: 'POST', body: {}, token: host.token });
+  assert.equal((await save([['trail', 1, 20, visit.id], ['rock', 3, 3]])).status, 200);
+});

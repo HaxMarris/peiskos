@@ -31,8 +31,10 @@ export const LOOK_PARTS = {
   hairStyle: ['short', 'long', 'bun', 'spiky', 'bald'],
   top: ['tee', 'hoodie', 'jacket', 'sweater'],
   hat: ['none', 'beanie', 'cap', 'straw', 'antlers', 'crown', 'frost'],
+  // The free pets that follow you on the map. A casino pet out in a hearth follows you there instead.
+  pet: ['none', 'cat', 'dog', 'fox', 'bunny', 'axolotl', 'owl'],
 } as const;
-export type Look = { skin: number; hair: number; topColor: number; pants: number; hairStyle: string; top: string; hat: string };
+export type Look = { skin: number; hair: number; topColor: number; pants: number; hairStyle: string; top: string; hat: string; pet: string };
 
 /** A look sent by an app, with every part checked; anything off is refused rather than guessed at. */
 export function cleanLook(raw: unknown): Look {
@@ -43,12 +45,14 @@ export function cleanLook(raw: unknown): Look {
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= LOOK_PARTS[k]) throw new HttpError(400, "That look has a part Peiskos doesn't know");
     return v as number;
   };
-  const word = (k: 'hairStyle' | 'top' | 'hat') => {
+  const word = (k: 'hairStyle' | 'top' | 'hat' | 'pet') => {
     const v = r[k];
     if (typeof v !== 'string' || !(LOOK_PARTS[k] as readonly string[]).includes(v)) throw new HttpError(400, "That look has a part Peiskos doesn't know");
     return v;
   };
-  return { skin: num('skin'), hair: num('hair'), topColor: num('topColor'), pants: num('pants'), hairStyle: word('hairStyle'), top: word('top'), hat: word('hat') };
+  return { skin: num('skin'), hair: num('hair'), topColor: num('topColor'), pants: num('pants'), hairStyle: word('hairStyle'), top: word('top'), hat: word('hat'),
+    // Looks saved before pets, and older apps, have none.
+    pet: r.pet === undefined ? 'none' : word('pet') };
 }
 
 /** A saved look from the database, or null if there's none (or it no longer checks out). */
@@ -71,7 +75,7 @@ export function cleanSpot(raw: unknown, w = MAP_W, h = MAP_H): { x: number; y: n
   return { x: round(x, w), y: round(y, h), moving: r.moving === true };
 }
 
-type Walker = { ws: WebSocket; x: number; y: number; moving: boolean; talk?: boolean };
+type Walker = { ws: WebSocket; x: number; y: number; moving: boolean; talk?: boolean; inside?: number | null };
 type Fire = { id: number; serverId: number; privateFire: number };
 
 export const mapCallRoom = (serverId: number) => `map-${serverId}`;
@@ -93,6 +97,10 @@ export type HearthlandContext = {
   firesOf?: (serverId: number) => Fire[];
   /** Who sits at which fire. */
   inVoice?: Map<number, number>;
+  /** Whether a cabin is on this hearth's map (cabins.ts). */
+  cabinOnMap?: (serverId: number, cabinId: number) => boolean;
+  /** The layout was saved (cabins whose plot went come off the map). */
+  layoutChanged?: (serverId: number, layout: Layout | null) => void;
   /** Whether someone may wear a hat they have to earn (Ashwood's Frost antler crown). */
   mayWear?: (userId: number, hat: string) => boolean;
 };
@@ -109,6 +117,21 @@ export function hearthland(ctx: HearthlandContext) {
     readLayout((db.prepare('SELECT map_layout FROM servers WHERE id = ?').get(serverId) as { map_layout: string | null } | undefined)?.map_layout);
   const fireIdsOf = (serverId: number) =>
     new Set((db.prepare("SELECT id FROM channels WHERE server_id = ? AND kind = 'voice'").all(serverId) as { id: number }[]).map((r) => r.id));
+
+  const trailsTo = (layout: Layout | null) => new Set((layout?.items ?? []).flatMap((it) => (it[0] === 'trail' && it[3] !== 'wilds' ? [it[3]] : [])));
+  /**
+   * A new trail can only lead to a hearth the person saving is in, so a layout can't be used to
+   * find out which hearths exist. Trails already on the map stay as they are.
+   */
+  const checkTrails = (serverId: number, userId: number, layout: Layout) => {
+    const had = trailsTo(layoutOf(serverId));
+    for (const to of trailsTo(layout)) {
+      if (to === serverId) throw new HttpError(400, "A trail can't lead to the hearth it's on.");
+      if (had.has(to)) continue;
+      const hearth = db.prepare("SELECT 1 FROM servers WHERE id = ? AND kind != 'dm'").get(to);
+      if (!hearth || !isMember(to, userId)) throw new HttpError(400, "A trail can only lead to a hearth you're in.");
+    }
+  };
 
   const others = (serverId: number, userId: number) => [...(maps.get(serverId)?.keys() ?? [])].filter((id) => id !== userId);
 
@@ -154,9 +177,11 @@ export function hearthland(ctx: HearthlandContext) {
     if (!isMember(serverId, user.id)) throw new HttpError(404, 'That hearth is gone');
     ctx.allowed(serverId, user, 'burrow');
     const layout = body.layout === null ? null : cleanLayout(body.layout, fireIdsOf(serverId));
+    if (layout) checkTrails(serverId, user.id, layout);
     db.prepare('UPDATE servers SET map_layout = ?, map_rev = map_rev + 1 WHERE id = ?').run(layout ? JSON.stringify(layout) : null, serverId);
     ctx.audit(serverId, user.id, 'burrow_edit', null, layout ? 'hearth map layout' : 'hearth map layout (back to the standard map)');
     ctx.sendServerUpdate(serverId);
+    ctx.layoutChanged?.(serverId, layout);
     // Whoever is standing somewhere that's now off the map comes back inside it.
     const map = maps.get(serverId);
     if (map && layout) for (const wk of map.values()) { wk.x = Math.min(wk.x, layout.w); wk.y = Math.min(wk.y, layout.h); }
@@ -194,8 +219,12 @@ export function hearthland(ctx: HearthlandContext) {
       const serverId = msg.serverId == null ? null : Number(msg.serverId);
       if (serverId === null) return leave(user.id, ws);
       const size = layoutOf(serverId);
+      // In a cabin, where you stand is in its room (cabins.ts), and only the others inside see you.
+      const inside = msg.inside == null ? null : Number(msg.inside);
+      if (inside !== null && !ctx.cabinOnMap?.(serverId, inside)) return;
       const spot = cleanSpot(msg, size?.w, size?.h);
       if (!spot) return;
+      Object.assign(spot, { inside });
       if (!isMember(serverId, user.id) || !mapOn(serverId)) {
         leave(user.id, ws);
         throw new HttpError(404, "That hearth has no map, or you're not in it.");
@@ -212,7 +241,7 @@ export function hearthland(ctx: HearthlandContext) {
         let map = maps.get(serverId);
         if (!map) maps.set(serverId, (map = new Map()));
         map.set(user.id, { ws, ...spot });
-        const walkers = [...map].filter(([id]) => id !== user.id).map(([id, w]) => ({ userId: id, x: w.x, y: w.y, moving: w.moving, talk: !!w.talk }));
+        const walkers = [...map].filter(([id]) => id !== user.id).map(([id, w]) => ({ userId: id, x: w.x, y: w.y, moving: w.moving, talk: !!w.talk, inside: w.inside ?? null }));
         ws.send(JSON.stringify({ type: 'map_state', serverId, walkers }));
       } else Object.assign(maps.get(serverId)!.get(user.id)!, spot);
       sendTo(others(serverId, user.id), { type: 'map_move', serverId, userId: user.id, ...spot });
@@ -254,7 +283,7 @@ export function hearthland(ctx: HearthlandContext) {
     /** Where someone stands on a hearth's map, in tiles, if they're on it. */
     standsAt(serverId: number, userId: number) {
       const w = maps.get(serverId)?.get(userId);
-      return w ? { x: w.x, y: w.y } : undefined;
+      return w && w.inside == null ? { x: w.x, y: w.y } : undefined;
     },
     closed(userId: number, ws: WebSocket) {
       leave(userId, ws);

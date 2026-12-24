@@ -72,7 +72,9 @@ function mapCallMix(mc) {
     const id = mapCallUser(p.identity);
     const pub = p.getTrackPublication(LK.Track.Source.Microphone);
     if (id === null || !pub) continue;
-    const spot = mapSpotOf(id);
+    // In a cabin, only the others inside; outside, nobody who's in one.
+    const sameRoom = (hl.walkers.get(id)?.inside ?? null) === (hl.inside?.id ?? null);
+    const spot = sameRoom ? mapSpotOf(id) : null;
     const d = spot ? Math.hypot(spot.x - ear.x, spot.y - ear.y) : Infinity;
     const hear = !mine.has(id) && !state.voice?.deafened && volumeFor(id) > 0 && d < (pub.isSubscribed ? MAP_CALL.drop : MAP_CALL.hear);
     if (pub.isSubscribed !== hear) pub.setSubscribed(hear);

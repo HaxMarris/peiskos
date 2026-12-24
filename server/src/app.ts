@@ -56,6 +56,7 @@ import { meetup } from './meetup.ts';
 import { friendships } from './friends.ts';
 import { listenTogether } from './listen.ts';
 import { listenNearby } from './listen-nearby.ts';
+import { cabins } from './cabins.ts';
 import { fireGames } from './games.ts';
 import { madeGames } from './made-games.ts';
 import { casino, type CasinoContext } from './casino.ts';
@@ -1537,6 +1538,16 @@ export function createApp(opts: AppOptions): Server {
     firesOf: (serverId) => voiceRoomIds(serverId).map((id) => channelById(id)).filter((c): c is Channel => !!c),
     inVoice,
     mayWear: (userId, hat) => hat !== 'frost' || trail.owns(userId, 'crown'),
+    cabinOnMap: (...a) => cabinsHere.onMap(...a),
+    layoutChanged: (...a) => cabinsHere.layoutChanged(...a),
+  });
+
+  // ---- cabins on the hearth map (cabins.ts)
+
+  const cabinsHere = cabins({
+    db, route, isMember, serverMemberIds, sendTo,
+    allowed: (serverId, user, perm) => allowed(serverId, user as User, perm),
+    layoutOf: (...a) => hearthMap.layoutOf(...a),
   });
 
   // ---- listening to a fire from nearby on the map (listen-nearby.ts)
