@@ -3144,11 +3144,11 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
   .map-tools-end { margin-left: 0; }
 }
 /* Your look */
-.look-edit { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 8px; }
+.look-edit { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 8px; }
 @media (max-width: 600px) { .look-edit { grid-template-columns: minmax(0, 1fr); } }
 .look-preview { display: grid; gap: 10px; justify-items: center; }
-.look-stage { width: 150px; height: 170px; border-radius: var(--radius-lg); background: radial-gradient(circle at 50% 70%, #6a9a44 0 38%, #4f7631 39% 100%); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
-#look-canvas { width: 120px; height: 150px; image-rendering: pixelated; }
+.look-stage { width: 196px; height: 170px; border-radius: var(--radius-lg); background: radial-gradient(circle at 50% 70%, #6a9a44 0 38%, #4f7631 39% 100%); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+#look-canvas { width: 180px; height: 150px; image-rendering: pixelated; }
 .look-opts { display: grid; gap: 12px; min-width: 0; }
 .look-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px; align-items: center; }
 @media (max-width: 420px) { .look-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
