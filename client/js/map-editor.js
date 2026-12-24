@@ -18,7 +18,7 @@ const MAP_ED_PLACES = {
   tower: { name: 'Lookout tower', rect: [15, 25, 2, 2], tall: 3, camp: true },
   flag: { name: 'Hearth flag', rect: [19, 23, 1, 1], tall: 3, camp: true },
 };
-const MAP_ED_ITEMS = [['tree', 'Tree'], ['pine', 'Pine'], ['rock', 'Rock'], ['bush', 'Bush'], ['flowers', 'Flowers'], ['lantern', 'Lantern'], ['bench', 'Bench'], ['fence', 'Fence']];
+const MAP_ED_ITEMS = [['tree', 'Tree'], ['pine', 'Pine'], ['rock', 'Rock'], ['bush', 'Bush'], ['flowers', 'Flowers'], ['lantern', 'Lantern'], ['bench', 'Bench'], ['fence', 'Fence'], ['plot', 'Cabin plot']];
 const MAP_ED_SIZES = [[44, 30], [64, 44], [80, 54], [96, 64]];
 
 const mapEd = {
@@ -91,10 +91,12 @@ function mapEdFireProblem(id, x, y) {
   return '';
 }
 /** Whether a tile is free for a piece or a path: not water, a place, or a fire's middle. */
-function mapEdTileFree(x, y, forPath = false) {
+function mapEdTileFree(x, y, forPath = false, ignorePlot = false) {
   const L = mapEdLayout();
   if (x < 0 || y < 0 || x >= L.w || y >= L.h || mapEdWater(x, y)) return false;
   for (const p of mapEdPlaces()) if (mapEdInRect(mapEdRect(p), x, y)) return false;
+  // A cabin plot (cabins.js) takes up its whole cabin and the step in front of its door.
+  for (const [k, px, py] of L.items) if (k === 'plot' && mapEdInRect([px, py, CABIN_PLOT.w, CABIN_PLOT.h + 1], x, y) && !(px === x && py === y && ignorePlot)) return false;
   for (const at of Object.values(L.fires)) {
     if (Math.floor(at[0]) === x && Math.floor(at[1]) === y) return false;
     if (!forPath && Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < 1.6) return false; // room to stand round the fire
@@ -176,12 +178,23 @@ function mapEdPaintAt(x, y) {
     L.paths.push([x, y]);
   } else if (mapEd.tool === 'item') {
     if (i >= 0 || p >= 0 || !mapEdTileFree(x, y)) return false;
+    if (mapEd.item === 'plot' && !mapEdPlotFits(x, y)) { if (!mapEd.painting) notice('A cabin plot needs 4 by 4 tiles of open ground.'); return false; }
     if (L.items.length >= 4000) { notice('The map is full. Take something away first.'); return false; }
     if (!mapEd.painting) mapEdSnapshot();
     L.items.push([mapEd.item, x, y]);
   } else return false;
   mapEd.painting = true;
   mapEdChanged();
+  return true;
+}
+
+/** Whether a cabin plot fits with its corner at x, y: open ground for the cabin and its doorstep. */
+function mapEdPlotFits(x, y, self = null) {
+  for (let dy = 0; dy <= CABIN_PLOT.h; dy++) for (let dx = 0; dx < CABIN_PLOT.w; dx++) {
+    const tx = x + dx, ty = y + dy, i = mapEdItemAt(tx, ty);
+    if (!mapEdTileFree(tx, ty, false, false) && !(self && mapEdInRect([self[0], self[1], CABIN_PLOT.w, CABIN_PLOT.h + 1], tx, ty))) return false;
+    if ((i >= 0 && !(self && tx === self[0] && ty === self[1])) || (dy < CABIN_PLOT.h && mapEdPathAt(tx, ty) >= 0)) return false;
+  }
   return true;
 }
 
@@ -234,12 +247,12 @@ function mapEdResize(W, H) {
 
 function mapEdButton() {
   const s = state.servers.get(hl.serverId);
-  $('#map-edit').hidden = !can(s, 'burrow') || mapEd.on;
+  $('#map-edit').hidden = !can(s, 'burrow') || mapEd.on || !!hl.inside;
 }
 
 function mapEditorStart() {
   const s = state.servers.get(hl.serverId);
-  if (!hl.open || !can(s, 'burrow') || !hlLayoutReady(s.id)) return;
+  if (!hl.open || hl.inside || !can(s, 'burrow') || !hlLayoutReady(s.id)) return;
   const own = s.mapRev ? hl.layouts.get(s.id)?.layout : null;
   hl.draft = structuredClone(hlLayoutOf(s.id));
   hl.draftRev++;
@@ -346,7 +359,7 @@ function mapEdWhere() {
 
 $('#map-tools').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || b.disabled) return;
+  if (!b || b.disabled || !mapEd.on) return;
   if (b.dataset.tool) { mapEd.tool = b.dataset.tool; mapEd.placing = null; mapEd.carry = null; }
   if (b.dataset.item) { mapEd.tool = 'item'; mapEd.item = b.dataset.item; mapEd.placing = null; mapEd.carry = null; }
   if (b.dataset.fire) { mapEd.placing = mapEd.placing === b.dataset.fire ? null : b.dataset.fire; mapEd.carry = null; }
@@ -396,7 +409,7 @@ function mapEdDrop(x, y) {
   } else {
     const [ox, oy] = c.id.split(',').map(Number), tx = Math.floor(x), ty = Math.floor(y), L = mapEdLayout(), i = mapEdItemAt(ox, oy);
     if (tx === ox && ty === oy) return mapEdRender();
-    if (mapEdItemAt(tx, ty) >= 0 || mapEdPathAt(tx, ty) >= 0 || !mapEdTileFree(tx, ty)) { notice('That spot is taken.'); return mapEdRender(); }
+    if (L.items[i][0] === 'plot' ? !mapEdPlotFits(tx, ty, [ox, oy]) : mapEdItemAt(tx, ty) >= 0 || mapEdPathAt(tx, ty) >= 0 || !mapEdTileFree(tx, ty)) { notice('That spot is taken.'); return mapEdRender(); }
     mapEdSnapshot();
     L.items[i] = [L.items[i][0], tx, ty];
     mapEd.sel = { kind: 'item', id: `${tx},${ty}` };
@@ -520,7 +533,8 @@ function mapEditorDraw(ctx, sx, sy, S, dpr) {
     ctx.stroke();
     ctx.restore();
   }
-  if (mapEd.sel?.kind === 'item') { const [x, y] = mapEd.sel.id.split(',').map(Number); box([x, y, 1, 1], '#ffc46b'); }
+  for (const [k, x, y] of L.items) if (k === 'plot') { const c = cabinAt(hl.serverId, x, y); box([x, y, CABIN_PLOT.w, CABIN_PLOT.h], 'rgba(251,244,236,.75)', true, c ? cabinName(c) : 'Cabin plot'); }
+  if (mapEd.sel?.kind === 'item') { const [x, y] = mapEd.sel.id.split(',').map(Number), plot = L.items[mapEdItemAt(x, y)]?.[0] === 'plot'; box([x, y, plot ? CABIN_PLOT.w : 1, plot ? CABIN_PLOT.h : 1], '#ffc46b'); }
   // What's being moved, green where it can go and red where it can't.
   const c = mapEd.carry;
   if (c) {

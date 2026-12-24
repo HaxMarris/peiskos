@@ -71,7 +71,7 @@ export function cleanSpot(raw: unknown, w = MAP_W, h = MAP_H): { x: number; y: n
   return { x: round(x, w), y: round(y, h), moving: r.moving === true };
 }
 
-type Walker = { ws: WebSocket; x: number; y: number; moving: boolean; talk?: boolean };
+type Walker = { ws: WebSocket; x: number; y: number; moving: boolean; talk?: boolean; inside?: number | null };
 type Fire = { id: number; serverId: number; privateFire: number };
 
 export const mapCallRoom = (serverId: number) => `map-${serverId}`;
@@ -93,6 +93,10 @@ export type HearthlandContext = {
   firesOf?: (serverId: number) => Fire[];
   /** Who sits at which fire. */
   inVoice?: Map<number, number>;
+  /** Whether a cabin is on this hearth's map (cabins.ts). */
+  cabinOnMap?: (serverId: number, cabinId: number) => boolean;
+  /** The layout was saved (cabins whose plot went come off the map). */
+  layoutChanged?: (serverId: number, layout: Layout | null) => void;
   /** Whether someone may wear a hat they have to earn (Ashwood's Frost antler crown). */
   mayWear?: (userId: number, hat: string) => boolean;
 };
@@ -157,6 +161,7 @@ export function hearthland(ctx: HearthlandContext) {
     db.prepare('UPDATE servers SET map_layout = ?, map_rev = map_rev + 1 WHERE id = ?').run(layout ? JSON.stringify(layout) : null, serverId);
     ctx.audit(serverId, user.id, 'burrow_edit', null, layout ? 'hearth map layout' : 'hearth map layout (back to the standard map)');
     ctx.sendServerUpdate(serverId);
+    ctx.layoutChanged?.(serverId, layout);
     // Whoever is standing somewhere that's now off the map comes back inside it.
     const map = maps.get(serverId);
     if (map && layout) for (const wk of map.values()) { wk.x = Math.min(wk.x, layout.w); wk.y = Math.min(wk.y, layout.h); }
@@ -194,8 +199,12 @@ export function hearthland(ctx: HearthlandContext) {
       const serverId = msg.serverId == null ? null : Number(msg.serverId);
       if (serverId === null) return leave(user.id, ws);
       const size = layoutOf(serverId);
+      // In a cabin, where you stand is in its room (cabins.ts), and only the others inside see you.
+      const inside = msg.inside == null ? null : Number(msg.inside);
+      if (inside !== null && !ctx.cabinOnMap?.(serverId, inside)) return;
       const spot = cleanSpot(msg, size?.w, size?.h);
       if (!spot) return;
+      Object.assign(spot, { inside });
       if (!isMember(serverId, user.id) || !mapOn(serverId)) {
         leave(user.id, ws);
         throw new HttpError(404, "That hearth has no map, or you're not in it.");
@@ -212,7 +221,7 @@ export function hearthland(ctx: HearthlandContext) {
         let map = maps.get(serverId);
         if (!map) maps.set(serverId, (map = new Map()));
         map.set(user.id, { ws, ...spot });
-        const walkers = [...map].filter(([id]) => id !== user.id).map(([id, w]) => ({ userId: id, x: w.x, y: w.y, moving: w.moving, talk: !!w.talk }));
+        const walkers = [...map].filter(([id]) => id !== user.id).map(([id, w]) => ({ userId: id, x: w.x, y: w.y, moving: w.moving, talk: !!w.talk, inside: w.inside ?? null }));
         ws.send(JSON.stringify({ type: 'map_state', serverId, walkers }));
       } else Object.assign(maps.get(serverId)!.get(user.id)!, spot);
       sendTo(others(serverId, user.id), { type: 'map_move', serverId, userId: user.id, ...spot });
@@ -254,7 +263,7 @@ export function hearthland(ctx: HearthlandContext) {
     /** Where someone stands on a hearth's map, in tiles, if they're on it. */
     standsAt(serverId: number, userId: number) {
       const w = maps.get(serverId)?.get(userId);
-      return w ? { x: w.x, y: w.y } : undefined;
+      return w && w.inside == null ? { x: w.x, y: w.y } : undefined;
     },
     closed(userId: number, ws: WebSocket) {
       leave(userId, ws);
