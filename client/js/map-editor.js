@@ -18,13 +18,14 @@ const MAP_ED_PLACES = {
   tower: { name: 'Lookout tower', rect: [15, 25, 2, 2], tall: 3, camp: true },
   flag: { name: 'Hearth flag', rect: [19, 23, 1, 1], tall: 3, camp: true },
 };
-const MAP_ED_ITEMS = [['tree', 'Tree'], ['pine', 'Pine'], ['rock', 'Rock'], ['bush', 'Bush'], ['flowers', 'Flowers'], ['lantern', 'Lantern'], ['bench', 'Bench'], ['fence', 'Fence'], ['plot', 'Cabin plot']];
+const MAP_ED_ITEMS = [['tree', 'Tree'], ['pine', 'Pine'], ['rock', 'Rock'], ['bush', 'Bush'], ['flowers', 'Flowers'], ['lantern', 'Lantern'], ['bench', 'Bench'], ['fence', 'Fence'], ['plot', 'Cabin plot'], ['trail', 'Trail sign']];
 const MAP_ED_SIZES = [[44, 30], [64, 44], [80, 54], [96, 64]];
 
 const mapEd = {
   on: false,
   tool: 'move',     // move | path | erase | item
   item: 'tree',     // what the item tool puts down
+  trailTo: 'wilds', // where a new trail sign leads: 'wilds' or a hearth id (trails.js)
   placing: null,    // a fire's id, from the row of fires not on the map yet
   sel: null,        // { kind: 'place' | 'fire' | 'item', id } what Move last picked up
   carry: null,      // what's being moved: { ...sel, gx, gy } with where it was grabbed, in tiles
@@ -117,7 +118,15 @@ function mapEdHit(x, y) {
   if (mapEdItemAt(tx, ty) >= 0) return { kind: 'item', id: `${tx},${ty}` };
   return null;
 }
-const mapEdHitName = (h) => (h.kind === 'fire' ? mapEdFireName(h.id) : h.kind === 'place' ? MAP_ED_PLACES[h.id].name : MAP_ED_ITEMS.find(([k]) => k === mapEdLayout().items[mapEdItemAt(...h.id.split(',').map(Number))]?.[0])?.[1] ?? 'Piece');
+function mapEdHitName(h) {
+  if (h.kind === 'fire') return mapEdFireName(h.id);
+  if (h.kind === 'place') return MAP_ED_PLACES[h.id].name;
+  const it = mapEdLayout().items[mapEdItemAt(...h.id.split(',').map(Number))];
+  if (it?.[0] === 'trail') return `Trail sign to ${it[3] === 'wilds' ? 'the wilds' : trailName(it[3])}`;
+  return MAP_ED_ITEMS.find(([k]) => k === it?.[0])?.[1] ?? 'Piece';
+}
+/** The hearths a new trail sign can lead to: yours, other than this one. */
+const mapEdTrailHearths = () => [...state.servers.values()].filter((s) => !isDm(s) && s.id !== hl.serverId);
 
 // ---- changing the draft
 
@@ -180,8 +189,15 @@ function mapEdPaintAt(x, y) {
     if (i >= 0 || p >= 0 || !mapEdTileFree(x, y)) return false;
     if (mapEd.item === 'plot' && !mapEdPlotFits(x, y)) { if (!mapEd.painting) notice('A cabin plot needs 4 by 4 tiles of open ground.'); return false; }
     if (L.items.length >= 4000) { notice('The map is full. Take something away first.'); return false; }
-    if (!mapEd.painting) mapEdSnapshot();
-    L.items.push([mapEd.item, x, y]);
+    if (mapEd.item === 'trail') {
+      if (mapEd.painting) return false; // one sign a click
+      if (L.items.filter((it) => it[0] === 'trail').length >= 8) { notice('A map can have up to 8 trails.'); return false; }
+      mapEdSnapshot();
+      L.items.push(['trail', x, y, mapEd.trailTo]);
+    } else {
+      if (!mapEd.painting) mapEdSnapshot();
+      L.items.push([mapEd.item, x, y]);
+    }
   } else return false;
   mapEd.painting = true;
   mapEdChanged();
@@ -326,7 +342,10 @@ function mapEdRender() {
     : mapEd.tool === 'move' ? (mapEd.carry ? `Moving ${escapeHtml(mapEdHitName(mapEd.carry))}. Click or press Enter where it goes. Esc to stop.` : 'Drag something to move it, or drag the ground to look round. Arrow keys and Enter work too.')
       : mapEd.tool === 'path' ? 'Drag over the ground to lay a path.'
         : mapEd.tool === 'erase' ? 'Drag over paths and pieces to take them away.'
-          : `Click or drag to put down: ${escapeHtml(MAP_ED_ITEMS.find(([k]) => k === mapEd.item)[1].toLowerCase())}.`;
+          : mapEd.item === 'trail' ? 'Click where the trail sign goes. Put it near the edge of the map.'
+            : `Click or drag to put down: ${escapeHtml(MAP_ED_ITEMS.find(([k]) => k === mapEd.item)[1].toLowerCase())}.`;
+  const trailTo = mapEd.tool === 'item' && mapEd.item === 'trail'
+    ? `<label class="map-tools-size">Leads to <select id="map-trail-to"><option value="wilds">The wilds (Ashwood)</option>${mapEdTrailHearths().map((h) => `<option value="${h.id}"${mapEd.trailTo === h.id ? ' selected' : ''}>${escapeHtml(h.name)}</option>`).join('')}</select></label>` : '';
   el.innerHTML = `
     <div class="map-tools-row">
       <h2 class="map-tools-title">Edit map</h2>
@@ -347,6 +366,7 @@ function mapEdRender() {
     <div class="map-tools-row" role="group" aria-label="Add">
       ${MAP_ED_ITEMS.map(([k, n]) => `<button type="button" data-item="${k}" ${pressed(mapEd.tool === 'item' && mapEd.item === k)}>${n}</button>`).join('')}
       ${unplaced.map((c) => `<button type="button" data-fire="${c.id}" ${pressed(mapEd.placing === String(c.id))}>${escapeHtml(c.name)} (fire)</button>`).join('')}
+      ${trailTo}
     </div>
     <p class="map-tools-hint" id="map-tools-hint">${hint}</p>`;
   $('#map-tools-where').textContent = mapEdWhere();
@@ -378,6 +398,7 @@ $('#map-tools').addEventListener('click', (e) => {
   mapEdRender();
 });
 $('#map-tools').addEventListener('change', (e) => {
+  if (e.target.id === 'map-trail-to') { mapEd.trailTo = e.target.value === 'wilds' ? 'wilds' : Number(e.target.value); return; }
   if (e.target.id !== 'map-size') return;
   const [w, h] = e.target.value.split('x').map(Number);
   mapEdResize(w, h);
@@ -411,7 +432,7 @@ function mapEdDrop(x, y) {
     if (tx === ox && ty === oy) return mapEdRender();
     if (L.items[i][0] === 'plot' ? !mapEdPlotFits(tx, ty, [ox, oy]) : mapEdItemAt(tx, ty) >= 0 || mapEdPathAt(tx, ty) >= 0 || !mapEdTileFree(tx, ty)) { notice('That spot is taken.'); return mapEdRender(); }
     mapEdSnapshot();
-    L.items[i] = [L.items[i][0], tx, ty];
+    L.items[i] = [L.items[i][0], tx, ty, ...L.items[i].slice(3)];
     mapEd.sel = { kind: 'item', id: `${tx},${ty}` };
     mapEdChanged();
   }

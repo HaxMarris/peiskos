@@ -118,6 +118,21 @@ export function hearthland(ctx: HearthlandContext) {
   const fireIdsOf = (serverId: number) =>
     new Set((db.prepare("SELECT id FROM channels WHERE server_id = ? AND kind = 'voice'").all(serverId) as { id: number }[]).map((r) => r.id));
 
+  const trailsTo = (layout: Layout | null) => new Set((layout?.items ?? []).flatMap((it) => (it[0] === 'trail' && it[3] !== 'wilds' ? [it[3]] : [])));
+  /**
+   * A new trail can only lead to a hearth the person saving is in, so a layout can't be used to
+   * find out which hearths exist. Trails already on the map stay as they are.
+   */
+  const checkTrails = (serverId: number, userId: number, layout: Layout) => {
+    const had = trailsTo(layoutOf(serverId));
+    for (const to of trailsTo(layout)) {
+      if (to === serverId) throw new HttpError(400, "A trail can't lead to the hearth it's on.");
+      if (had.has(to)) continue;
+      const hearth = db.prepare("SELECT 1 FROM servers WHERE id = ? AND kind != 'dm'").get(to);
+      if (!hearth || !isMember(to, userId)) throw new HttpError(400, "A trail can only lead to a hearth you're in.");
+    }
+  };
+
   const others = (serverId: number, userId: number) => [...(maps.get(serverId)?.keys() ?? [])].filter((id) => id !== userId);
 
   /** Whether someone sits at a private fire in this hearth (and so isn't in its map call). */
@@ -162,6 +177,7 @@ export function hearthland(ctx: HearthlandContext) {
     if (!isMember(serverId, user.id)) throw new HttpError(404, 'That hearth is gone');
     ctx.allowed(serverId, user, 'burrow');
     const layout = body.layout === null ? null : cleanLayout(body.layout, fireIdsOf(serverId));
+    if (layout) checkTrails(serverId, user.id, layout);
     db.prepare('UPDATE servers SET map_layout = ?, map_rev = map_rev + 1 WHERE id = ?').run(layout ? JSON.stringify(layout) : null, serverId);
     ctx.audit(serverId, user.id, 'burrow_edit', null, layout ? 'hearth map layout' : 'hearth map layout (back to the standard map)');
     ctx.sendServerUpdate(serverId);

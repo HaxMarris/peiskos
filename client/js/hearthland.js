@@ -53,6 +53,7 @@ const hl = {
   sent: { at: 0, x: -1, y: -1, moving: false },
   returnToMap: false, // the fire view was opened from the map, so closing it comes back here
   backAt: null,       // where to stand when the map opens again (the casino door, the dock)
+  arriveFrom: null,   // the hearth a trail brought you from: you start at this map's trail back (trails.js)
   current: null,      // what the banner offers here
   bannerKey: '',
   frame: 0,
@@ -321,6 +322,13 @@ function hlDrawItem(px, k, x, y, snow) {
     px('rgba(0,0,0,.2)', X, Y + 12, 16, 3); px('#6e4326', X, Y + 4, 16, 3); px('#87562f', X, Y + 8, 16, 3); px('#a06a3a', X, Y + 8, 16, 1);
     px('#4b2f1c', X + 2, Y + 11, 2, 4); px('#4b2f1c', X + 12, Y + 11, 2, 4);
     if (snow) px(P.snow, X, Y + 7, 16, 1);
+  } else if (k === 'trail') {
+    // A signpost on trodden ground, its board pointing off the map (trails.js).
+    px('#9d7a4f', X + 2, Y + 11, 12, 3); px('rgba(0,0,0,.2)', X + 5, Y + 13, 7, 2);
+    px('#5c3a22', X + 7, Y + 1, 2, 13);
+    px('#a06a3a', X + 1, Y + 2, 12, 5); px('#87562f', X + 1, Y + 6, 12, 1); px('#a06a3a', X + 13, Y + 3, 1, 3); px('#a06a3a', X + 14, Y + 4, 1, 1);
+    px('#e8d6b0', X + 3, Y + 4, 8, 1);
+    if (snow) px(P.snow, X + 1, Y + 1, 12, 1);
   } else if (k === 'fence') {
     px('#8a6a44', X, Y + 6, 16, 2); px('#8a6a44', X, Y + 10, 16, 2); px('#6a4a2c', X + 2, Y + 3, 3, 12); px('#6a4a2c', X + 11, Y + 3, 3, 12);
     if (snow) { px(P.snow, X + 2, Y + 2, 3, 1); px(P.snow, X + 11, Y + 2, 3, 1); }
@@ -808,8 +816,9 @@ function hlFindRoute(tx, ty) {
 function hlPlaceMe(fires) {
   hl.placeMe = false;
   const at = fires.find((f) => f.c.id === state.voice?.channelId), first = fires[0]?.spot;
-  const spot = hl.backAt ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
+  const spot = hl.backAt ?? trailArrival() ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
   hl.backAt = null;
+  hl.arriveFrom = null;
   hlMoveToOpen(spot.x, spot.y);
   hl.zone = hlZoneAt(hl.me.x, hl.me.y, null);
   hlSend(true);
@@ -901,6 +910,8 @@ function hlContext() {
   const wd = hl.world;
   if (near(wd.dock, 1.8)) return { key: `dock${!!here}`, html: `<b>The dock</b> · Fish with Fireside Angler.${joinNote}`, label: 'Start fishing', run: () => hlAtAFire(openFishing) };
   if (near(wd.door, 1.6)) return { key: `casino${!!here}`, html: `<b>Casino</b> · Hold 'em, blackjack, slots and cases.${joinNote}`, label: 'Go inside', run: () => hlAtAFire(() => whenCasino(() => openCasino())) };
+  const trail = trailContext();
+  if (trail) return trail;
   if (near({ x: wd.door.x, y: wd.door.y + 1.5 }, 3.2)) return { key: 'casino-near', html: '<b>Casino</b> · Walk up the red carpet to go in.' };
   const cabin = cabinContext();
   if (cabin) return cabin;
@@ -1147,6 +1158,8 @@ function hlFrame(now) {
   // name tag of whoever had just arrived.
   for (const f of fires) label(f.c.name.length > 20 ? f.c.name.slice(0, 19) + '…' : f.c.name, f.spot.x * T, (f.spot.y + f.spot.r * 0.62 + 1) * T);
   label('Dock', 30.5 * T + w.lake[0], 12.6 * T + w.lake[1]);
+  // Under the sign, clear of the name tag of whoever stands at it.
+  for (const tr of trailsHere()) label(trailName(tr.to), (tr.x + 0.5) * T, (tr.y + 1) * T + 14);
 
   hl.current = hlContext();
   if (hl.current.key !== hl.bannerKey) {
