@@ -36,8 +36,9 @@ function nearbyGap(f) {
 function nearbyOk(f, now) {
   const c = f.c;
   return state.voiceEnabled && !lowPower() && !document.hidden && !state.voice?.deafened
-    && c.id !== state.voice?.channelId && c.listenNearby !== false && !c.voiceJoint
-    && (c.voiceUsers ?? []).some((id) => id !== state.me.id)
+    && c.id !== state.voice?.channelId && c.listenNearby !== false && !c.privateFire && !c.voiceJoint
+    // Someone there not heard through the map call already (an older app, or joined from the list).
+    && (c.voiceUsers ?? []).some((id) => id !== state.me.id && !inMapCall(id))
     && !(now - (nearbyRefused.get(c.id) ?? -Infinity) < NEARBY.retryAfter);
 }
 
@@ -83,7 +84,7 @@ function nearbyMix(f) {
     if (!track) continue;
     const spot = spots.get(Number(p.identity)) ?? f.spot;
     const { pan, gain } = hearFrom(ear, spot, hearing);
-    mixAt(track, { pan, gain: gain * NEARBY.loudest });
+    mixAt(track, { pan, gain: inMapCall(Number(p.identity)) ? 0 : gain * NEARBY.loudest });
   }
 }
 

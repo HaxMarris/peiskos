@@ -2,10 +2,16 @@
 // it; walking into a fire's ring joins that fire's call (the app does that through the usual voice
 // join). The server keeps two things here: a person's look (saved), and where everyone on a
 // hearth's map is standing right now (in memory only, sent to the others on that map).
+//
+// The map call: everyone on a hearth's map who turns it on is in one LiveKit room, `map-<hearth id>`,
+// as `map-<user id>`, and each app plays only the people near it, fading with distance. People
+// sitting at a fire are in it too, so walkers nearby hear the fire (the fire's own call carries on
+// as before, for older apps). A private fire's people are kept out of it: they hear only each other.
 import type { WebSocket } from 'ws';
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
 import { cleanLayout, FIRE_SPOTS, readLayout, ringOf, type Layout } from './map-layout.ts';
+import { mapCallToken, removeFromRoom, type VoiceOptions } from './voice.ts';
 
 export { FIRE_SPOTS };
 
@@ -65,7 +71,11 @@ export function cleanSpot(raw: unknown, w = MAP_W, h = MAP_H): { x: number; y: n
   return { x: round(x, w), y: round(y, h), moving: r.moving === true };
 }
 
-type Walker = { ws: WebSocket; x: number; y: number; moving: boolean };
+type Walker = { ws: WebSocket; x: number; y: number; moving: boolean; talk?: boolean };
+type Fire = { id: number; serverId: number; privateFire: number };
+
+export const mapCallRoom = (serverId: number) => `map-${serverId}`;
+export const mapCallIdentity = (userId: number) => `map-${userId}`;
 
 export type HearthlandContext = {
   db: Db;
@@ -78,6 +88,11 @@ export type HearthlandContext = {
   allowed: (serverId: number, user: { id: number }, perm: 'burrow') => unknown;
   audit: (serverId: number, actorId: number, action: string, targetId: number | null, detail?: string) => void;
   sendServerUpdate: (serverId: number) => void;
+  voice?: VoiceOptions;
+  /** A hearth's fires. */
+  firesOf?: (serverId: number) => Fire[];
+  /** Who sits at which fire. */
+  inVoice?: Map<number, number>;
   /** Whether someone may wear a hat they have to earn (Ashwood's Frost antler crown). */
   mayWear?: (userId: number, hat: string) => boolean;
 };
@@ -97,6 +112,22 @@ export function hearthland(ctx: HearthlandContext) {
 
   const others = (serverId: number, userId: number) => [...(maps.get(serverId)?.keys() ?? [])].filter((id) => id !== userId);
 
+  /** Whether someone sits at a private fire in this hearth (and so isn't in its map call). */
+  const atPrivateFire = (serverId: number, userId: number) => {
+    const at = ctx.inVoice?.get(userId);
+    return at !== undefined && !!ctx.firesOf?.(serverId).find((c) => c.id === at)?.privateFire;
+  };
+  /** Out of the map call: out of LiveKit's room too, and the others on the map are told. */
+  const stopTalk = (serverId: number, userId: number, w: Walker | undefined, tellOthers = true) => {
+    if (!w?.talk) return;
+    w.talk = false;
+    if (ctx.voice)
+      removeFromRoom(ctx.voice, mapCallRoom(serverId), mapCallIdentity(userId)).catch((err) =>
+        console.warn(`Couldn't take ${userId} out of ${mapCallRoom(serverId)}: ${err.message}`),
+      );
+    if (tellOthers) sendTo(others(serverId, userId), { type: 'map_talk', serverId, userId, talk: false });
+  };
+
   /** Off the map they were on, telling the others there. Only the connection that's on it counts. */
   const leave = (userId: number, ws: WebSocket) => {
     const serverId = onMap.get(ws);
@@ -104,6 +135,7 @@ export function hearthland(ctx: HearthlandContext) {
     onMap.delete(ws);
     const map = maps.get(serverId);
     if (map?.get(userId)?.ws !== ws) return;
+    stopTalk(serverId, userId, map.get(userId), false);
     map.delete(userId);
     if (!map.size) maps.delete(serverId);
     sendTo(others(serverId, userId), { type: 'map_gone', serverId, userId });
@@ -130,6 +162,19 @@ export function hearthland(ctx: HearthlandContext) {
     if (map && layout) for (const wk of map.values()) { wk.x = Math.min(wk.x, layout.w); wk.y = Math.min(wk.y, layout.h); }
     const { mapRev } = db.prepare('SELECT map_rev AS mapRev FROM servers WHERE id = ?').get(serverId) as { mapRev: number };
     return { layout, mapRev };
+  });
+
+  // A pass into the hearth's map call. Only for someone standing on the map, and not while they sit
+  // at a private fire. It sends nothing but a microphone (and the voice key exchange).
+  route('POST', '/api/servers/:id/map-call', ({ user, params }) => {
+    const serverId = Number(params[0]);
+    if (!isMember(serverId, user.id)) throw new HttpError(404, 'That hearth is gone');
+    if (!ctx.voice) throw new HttpError(503, "Fires aren't set up on this server yet. Tell whoever runs it.");
+    if (!mapOn(serverId)) throw new HttpError(403, 'This hearth has no map.');
+    if (!maps.get(serverId)?.has(user.id)) throw new HttpError(403, 'Open the hearth map first.');
+    if (atPrivateFire(serverId, user.id)) throw new HttpError(403, "You're at a private fire.");
+    const me = db.prepare('SELECT id, username FROM users WHERE id = ?').get(user.id) as { id: number; username: string };
+    return { url: ctx.voice.url ?? null, token: mapCallToken(ctx.voice, me, mapCallRoom(serverId)), identity: mapCallIdentity(user.id) };
   });
 
   route('PUT', '/api/me/look', ({ user, body }) => {
@@ -167,11 +212,30 @@ export function hearthland(ctx: HearthlandContext) {
         let map = maps.get(serverId);
         if (!map) maps.set(serverId, (map = new Map()));
         map.set(user.id, { ws, ...spot });
-        const walkers = [...map].filter(([id]) => id !== user.id).map(([id, w]) => ({ userId: id, x: w.x, y: w.y, moving: w.moving }));
+        const walkers = [...map].filter(([id]) => id !== user.id).map(([id, w]) => ({ userId: id, x: w.x, y: w.y, moving: w.moving, talk: !!w.talk }));
         ws.send(JSON.stringify({ type: 'map_state', serverId, walkers }));
       } else Object.assign(maps.get(serverId)!.get(user.id)!, spot);
       sendTo(others(serverId, user.id), { type: 'map_move', serverId, userId: user.id, ...spot });
       ctx.moved?.(user.id);
+    },
+    /**
+     * { type: 'map_talk', serverId, talk } once the app is in the map call, or when it leaves it.
+     * Everyone on the map is told, so they know who may have its voice key.
+     */
+    talk(user: { id: number }, ws: WebSocket, msg: Json) {
+      const serverId = Number(msg.serverId);
+      const w = maps.get(serverId)?.get(user.id);
+      if (!w || w.ws !== ws) return;
+      const talk = msg.talk === true;
+      if (talk === !!w.talk) return;
+      if (!talk) return stopTalk(serverId, user.id, w);
+      if (!ctx.voice || atPrivateFire(serverId, user.id)) return;
+      w.talk = true;
+      sendTo(others(serverId, user.id), { type: 'map_talk', serverId, userId: user.id, talk: true });
+    },
+    /** Sat down at a fire: a private one takes them out of the map call. */
+    seated(userId: number, fire: Fire) {
+      if (fire.privateFire) stopTalk(fire.serverId, userId, maps.get(fire.serverId)?.get(userId));
     },
     mapOn,
     layoutOf,
@@ -202,6 +266,8 @@ export function hearthland(ctx: HearthlandContext) {
       for (const [id, w] of [...map]) {
         if (userId !== undefined && id !== userId) continue;
         if (!mapOn(serverId) || !isMember(serverId, id)) leave(id, w.ws);
+        // A fire made private takes the people at it out of the map call.
+        else if (atPrivateFire(serverId, id)) stopTalk(serverId, id, w);
       }
     },
   };

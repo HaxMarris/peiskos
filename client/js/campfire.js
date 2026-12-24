@@ -1142,7 +1142,7 @@ const isListenIdentity = (identity) => /^listen-\d{1,15}$/.test(identity);
 /** Whether a listener is on this fire's list of people listening, and so may have its key. */
 const listenKeyOk = (voice, identity) => !!roomById(voice.channelId)?.c?.voiceListeners?.includes(Number(identity.slice(7)));
 /** The call you're in, or the fire you're listening to from nearby: the rooms whose keys are being kept. */
-const voiceLive = (voice) => !!voice && (voice === state.voice || voice === state.nearby);
+const voiceLive = (voice) => !!voice && (voice === state.voice || voice === state.nearby || voice === state.mapCall);
 const KEYRING_SIZE = 16; // LiveKit keeps this many room keys, so audio sealed with the last one still plays
 const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const fromB64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -1251,8 +1251,11 @@ function keysChanged(voice) {
     const index = (vc.index + 1) % KEYRING_SIZE;
     const members = new Set(voiceServer()?.members.map((m) => String(m.id)) ?? []);
     for (const [identity, pub] of vc.pubs) {
-      // Removed from the burrow: no more keys, even if still connected. (Guests at a joint fire aren't members.)
-      if (isListenIdentity(identity) ? !members.has(identity.slice(7)) || !listenKeyOk(voice, identity) : !members.has(identity) && !jointKeyOk(voice, identity)) continue;
+      // The hearth's map call (map-call.js) goes by who's listed as in it. Otherwise, removed from
+      // the burrow: no more keys, even if still connected. (Guests at a joint fire aren't members.)
+      const ok = voice === state.mapCall ? mapKeyOk(voice, identity)
+        : isListenIdentity(identity) ? members.has(identity.slice(7)) && listenKeyOk(voice, identity) : members.has(identity) || jointKeyOk(voice, identity);
+      if (!ok) continue;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = await crypto.subtle.encrypt(
         { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`${index}:${identity}`) },

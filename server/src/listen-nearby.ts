@@ -76,6 +76,7 @@ export function listenNearby(ctx: ListenContext) {
     if (channel.kind !== 'voice' || !canSee(channel, userId)) return "That fire is gone, or you can't see it.";
     if (!ctx.mapOn(channel.serverId)) return 'This hearth has no map.';
     if (!channel.listenNearby) return "This fire's people turned off listening nearby.";
+    if (channel.privateFire) return 'This fire is private.';
     if (ctx.isJoint(channel.id)) return "Fires shared with other groups can't be listened to from nearby.";
     if (inVoice.get(userId) === channel.id) return "You're already at this fire.";
     if (!usersInVoice(channel.id).length) return "Nobody's at that fire.";

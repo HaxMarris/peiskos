@@ -600,7 +600,9 @@ function voiceRoomSettings(c) {
     <label class="check"><input type="checkbox" id="room-spatial" aria-describedby="room-spatial-note" ${c.spatialSound ? 'checked' : ''} /> Spatial sound</label>
     <span class="small muted" id="room-spatial-note">Voices come from where people sit: to your left or right, and quieter across the fire. Anyone can turn it off for themselves in voice settings.</span>
     <label class="check"><input type="checkbox" id="room-listen-nearby" aria-describedby="room-listen-nearby-note" ${c.listenNearby !== false ? 'checked' : ''} /> Let people nearby listen</label>
-    <span class="small muted" id="room-listen-nearby-note">On the hearth map, people walking near this fire hear it faintly without joining. Everyone at the fire sees who can hear.</span>`;
+    <span class="small muted" id="room-listen-nearby-note">On the hearth map, people walking near this fire hear it faintly without joining. Everyone at the fire sees who can hear.</span>
+    <label class="check"><input type="checkbox" id="room-private-fire" aria-describedby="room-private-fire-note" ${c.privateFire ? 'checked' : ''} /> Private fire</label>
+    <span class="small muted" id="room-private-fire-note">Nobody on the hearth map hears it, and the people at it hear only each other. A hedge grows round it on the map.</span>`;
 }
 
 function afkSettings(s) {
