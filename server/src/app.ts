@@ -1012,8 +1012,12 @@ export function createApp(opts: AppOptions): Server {
       // admin page. A dead invite falls back to those.
       let invited: ReturnType<typeof inviteTarget> | null = null;
       let deadInvite: HttpError | null = null;
-      if (body.inviteCode) {
-        try { invited = inviteTarget(body.inviteCode); }
+      // Older desktop and phone apps don't send the invite, but send what was pasted in their box as
+      // a registration code: an invite link pasted there counts too.
+      const oldBox = typeof body.registrationCode === 'string' ? body.registrationCode.trim() : '';
+      const inviteCode = body.inviteCode || (/\/invite\/[\w-]{1,32}\/?$/.test(oldBox) ? oldBox : null);
+      if (inviteCode) {
+        try { invited = inviteTarget(inviteCode); }
         catch (err) {
           if (!(err instanceof HttpError)) throw err;
           failedTry([`register-ip:${ip}`]);
@@ -1032,7 +1036,7 @@ export function createApp(opts: AppOptions): Server {
       const hash = await hashPassword(body.password);
       // Hashing takes a moment, so check again: the name, a one-use link or invite may have gone meanwhile.
       if (link) admin.checkSignup(body);
-      if (invited) invited = inviteTarget(body.inviteCode);
+      if (invited) invited = inviteTarget(inviteCode);
       checkNameFree(username);
       const r = db
         .prepare('INSERT INTO users (username, password_hash, created_at, email, email_verified) VALUES (?, ?, ?, ?, ?)')

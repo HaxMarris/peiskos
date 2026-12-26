@@ -49,6 +49,12 @@ test("the hearth's own code works, also pasted as a whole link", async () => {
   assert.deepEqual(await hearths(cy.data.token), ['Cabin']);
 });
 
+test('older apps: an invite link pasted in their registration code box counts', async () => {
+  const gil = await reg('gil', { registrationCode: ` https://peiskos.example/invite/${hearth.inviteCode} ` });
+  assert.equal(gil.status, 200);
+  assert.equal(gil.data.joinedServerId, hearth.id);
+});
+
 test('a dead invite falls back to a signup link', async () => {
   const link = (await call('/api/admin/signup-links', { body: { uses: 1 }, token: owner.token })).data.links[0].code;
   const di = await reg('di', { inviteCode: 'nope-not-a-code', signupLink: link });
