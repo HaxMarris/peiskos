@@ -214,6 +214,8 @@ async function resolveServerUrl() {
 let signupLink = isApp ? null : new URLSearchParams(location.search).get('signup');
 // Which card the login screen shows: see PHASES.auth in phases.js. #auth carries it as data-phase.
 const AUTH_CARDS = { login: 'auth-form', register: 'auth-form', reset: 'reset-form', resetCode: 'reset-form', twoStep: 'two-step-form', resetLink: 'link-form', in: 'auth-form' };
+// A hearth invite this page was opened with that works (its code), which also lets them sign up.
+let authInviteOk = null;
 let authForm = signupLink ? 'register' : 'login'; // whichever of the two forms was showing last, to come back to
 const authPhase = phaseMachine('auth', authForm, {
   el: () => $('#auth'),
@@ -318,21 +320,20 @@ async function renderAuthMode() {
   $('#auth-toggle').textContent = registering ? 'Already have an account? Log in' : 'Need an account? Register';
   $('#password').autocomplete = registering ? 'new-password' : 'current-password';
   $('#auth-error').textContent = '';
-  let needsCode = false;
+  const invited = registering && !!state.pendingInvite && authInviteOk === state.pendingInvite;
   let linksOnly = false;
   let canEmail = false;
   if (state.serverUrl) {
     try {
       const config = await api('/api/config');
       canEmail = !!config.email;
-      if (registering && !signupLink) ({ registrationCodeRequired: needsCode, signupLinksOnly: linksOnly } = config);
+      if (registering && !signupLink && !invited) linksOnly = !!config.signupLinksOnly;
     } catch {}
   }
-  // A signup link can be pasted here too (the desktop app can't be opened by one).
-  $('#reg-code-row').classList.toggle('hidden', !needsCode && !linksOnly);
-  $('#reg-code').placeholder = linksOnly ? 'Paste your signup link' : 'Ask whoever runs the server, or paste a signup link';
-  if (registering && signupLink) $('#auth-subtitle').textContent = "You've been invited. Pick a username your friends will see.";
-  if (linksOnly) $('#auth-subtitle').textContent = 'Signing up here needs a signup link from whoever runs this Peiskos.';
+  // Where signing up needs an invite, one can be pasted (the apps aren't opened by every link).
+  $('#reg-code-row').classList.toggle('hidden', !linksOnly);
+  if (registering && (signupLink || invited)) $('#auth-subtitle').textContent = "You've been invited. Pick a username your friends will see.";
+  if (linksOnly) $('#auth-subtitle').textContent = 'Signing up here needs an invite to a hearth, or a signup link from whoever runs this Peiskos.';
   // Where the server can send email: an address when signing up, and "Forgot your password?" when logging in.
   $('#email-row').classList.toggle('hidden', !registering || !canEmail);
   $('#signup-email').required = registering && canEmail;
@@ -463,15 +464,24 @@ $('#auth-form').addEventListener('submit', async (e) => {
   try {
     await resolveServerUrl();
     const body = { username: $('#username').value.trim(), password: $('#password').value };
-    if (registering) body.registrationCode = $('#reg-code').value.trim();
     if (registering && !$('#email-row').classList.contains('hidden')) body.email = $('#signup-email').value.trim();
-    const pasted = /[?&]signup=([\w-]+)/.exec(body.registrationCode ?? '')?.[1];
-    if (registering && (signupLink || pasted)) body.signupLink = signupLink || pasted;
+    if (registering) {
+      // The invite this page was opened with, or one pasted: a whole signup or invite link, or an
+      // invite's code on its own. (Older servers read the box as their registration code.)
+      const box = $('#reg-code').value.trim();
+      const pastedSignup = /[?&]signup=([\w-]+)/.exec(box)?.[1];
+      const pastedInvite = /(?:\/invite\/|[?&]invite=)([\w-]{1,32})/.exec(box)?.[1] ?? (/^[\w-]{1,32}$/.test(box) ? box : null);
+      if (box) body.registrationCode = box;
+      if (signupLink || pastedSignup) body.signupLink = signupLink || pastedSignup;
+      if (state.pendingInvite || pastedInvite) body.inviteCode = state.pendingInvite || pastedInvite;
+    }
     const result = await api(registering ? '/api/register' : '/api/login', { method: 'POST', body });
     $('#password').value = '';
     if (registering && signupLink) { signupLink = null; history.replaceState(null, '', location.pathname); }
     if (registering) store.set('welcome', '1');
-    await finishLogin(result);
+    // Signing up with an invite already put them in its hearth: open it rather than ask to join.
+    if (result.joinedServerId) state.pendingInvite = null;
+    if ((await finishLogin(result)) && state.servers.has(result.joinedServerId)) selectServer(result.joinedServerId);
   } catch (err) {
     $('#auth-error').textContent = authErrorText(err);
   } finally {

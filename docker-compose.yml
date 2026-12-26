@@ -21,7 +21,10 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-on}
       # All settings live in a .env file next to this one (copy .env.example),
       # so updating Burrow never touches your edits.
-      REGISTRATION_CODE: ${REGISTRATION_CODE:?Set REGISTRATION_CODE in .env (copy .env.example to .env)}
+      # New people need an invite to a hearth or a signup link (SIGNUP=open lets anyone sign up).
+      # The admin page can change this later. REGISTRATION_CODE is from older setups; it means invite.
+      SIGNUP: ${SIGNUP:-invite}
+      REGISTRATION_CODE: ${REGISTRATION_CODE:-}
       # Voice rooms (see README).
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}

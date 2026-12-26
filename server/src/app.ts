@@ -4,7 +4,7 @@ import { extname, join, normalize } from 'node:path';
 import { unlink } from 'node:fs/promises';
 import { WebSocketServer, WebSocket } from 'ws';
 import { addModeratorRole, inTransaction, tokenHash, withStatementCache, type Db } from './db.ts';
-import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, readBody, sameText, send, type Json } from './http.ts';
+import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, readBody, send, type Json } from './http.ts';
 import { hashPassword, verifyPassword, needsRehash, newToken, newInviteCode } from './auth.ts';
 import { setCanSpeak, type VoiceOptions } from './voice.ts';
 import { jointFires, type JointFireOptions } from './joint-fires.ts';
@@ -89,7 +89,8 @@ export interface AppOptions {
   restored?: RestartState;
   publicDir: string;
   /** When set, new accounts must supply this code to register. */
-  registrationCode?: string;
+  /** Signing up needs a hearth invite or a signup link until the admin page says otherwise. */
+  inviteOnly?: boolean;
   /** LiveKit settings; voice rooms are turned off without them. */
   voice?: VoiceOptions;
   /** Where uploaded files are stored; uploads are turned off without it. */
@@ -209,7 +210,7 @@ export function createApp(opts: AppOptions): Server {
   const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   // ---- guessing limits ----------------------------------------------------
-  // Wrong passwords and registration codes are counted per person and per address;
+  // Wrong passwords and invite codes are counted per person and per address;
   // too many in a row and that door closes for a while.
   const failures = new Map<string, { count: number; until: number }>();
   const checkTries = (keys: string[], limit: number) => {
@@ -920,7 +921,7 @@ export function createApp(opts: AppOptions): Server {
 
   const admin = hosting({
     db, rawDb: opts.db, route,
-    hosting: opts.hosting, registrationCode: opts.registrationCode, uploadDir: opts.uploadDir, publicUrl: opts.publicUrl,
+    hosting: opts.hosting, inviteOnly: opts.inviteOnly, uploadDir: opts.uploadDir, publicUrl: opts.publicUrl,
     online, inVoice,
     signOut: (userId) => signOutOthers(userId, null, 'Signed out'),
     deleteAccount: (userId, deleteMessages) => deleteAccount(userById(userId)!, deleteMessages),
@@ -945,7 +946,8 @@ export function createApp(opts: AppOptions): Server {
     'GET',
     '/api/config',
     () => ({
-      registrationCodeRequired: admin.signupMode() === 'code',
+      // Older apps ask for a registration code when this is true. There isn't one any more.
+      registrationCodeRequired: false,
       signupLinksOnly: admin.signupMode() === 'links',
       voice: !!opts.voice,
       maxUploadBytes: opts.uploadDir ? maxUpload : 0,
@@ -1005,27 +1007,42 @@ export function createApp(opts: AppOptions): Server {
       const username = cleanUsername(body.username);
       if (typeof body.password !== 'string' || body.password.length < 8)
         throw new HttpError(400, 'Password must be at least 8 characters');
-      // A signup link, the registration code, or nothing at all, as the host chose on the admin page.
-      const link = admin.checkSignup(body);
-      if (link === 'code' && opts.registrationCode && !sameText(body.registrationCode, opts.registrationCode)) {
-        failedTry([`register-ip:${ip}`], 60 * 60 * 1000);
-        throw new HttpError(403, "That registration code is wrong. Ask whoever runs this Peiskos for it.");
+      // A working hearth invite lets someone sign up whatever the signup setting, so friends can bring
+      // friends with one link. Otherwise a signup link, or nothing at all, as the host chose on the
+      // admin page. A dead invite falls back to those.
+      let invited: ReturnType<typeof inviteTarget> | null = null;
+      let deadInvite: HttpError | null = null;
+      if (body.inviteCode) {
+        try { invited = inviteTarget(body.inviteCode); }
+        catch (err) {
+          if (!(err instanceof HttpError)) throw err;
+          failedTry([`register-ip:${ip}`]);
+          deadInvite = err;
+        }
       }
+      let link: string | null = null;
+      // Turned away: say what was wrong with their invite, not that they need one.
+      try { link = invited ? null : admin.checkSignup(body); }
+      catch (err) { throw deadInvite ?? err; }
       // Where the server can send email, an address is required, and it counts right away, so a
       // forgotten password can be reset from day one without confirming it first.
       const email = opts.mail && typeof body.email === 'string' ? body.email.trim() : '';
       if (opts.mail && !looksLikeEmail(email)) throw new HttpError(400, "Enter your email, so you can reset a forgotten password");
       checkNameFree(username);
       const hash = await hashPassword(body.password);
-      // Hashing takes a moment, so check again: the name or a one-use link may have gone meanwhile.
-      if (link && link !== 'code') admin.checkSignup(body);
+      // Hashing takes a moment, so check again: the name, a one-use link or invite may have gone meanwhile.
+      if (link) admin.checkSignup(body);
+      if (invited) invited = inviteTarget(body.inviteCode);
       checkNameFree(username);
       const r = db
         .prepare('INSERT INTO users (username, password_hash, created_at, email, email_verified) VALUES (?, ?, ?, ?, ?)')
         .run(username, hash, now(), email || null, email ? 1 : 0);
-      if (link && link !== 'code') admin.useSignupLink(link);
+      const userId = Number(r.lastInsertRowid);
+      if (link) admin.useSignupLink(link);
+      // In the hearth right away, and the invite counts as used, so a one-use invite makes one account.
+      if (invited) joinHearth(invited.serverId, userId, invited.invite);
       if (!local) failedTry([`signup-ip:${ip}`], 60 * 60 * 1000);
-      return startSession(userById(Number(r.lastInsertRowid))!, { ip, ua });
+      return { ...startSession(userById(userId)!, { ip, ua }), ...(invited ? { joinedServerId: invited.serverId } : {}) };
     },
     false,
   );
@@ -1166,20 +1183,23 @@ export function createApp(opts: AppOptions): Server {
     const { serverId, invite } = inviteTarget(body.inviteCode);
     if (db.prepare('SELECT 1 FROM bans WHERE server_id = ? AND user_id = ?').get(serverId, user.id))
       throw new HttpError(403, "You've been banned from this hearth");
-    if (!isMember(serverId, user.id)) {
-      db.prepare('INSERT INTO members (server_id, user_id, joined_at) VALUES (?, ?, ?)').run(serverId, user.id, now());
-      const kept = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(standingKey(serverId, user.id)) as { value: string } | undefined;
-      if (kept) {
-        const { timeoutUntil, voiceMuted } = JSON.parse(kept.value);
-        db.prepare('UPDATE members SET timeout_until = ?, voice_muted = ? WHERE server_id = ? AND user_id = ?')
-          .run((timeoutUntil ?? 0) > now() ? timeoutUntil : null, voiceMuted ? 1 : 0, serverId, user.id);
-        db.prepare('DELETE FROM app_settings WHERE key = ?').run(standingKey(serverId, user.id));
-      }
-      if (invite) db.prepare('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(invite);
-      sendServerUpdate(serverId);
-    }
+    if (!isMember(serverId, user.id)) joinHearth(serverId, user.id, invite);
     return serverSummary(serverId, user.id);
   });
+
+  /** Puts someone in a hearth they're not in, with any timeout or mute they left with, and counts the invite. */
+  const joinHearth = (serverId: number, userId: number, invite: string | null) => {
+    db.prepare('INSERT INTO members (server_id, user_id, joined_at) VALUES (?, ?, ?)').run(serverId, userId, now());
+    const kept = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(standingKey(serverId, userId)) as { value: string } | undefined;
+    if (kept) {
+      const { timeoutUntil, voiceMuted } = JSON.parse(kept.value);
+      db.prepare('UPDATE members SET timeout_until = ?, voice_muted = ? WHERE server_id = ? AND user_id = ?')
+        .run((timeoutUntil ?? 0) > now() ? timeoutUntil : null, voiceMuted ? 1 : 0, serverId, userId);
+      db.prepare('DELETE FROM app_settings WHERE key = ?').run(standingKey(serverId, userId));
+    }
+    if (invite) db.prepare('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(invite);
+    sendServerUpdate(serverId);
+  };
 
   route('POST', '/api/servers/:id/leave', ({ user, params }) => {
     const serverId = Number(params[0]);

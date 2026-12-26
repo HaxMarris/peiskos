@@ -90,10 +90,10 @@
         <label>Password <input id="password" type="password" autocomplete="current-password" required /></label>
         <label id="email-row" class="hidden">Email <input id="signup-email" type="email" autocomplete="email" placeholder="For resetting a forgotten password" /></label>
         <p class="forgot-row small hidden" id="forgot-row"><a href="#" id="forgot-link">Forgot your password?</a></p>
-        <label id="reg-code-row" class="hidden">Registration code
-          <input id="reg-code" placeholder="Ask whoever runs the server" />
+        <label id="reg-code-row" class="hidden">Invite or signup link
+          <input id="reg-code" placeholder="Paste the link you were sent" />
         </label>
-        <div id="auth-error" class="error"></div>
+        <div id="auth-error" class="error" role="alert"></div>
         <p class="muted small center hidden" id="legal-row"></p>
         <button type="submit" class="btn" id="auth-submit">Log in</button>
         <button type="button" class="btn secondary passkey-btn hidden" id="passkey-login"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a5 5 0 1 1 4.9-6H22v4h-2v3h-3v-3h-5.1A5 5 0 0 1 7 14Zm0-3a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>Log in with a passkey</button>
