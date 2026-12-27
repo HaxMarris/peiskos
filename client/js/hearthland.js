@@ -813,12 +813,21 @@ function hlFindRoute(tx, ty) {
  * Where you stand when the map opens: back at the fire you're in, the casino door or the dock, or
  * else on the path below the first fire.
  */
+/**
+ * Where you stand when the map opens on the fire you're at: inside its ring, below the flames. Each
+ * person in the call gets their own place along that arc, so name tags don't cover each other.
+ */
+function hlFireSpot({ spot, c }) {
+  const k = Math.max(0, [...(c.voiceUsers ?? [])].sort((a, b) => a - b).indexOf(state.me.id));
+  const side = k % 2 ? -Math.ceil(k / 2) : k / 2; // 0, then left, right, further left...
+  const dist = spot.r * 0.65, a = Math.PI / 2 - side * (1.7 / dist);
+  return { x: spot.x + Math.cos(a) * dist, y: spot.y + Math.sin(a) * dist * 0.85 };
+}
+
 function hlPlaceMe(fires) {
   hl.placeMe = false;
-  // At a fire you start below the flames and above its name, a little to one side by who you are, so
-  // friends opening the map together don't stand on each other.
   const at = fires.find((f) => f.c.id === state.voice?.channelId), first = fires[0]?.spot;
-  const spot = hl.backAt ?? trailArrival() ?? (at ? { x: at.spot.x + ((state.me.id % 3) - 1) * 1.3, y: at.spot.y + at.spot.r * 0.55 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
+  const spot = hl.backAt ?? trailArrival() ?? (at ? hlFireSpot(at) : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
   hl.backAt = null;
   hl.arriveFrom = null;
   hlMoveToOpen(spot.x, spot.y);

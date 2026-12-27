@@ -2219,7 +2219,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 
 /* Around tonight (around.js): three seats under the fire card that fill with faces. Open seats are
    dashed rings; once they're full the hearth has had its alert. */
-.hearth-around { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "seats line line" "sub sub btn"; align-items: center; gap: 6px 10px; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); font-size: 13px; }
+.hearth-around { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "seats line line" "sub sub btn"; align-items: center; gap: 6px 10px; margin: 8px 0; padding: 10px 12px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); font-size: 13px; }
 .hearth-around.mine { border-color: var(--ember); }
 .around-seats { grid-area: seats; display: flex; align-items: center; }
 .around-seat { width: 22px; height: 22px; border-radius: var(--radius-sm); flex: none; }
