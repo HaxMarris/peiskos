@@ -890,6 +890,10 @@ function renderFire() {
       statusEl.firstElementChild.setAttribute('aria-hidden', 'true');
     }
     statusEl.className = 'seat-status' + (speaking ? ' talking' : '') + (hushed ? ' hushed' : '');
+    // A phone or a crowded circle has no room for a pill under each seat, so there the icon sits on
+    // the face (style.css shows one or the other).
+    wrap.querySelector('.seat-hush')?.remove();
+    if (hushed) wrap.insertAdjacentHTML('beforeend', `<span class="seat-hush" aria-hidden="true">${hushed}</span>`);
     let watch = seat.el.querySelector('.seat-watch');
     if (sharing?.screen && !watch) {
       watch = document.createElement('button');
