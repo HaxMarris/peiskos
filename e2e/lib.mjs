@@ -97,8 +97,9 @@ const QUIET_CALL = () => {
         constructor(...a) {
           super(...a);
           Object.assign(this, { connect: ok, disconnect: ok, startAudio: ok, setE2EEEnabled: ok });
-          // A test sets window.noMic to have the browser find no microphone.
-          const mic = async () => { if (window.noMic) throw Object.assign(new Error('Requested device not found'), { name: 'NotFoundError' }); };
+          // A test sets window.tryMic to have turning the mic on really ask the browser for it, so
+          // what getUserMedia answers reaches Peiskos by way of the voice library.
+          const mic = async (on) => { if (window.tryMic && on) (await lib.createLocalAudioTrack()).stop(); };
           Object.assign(this.localParticipant, { setMicrophoneEnabled: mic, setCameraEnabled: ok, setScreenShareEnabled: ok, publishData: ok });
         }
       });

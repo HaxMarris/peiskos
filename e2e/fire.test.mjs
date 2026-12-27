@@ -111,20 +111,50 @@ test('Melon Bomber: the host starts a match and it plays on a friend\'s screen',
 test("a mic that won't open: you keep your seat, muted, and unmuting tries again", async (t) => {
   const { hearth, seats } = await fireWith(t, server.base, ['Maya', 'Theo']);
   const [maya, theo] = seats;
+  const fails = {
+    NotAllowedError: "Peiskos isn't allowed to use your mic. Allow it in your browser or system settings, then unmute.",
+    NotFoundError: 'No microphone was found. Plug one in, then unmute.',
+    NotReadableError: "Your mic didn't open. Close anything else using it, then unmute.",
+  };
+  // The browser's answer to asking for the mic: window.micFails names the error, or there's a mic.
+  await maya.page.evaluate(() => {
+    window.tryMic = true;
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.micAsked = (window.micAsked ?? 0) + 1;
+      if (window.micFails) throw new DOMException('no mic for this test', window.micFails);
+      return new AudioContext().createMediaStreamDestination().stream;
+    };
+  });
   const muted = () => maya.page.evaluate(() => state.voice?.muted);
-  await maya.page.click('#voice-leave');
-  await maya.page.evaluate((id) => { window.noMic = true; return joinVoice(id); }, hearth.fireId);
-  await sees(maya.toast(), "You're muted. No microphone was found. Plug one in, then unmute.");
-  assert.equal(await muted(), true);
-  // Still at the fire, and the friend there sees them muted.
-  await until(() => theo.page.evaluate(([id, fire]) => !!roomById(fire)?.c.voiceMuted?.includes(id), [maya.id, hearth.fireId]), 'Theo seeing Maya muted');
+  const theoSeesMuted = (yes) => until(() => theo.page.evaluate(([id, fire, yes]) => {
+    const c = roomById(fire)?.c;
+    return c?.voiceUsers?.includes(id) && !!c.voiceMuted?.includes(id) === yes;
+  }, [maya.id, hearth.fireId, yes]), `Theo seeing Maya seated, ${yes ? 'muted' : 'unmuted'}`);
+  const clearToasts = () => maya.page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
 
-  // Trying again with still no mic leaves them muted; with one, it opens.
-  await maya.page.click('#voice-mute');
-  await until(async () => (await muted()) === true, 'staying muted');
-  await maya.page.evaluate(() => { window.noMic = false; });
-  await maya.page.click('#voice-mute');
-  await until(async () => (await muted()) === false, 'unmuting');
-  await until(() => theo.page.evaluate(([id, fire]) => !roomById(fire)?.c.voiceMuted?.includes(id), [maya.id, hearth.fireId]), 'Theo seeing Maya unmuted');
+  for (const [name, why] of Object.entries(fails)) {
+    // Sitting down.
+    await maya.page.click('#voice-leave');
+    await clearToasts();
+    await maya.page.evaluate(([name, id]) => { window.micFails = name; return joinVoice(id); }, [name, hearth.fireId]);
+    await sees(maya.toast(), `You're muted. ${why}`);
+    assert.equal(await muted(), true, `${name}: muted after sitting down`);
+    await theoSeesMuted(true);
+
+    // Unmuting with it still failing asks again and stays muted.
+    await clearToasts();
+    const asked = await maya.page.evaluate(() => window.micAsked);
+    await maya.page.click('#voice-mute');
+    await sees(maya.toast(), `You're muted. ${why}`);
+    assert.ok(await maya.page.evaluate(() => window.micAsked) > asked, `${name}: asked for the mic again`);
+    assert.equal(await muted(), true, `${name}: muted after unmuting`);
+    await theoSeesMuted(true);
+
+    // Once it works, unmuting opens it.
+    await maya.page.evaluate(() => { window.micFails = null; });
+    await maya.page.click('#voice-mute');
+    await theoSeesMuted(false);
+    assert.equal(await muted(), false, `${name}: unmuted once the mic works`);
+  }
   noErrors(seats);
 });
