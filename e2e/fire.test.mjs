@@ -112,7 +112,7 @@ test("a mic that won't open: you keep your seat, muted, and unmuting tries again
   const { hearth, seats } = await fireWith(t, server.base, ['Maya', 'Theo']);
   const [maya, theo] = seats;
   const fails = {
-    NotAllowedError: "Peiskos isn't allowed to use your mic. Allow it in your browser or system settings, then unmute.",
+    NotAllowedError: "Peiskos isn't allowed to use your mic. Click the icon left of the web address and allow the microphone, or check your system's privacy settings. Then unmute.",
     NotFoundError: 'No microphone was found. Plug one in, then unmute.',
     NotReadableError: "Your mic didn't open. Close anything else using it, then unmute.",
   };
@@ -238,5 +238,10 @@ test('voice settings say why there are no devices to pick', async (t) => {
   await openWith([{ kind: 'audioinput', deviceId: '', label: '' }]);
   await sees(status, 'Press Test to see your devices by name.');
   await sees(first('audioinput'), 'System default');
+
+  // Told no: it says so, without pressing anything.
+  await maya.page.evaluate(() => { navigator.permissions.query = async () => ({ state: 'denied' }); });
+  await openWith([{ kind: 'audioinput', deviceId: '', label: '' }]);
+  await sees(status, /Peiskos isn't allowed to use your mic\. Click the icon left of the web address/);
   noErrors(seats);
 });

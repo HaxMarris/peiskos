@@ -277,7 +277,7 @@ function micFailed(voice, err) {
   voice.mutedBeforeDeafen = true;
   state.mutedInVoice.add(state.me.id);
   voiceChanged();
-  const why = err?.name === 'NotAllowedError' ? "Peiskos isn't allowed to use your mic. Allow it in your browser or system settings, then unmute."
+  const why = err?.name === 'NotAllowedError' ? `${micBlockedText()} Then unmute.`
     : err?.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then unmute.'
     : "Your mic didn't open. Close anything else using it, then unmute.";
   toast(`You're muted. ${why}`, { kind: 'error', timeout: 15000 });

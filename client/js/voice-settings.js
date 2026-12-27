@@ -168,6 +168,15 @@ function askDevices() {
 const realDevices = (all) => (all ?? []).filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
 const listDevices = async () => realDevices(await askDevices());
 
+/** Whether the browser has been told not to let Peiskos use the microphone. False where it can't say. */
+const micBlocked = () => Promise.resolve()
+  .then(() => navigator.permissions.query({ name: 'microphone' }))
+  .then((p) => p.state === 'denied', () => false);
+/** What to do about it: the website has its own switch by the address, the apps only the system's. */
+const micBlockedText = () => `Peiskos isn't allowed to use your mic. ${window.burrowDesktop || isPhoneApp
+  ? 'Allow it in your system settings.'
+  : "Click the icon left of the web address and allow the microphone, or check your system's privacy settings."}`;
+
 /** The device you picked: by its id, or by its name, since some browsers change ids between visits. */
 async function deviceIdFor(kind) {
   const saved = savedDevices[kind];
@@ -853,7 +862,7 @@ async function fillDeviceLists() {
     const select = $(`#vs-${kind}`);
     if (select && !select.options.length) select.append(new Option('System default', ''));
   }
-  const all = await askDevices();
+  const [all, blocked] = await Promise.all([askDevices(), micBlocked()]);
   const devices = realDevices(all);
   let unnamed = false;
   for (const kind of Object.keys(DEVICE_NAMES)) {
@@ -885,9 +894,11 @@ async function fillDeviceLists() {
   const status = $('#vs-test-status');
   const silent = "Your browser didn't list your devices. Restart it, and check that antivirus isn't blocking your microphone.";
   if (!status || micTest) return;
-  if (!all) status.textContent = silent;
-  else if (unnamed && (!status.textContent || status.textContent === silent)) status.textContent = 'Press Test to see your devices by name.';
-  else if (!unnamed && (status.textContent === silent || status.textContent.startsWith('Press Test'))) status.textContent = '';
+  // What's written here already, if this put it there (and not a failed test).
+  const ours = !status.textContent || [silent, micBlockedText()].includes(status.textContent) || status.textContent.startsWith('Press Test');
+  if (blocked) status.textContent = micBlockedText();
+  else if (!all) status.textContent = silent;
+  else if (ours) status.textContent = unnamed ? 'Press Test to see your devices by name.' : '';
 }
 
 function wireVoiceSettings() {
