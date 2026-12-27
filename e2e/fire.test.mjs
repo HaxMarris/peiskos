@@ -107,3 +107,24 @@ test('Melon Bomber: the host starts a match and it plays on a friend\'s screen',
   await sees(theo.toast(), 'Maya ended the game.');
   noErrors(seats);
 });
+
+test("a mic that won't open: you keep your seat, muted, and unmuting tries again", async (t) => {
+  const { hearth, seats } = await fireWith(t, server.base, ['Maya', 'Theo']);
+  const [maya, theo] = seats;
+  const muted = () => maya.page.evaluate(() => state.voice?.muted);
+  await maya.page.click('#voice-leave');
+  await maya.page.evaluate((id) => { window.noMic = true; return joinVoice(id); }, hearth.fireId);
+  await sees(maya.toast(), "You're muted. No microphone was found. Plug one in, then unmute.");
+  assert.equal(await muted(), true);
+  // Still at the fire, and the friend there sees them muted.
+  await until(() => theo.page.evaluate(([id, fire]) => !!roomById(fire)?.c.voiceMuted?.includes(id), [maya.id, hearth.fireId]), 'Theo seeing Maya muted');
+
+  // Trying again with still no mic leaves them muted; with one, it opens.
+  await maya.page.click('#voice-mute');
+  await until(async () => (await muted()) === true, 'staying muted');
+  await maya.page.evaluate(() => { window.noMic = false; });
+  await maya.page.click('#voice-mute');
+  await until(async () => (await muted()) === false, 'unmuting');
+  await until(() => theo.page.evaluate(([id, fire]) => !roomById(fire)?.c.voiceMuted?.includes(id), [maya.id, hearth.fireId]), 'Theo seeing Maya unmuted');
+  noErrors(seats);
+});

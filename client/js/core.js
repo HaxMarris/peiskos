@@ -1006,8 +1006,8 @@ function handleEvent(ev) {
       if (!state.voice) break;
       const to = roomById(ev.channelId)?.c;
       // Deafened counts as muted, so what you'd chosen before deafening is what's carried over.
-      const { muted, deafened, mutedBeforeDeafen } = state.voice;
-      joinVoice(ev.channelId, { muted: (deafened ? mutedBeforeDeafen : muted) || !!ev.afk, deafened });
+      const { muted, deafened, mutedBeforeDeafen, mutedByMic } = state.voice;
+      joinVoice(ev.channelId, { muted: ((deafened ? mutedBeforeDeafen : muted) && !mutedByMic) || !!ev.afk, deafened });
       toast(ev.afk ? `You were away for a while, so you were moved to ${to?.name ?? 'the AFK fire'}.` : `${ev.by} moved you to ${to?.name ?? 'another fire'}.`);
       break;
     }

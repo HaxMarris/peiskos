@@ -588,7 +588,7 @@ function applyServerMute(muted) {
     const hasMic = !!voice.room.localParticipant.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track;
     voice.muted = !!voice.mutedBeforeServer || voice.deafened;
     if (hasMic) setMicMuted(voice, voice.muted);
-    else startMic(voice).catch((err) => console.warn("Couldn't turn your mic back on:", err));
+    else startMic(voice).catch((err) => micFailed(voice, err));
   }
   voiceChanged();
 }

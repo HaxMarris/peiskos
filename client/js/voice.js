@@ -174,7 +174,7 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
           return;
         }
         playSound('lost');
-        const again = { channelId: voice.channelId, muted: voice.deafened ? voice.mutedBeforeDeafen : voice.muted, deafened: voice.deafened };
+        const again = { channelId: voice.channelId, muted: (voice.deafened ? voice.mutedBeforeDeafen : voice.muted) && !voice.mutedByMic, deafened: voice.deafened };
         leaveVoice(true);
         scheduleRejoin(again);
       })
@@ -218,7 +218,8 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
     // Off screen (getting back in after a drop), a phone won't open the microphone. Stay in and
     // listen; healMic opens it once Peiskos is back on screen.
     const offScreen = () => phonePlatform && document.hidden;
-    if (!voice.serverMuted && !offScreen()) await startMic(voice).catch((err) => { if (!offScreen()) throw err; });
+    // A mic that won't open doesn't cost you your seat: you can still hear the fire.
+    if (!voice.serverMuted && !offScreen()) await startMic(voice).catch((err) => { if (!offScreen()) micFailed(voice, err); });
     if (state.voice !== voice) return room.disconnect();
     watchTalking(voice);
     voice.micTimer = setInterval(() => (state.voice === voice ? healMic(voice) : clearInterval(voice.micTimer)), 4000);
@@ -264,6 +265,22 @@ async function startMic(voice) {
     toast("Push to talk couldn't start, so your mic is muted. Unmute to talk, or try again.");
   }
   if (voice.muted) await lp.setMicrophoneEnabled(false);
+  voice.mutedByMic = false;
+}
+
+/** Your mic wouldn't open: you stay at the fire, muted, and are told why. Unmuting tries again. */
+function micFailed(voice, err) {
+  if (state.voice !== voice) return;
+  console.warn("Couldn't open your mic:", err);
+  // Not a mute you chose, so getting back in or being moved tries the mic again.
+  if (!voice.muted) voice.mutedByMic = true;
+  voice.muted = true;
+  state.mutedInVoice.add(state.me.id);
+  voiceChanged();
+  const why = err?.name === 'NotAllowedError' ? "Peiskos isn't allowed to use your mic. Allow it in your browser or system settings, then unmute."
+    : err?.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then unmute.'
+    : "Your mic didn't open. Close anything else using it, then unmute.";
+  toast(`You're muted. ${why}`, { kind: 'error', timeout: 15000 });
 }
 
 // With the screen off or another app in front, a phone can pause the call's sound (iPhones call it
@@ -499,7 +516,7 @@ function setMicMuted(voice, muted) {
   voice.muted = muted;
   const lp = voice.room.localParticipant;
   // No mic yet (joined muted while off screen): open it with the noise filter, not bare.
-  if (!muted && !lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track) startMic(voice).catch((err) => console.warn("Couldn't turn your mic on:", err));
+  if (!muted && !lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track) startMic(voice).catch((err) => micFailed(voice, err));
   else lp.setMicrophoneEnabled(!muted);
   if (muted) state.mutedInVoice.add(state.me.id);
   else state.mutedInVoice.delete(state.me.id);

@@ -97,7 +97,9 @@ const QUIET_CALL = () => {
         constructor(...a) {
           super(...a);
           Object.assign(this, { connect: ok, disconnect: ok, startAudio: ok, setE2EEEnabled: ok });
-          Object.assign(this.localParticipant, { setMicrophoneEnabled: ok, setCameraEnabled: ok, setScreenShareEnabled: ok, publishData: ok });
+          // A test sets window.noMic to have the browser find no microphone.
+          const mic = async () => { if (window.noMic) throw Object.assign(new Error('Requested device not found'), { name: 'NotFoundError' }); };
+          Object.assign(this.localParticipant, { setMicrophoneEnabled: mic, setCameraEnabled: ok, setScreenShareEnabled: ok, publishData: ok });
         }
       });
       real = new Proxy(lib, { get: (t, k) => (k === 'Room' ? quiet() : t[k]) });
