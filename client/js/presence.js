@@ -1157,6 +1157,7 @@ function openCallInvite() {
       ? 'They join this group conversation, and their app rings.'
       : 'Each person gets a direct message with a button to join, and their app rings. Anyone not in this hearth gets an invite to it that works once.',
     list,
+    empty: 'Everyone you can invite is already here.',
     button: (n) => (n > 1 ? `Invite ${n} people` : 'Invite'),
     onDone: async (ids) => {
       const { invited } = await api(`/api/fires/${channelId}/invite`, { method: 'POST', body: { userIds: ids } });

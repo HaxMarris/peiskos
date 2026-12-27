@@ -815,12 +815,15 @@ function hlFindRoute(tx, ty) {
  */
 function hlPlaceMe(fires) {
   hl.placeMe = false;
+  // At a fire you start below the flames and above its name, a little to one side by who you are, so
+  // friends opening the map together don't stand on each other.
   const at = fires.find((f) => f.c.id === state.voice?.channelId), first = fires[0]?.spot;
-  const spot = hl.backAt ?? trailArrival() ?? (at ? { x: at.spot.x, y: at.spot.y + at.spot.r * 0.4 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
+  const spot = hl.backAt ?? trailArrival() ?? (at ? { x: at.spot.x + ((state.me.id % 3) - 1) * 1.3, y: at.spot.y + at.spot.r * 0.55 } : first ? { x: first.x, y: first.y + first.r * 1.5 } : { x: hl.world.w / 2, y: hl.world.h / 2 });
   hl.backAt = null;
   hl.arriveFrom = null;
   hlMoveToOpen(spot.x, spot.y);
   hl.zone = hlZoneAt(hl.me.x, hl.me.y, null);
+  hl.camPull = null; // the view starts where it means to be, not easing over from the last map
   hlSend(true);
 }
 /** Stands you at (x, y) in tiles, or at the nearest place there that isn't in a tree, the water or a building. */
@@ -1096,7 +1099,13 @@ function hlFrame(now) {
   // Onto the screen, following you.
   const canvas = $('#map-canvas'), ctx = canvas.getContext('2d'), { dpr, S, cam } = hl.view;
   const vw = canvas.width / S, vh = canvas.height / S;
-  const MW = w.w * T, MH = w.h * T, look = hl.look ?? me; // the camp editor can look round without you walking there
+  // In a fire's ring the view leans halfway toward the fire, so the fire and the people at it stay
+  // clear of the banner along the top. It eases over rather than jumping as you walk in or out.
+  const ringFire = !mapEd.on && hl.zone != null ? fires.find((f) => f.c.id === hl.zone) : null;
+  const pullX = ringFire ? (ringFire.spot.x * T - me.x) / 2 : 0, pullY = ringFire ? (ringFire.spot.y * T - me.y) / 2 : 0;
+  if (!hl.camPull || lessMotion()) hl.camPull = { x: pullX, y: pullY };
+  else { hl.camPull.x += (pullX - hl.camPull.x) * 0.08; hl.camPull.y += (pullY - hl.camPull.y) * 0.08; }
+  const MW = w.w * T, MH = w.h * T, look = hl.look ?? { x: me.x + hl.camPull.x, y: me.y + hl.camPull.y }; // the camp editor can look round without you walking there
   cam.x = vw >= MW ? (MW - vw) / 2 : Math.max(0, Math.min(MW - vw, look.x - vw / 2));
   cam.y = vh >= MH ? (MH - vh) / 2 : Math.max(0, Math.min(MH - vh, look.y - vh / 2 - (28 * dpr) / S)); // a little low, clear of the banner
   cam.x = Math.round(cam.x * S) / S; cam.y = Math.round(cam.y * S) / S;

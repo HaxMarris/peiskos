@@ -4,6 +4,7 @@
 const craps = { table: null, rollShown: 0, rolling: false };
 const CRAPS_NUMBERS = [4, 5, 6, 8, 9, 10];
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const BLANK_DICE = '<span class="die blank" aria-hidden="true"></span>'.repeat(2);
 const dieHtml = (n) => `<span class="die" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => (PIPS[n]?.includes(i) ? '<i></i>' : '<b></b>')).join('')}</span>`;
 const CRAPS_NAMES = {
   pass: 'Pass line', dontpass: "Don't pass", passodds: 'Odds', dontodds: 'Lay odds', come: 'Come', dontcome: "Don't come",
@@ -61,7 +62,7 @@ function renderCraps() {
   $('#cr-point').innerHTML = `<span class="puck ${point ? 'on' : ''}">${point ? 'On' : 'Off'}</span>
     <span>${point ? `Point is ${point}` : 'Coming out'}${shooter ? ` · ${shooter === state.me.id ? 'Your roll' : `${escapeHtml(nameOf(shooter, 'Someone'))} is shooting`}` : ''}</span>`;
   const last = t?.last;
-  if (!craps.rolling) $('#cr-dice').innerHTML = last ? dieHtml(last.dice[0]) + dieHtml(last.dice[1]) : dieHtml(6) + dieHtml(6);
+  if (!craps.rolling) $('#cr-dice').innerHTML = last ? dieHtml(last.dice[0]) + dieHtml(last.dice[1]) : BLANK_DICE; // no roll yet: no pips that could pass for one
   if (!craps.rolling) {
     const mineRes = last?.results?.[state.me.id];
     const net = mineRes ? mineRes.won - mineRes.lost : 0;

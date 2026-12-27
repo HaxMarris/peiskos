@@ -731,7 +731,7 @@ async function flipCamera() {
     await track.restartTrack({ facingMode: facing, resolution: window.LivekitClient.VideoPresets.h720.resolution });
     cameraFacing = facing;
   } catch (err) {
-    alert(mediaError(err, 'camera'));
+    notice(mediaError(err, 'camera'));
   }
   renderVoiceBar();
   renderStage();

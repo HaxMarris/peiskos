@@ -93,7 +93,8 @@ function newRun(steps) {
   players.forEach((p, i) => placeAt(p, checkpoint, i));
   for (const p of players) p.hp = maxHp(p);
 }
-function placeAt(p, spot, i) { p.x = spot.x + ((i % 4) - 1.5) * 14; p.y = spot.y + (i % 2) * 8; p.path = []; p.tp++; p.downed = false; p.frozen = 0; }
+// Spread wide enough that the four name tags above their heads don't run into each other.
+function placeAt(p, spot, i) { p.x = spot.x + ((i % 4) - 1.5) * 22; p.y = spot.y + (i % 2) * 12; p.path = []; p.tp++; p.downed = false; p.frozen = 0; }
 const stat = (id) => { if (!stats.has(id)) stats.set(id, { dmg: 0, downs: 0, helps: 0 }); return stats.get(id); };
 
 // ------------------------------------------------------------ effects, here and on everyone's screen

@@ -520,7 +520,7 @@ function openNewDm() {
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 // Your account, in tabs: how others see you, how the app behaves, your lanterns, how you log in, and your data.
-const ACCOUNT_TABS = [['profile', 'Profile'], ['settings', 'Settings'], ['lanterns', 'Lanterns'], ['security', 'Login and security'], ['data', 'Your data']];
+const ACCOUNT_TABS = [['profile', 'Profile'], ['settings', 'Settings'], ['voice', 'Voice and video'], ['lanterns', 'Lanterns'], ['security', 'Login and security'], ['data', 'Your data']];
 function openAccount(tab = store.get('accountTab') || 'profile') {
   const me = state.me;
   modal(`<h2>Your account</h2>
@@ -554,9 +554,11 @@ function openAccount(tab = store.get('accountTab') || 'profile') {
       <label class="check"><input type="checkbox" id="read-receipts" ${me.readReceipts !== false ? 'checked' : ''} /> Show when I've read a message</label>
       <span class="small muted">Shows "Seen" under messages in direct messages. You only see it for others while yours is on too.</span>
       ${notificationSettings()}
-      ${voiceSettings()}
       ${soundSettings()}
       ${appSettings()}
+    </section>
+    <section data-pane="voice" class="account-pane">
+      ${voiceSettings()}
     </section>
     <section data-pane="lanterns" class="account-pane">
       ${lanternSettings()}
@@ -586,7 +588,7 @@ function openAccount(tab = store.get('accountTab') || 'profile') {
       <p class="small muted">What Peiskos keeps and who can see it: <a href="${escapeHtml(legalUrl('privacy'))}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${escapeHtml(legalUrl('terms'))}" target="_blank" rel="noopener">Terms</a></p>
       <h3>Export my data</h3>
       <p class="small muted">A zip with your account details, every message you've sent (as JSON) and the files you sent.</p>
-      <div><button type="button" class="btn secondary" id="export-btn">Download my data</button></div>
+      <div class="settings-buttons"><button type="button" class="btn secondary" id="export-btn">Download my data</button></div>
       <div class="error" id="export-error"></div>
       <h3>Delete my account</h3>
       <form id="delete-form" class="danger-zone">
@@ -905,9 +907,10 @@ async function renderPasskeyBox(adding = false) {
   let list = [];
   try { list = await api('/api/me/passkeys'); } catch {}
   box.innerHTML = `${list.length ? `<ul class="plain-list">${list.map((p) => `<li><span><b>${escapeHtml(p.name)}</b><span class="small muted"> · added ${escapeHtml(formatDay(p.createdAt))}${p.lastUsedAt ? ` · last used ${escapeHtml(formatDay(p.lastUsedAt))}` : ''}</span></span>
-      <button type="button" class="link-btn danger-link" data-remove-passkey="${escapeHtml(p.id)}">Remove</button></li>`).join('')}</ul>`
-    : '<span class="small muted">Log in with Face ID, Touch ID, Windows Hello, your phone or a security key instead of your password.</span>'}
-    <div><button type="button" class="btn secondary" id="passkey-add">Add a passkey</button></div>`;
+      <button type="button" class="link-btn danger-link" data-remove-passkey="${escapeHtml(p.id)}">Remove</button></li>`).join('')}</ul>
+      <div class="settings-buttons"><button type="button" class="btn secondary" id="passkey-add">Add a passkey</button></div>`
+    : `<div class="setting-row"><span class="small muted">Log in with Face ID, Touch ID, Windows Hello, your phone or a security key instead of your password.</span>
+      <button type="button" class="btn secondary" id="passkey-add">Add a passkey</button></div>`}`;
   $('#passkey-add').onclick = () => renderPasskeyBox(true);
   for (const b of box.querySelectorAll('[data-remove-passkey]')) b.onclick = async () => {
     if (!(await askConfirm('Remove this passkey? You can add it again later.'))) return;
