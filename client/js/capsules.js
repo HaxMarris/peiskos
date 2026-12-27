@@ -107,13 +107,16 @@ function openCapsuleSealer() {
     };
     r.rec.stop();
   };
+  let asking = false;
   if (canRecord) $('#capsule-rec').onclick = async () => {
     if (rec) return stopRec(true);
+    if (asking) return;
     let stream;
+    asking = true;
     try {
       const deviceId = await deviceIdFor('audioinput').catch(() => undefined);
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) } });
-    } catch (err) { $('#modal-error').textContent = mediaError(err, 'microphone'); return; }
+      stream = await recordingMic({ echoCancellation: true, noiseSuppression: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) });
+    } catch (err) { if ($('#capsule-form')) $('#modal-error').textContent = mediaError(err, 'microphone'); return; } finally { asking = false; }
     if (!$('#capsule-form')) return stream.getTracks().forEach((t) => t.stop());
     const { rec: r, chunks } = voiceRecorder(stream);
     rec = { rec: r, stream, chunks, started: Date.now(), timer: setInterval(() => {

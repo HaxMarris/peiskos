@@ -117,6 +117,10 @@ async function sendLocation(coords) {
   meetState.lastSent = { t: Date.now(), ...here };
   try {
     const r = await api(`/api/events/${id}/location`, { method: 'POST', body: { ...here, accuracy: coords.accuracy } });
+    if (!meetState.sent && meetState.eventId === id) {
+      meetState.sent = true;
+      renderMeetupChip();
+    }
     if (r.here && meetState.eventId === id) stopSharing({ arrived: true });
   } catch (err) {
     meetState.error = err.message;
@@ -140,7 +144,7 @@ function pauseWatch() {
 
 function startSharing(serverId, e) {
   if (meetState.eventId && meetState.eventId !== e.id) stopSharing({ quiet: true });
-  Object.assign(meetState, { eventId: e.id, serverId, lastSent: null, error: '' });
+  Object.assign(meetState, { eventId: e.id, serverId, lastSent: null, sent: false, error: '' });
   clearTimeout(meetState.offTimer);
   meetState.offTimer = setTimeout(() => stopSharing({ ended: true }), e.startsAt + MEETUP_AFTER_MS - Date.now());
   runWatch();
@@ -185,7 +189,7 @@ function renderMeetupChip() {
     chip.innerHTML = '<span class="event-dot" aria-hidden="true"></span><span class="meetup-chip-text"></span>';
     document.body.append(chip);
   }
-  chip.querySelector('.meetup-chip-text').textContent = `Sharing your location${e ? ` for ${e.title}` : ''}`;
+  chip.querySelector('.meetup-chip-text').textContent = `${meetState.sent ? 'Sharing your location' : 'Finding you'}${e ? ` for ${e.title}` : ''}${meetState.sent ? '' : '…'}`;
   chip.setAttribute('aria-label', `${chip.textContent}. Open the meet-up`);
   chip.onclick = () => openMeetup(meetState.serverId, meetState.eventId);
 }

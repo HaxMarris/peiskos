@@ -451,7 +451,7 @@ function sendUpload(channelId, p) {
       err.retry = !data.error && xhr.status >= 502 && xhr.status <= 504;
       reject(err);
     };
-    xhr.onerror = () => reject(Object.assign(new Error("Couldn't upload " + p.file.name), { retry: true }));
+    xhr.onerror = () => reject(Object.assign(new Error(`Couldn't upload ${p.file.name}. Check your connection, and that the file opens on this device.`), { retry: true }));
     xhr.onabort = () => reject(new Error('Upload cancelled'));
     xhr.send(p.file);
   });
@@ -460,8 +460,9 @@ function sendUpload(channelId, p) {
 // What a file's chip says, by its phase (anything not listed shows how far its upload has got).
 const UPLOAD_LABELS = {
   shrinking: (p) => `Shrinking ${Math.round(p.shrinking * 100)}%`,
-  tooBig: () => 'Too big',
-  failed: () => 'Failed',
+  // The reason on the chip itself: a phone has no pointer to hold over it.
+  tooBig: (p) => p.error || 'Too big',
+  failed: (p) => p.error || 'Failed',
   uploaded: (p) => formatSize(p.file.size),
 };
 
@@ -477,7 +478,7 @@ function renderPending() {
     chip.title = p.error || p.file.name;
     chip.innerHTML = (p.previewUrl ? `<img src="${p.previewUrl}" alt="" />` : `<span class="file-icon">${FILE_ICON}</span>`)
       + `<span class="pending-name">${escapeHtml(p.file.name || 'image')}</span>`
-      + `<span class="pending-meta">${UPLOAD_LABELS[p.upload.phase]?.(p) ?? Math.round(p.progress * 100) + '%'}</span>`
+      + `<span class="pending-meta">${failed ? escapeHtml(UPLOAD_LABELS[p.upload.phase](p)) : UPLOAD_LABELS[p.upload.phase]?.(p) ?? Math.round(p.progress * 100) + '%'}</span>`
       + `<span class="bar" style="width:${failed ? 0 : Math.round((shrinking ? p.shrinking : p.progress) * 100)}%"></span>`;
     if (shrinking) chip.title = 'Shrinking plays the video through once, so keep Peiskos open until it finishes';
     // A big video can be shrunk to 720p before it goes up.

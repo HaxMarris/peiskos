@@ -1091,6 +1091,12 @@ const volumeControls = () => [...[...tiles.values()].map((t) => t.audio), popWin
 
 // The desktop app can't show the browser's screen picker, so it asks us to show one.
 window.burrowDesktop?.onPickScreen((sources) => {
+  // Nothing to pick from: the computer wouldn't let Peiskos look at the screen.
+  if (!sources.length) {
+    return notice(window.burrowDesktop.platform === 'darwin'
+      ? "Peiskos can't see your screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording, then restart Peiskos."
+      : "Peiskos can't see your screen. Check your system's screen recording settings, then try again.");
+  }
   let picked = false;
   modal(`<h2>Share your screen</h2>
     <p class="muted small">Pick a whole screen or one window.${window.burrowDesktop.appAudio ? ' A window shares only its own sound.' : ''}</p>

@@ -426,6 +426,7 @@ const sameKey = (a, b) => !!a && !!b && a.code === b.code && !!a.ctrl === !!b.ct
 const desktopHotkeys = window.burrowDesktop?.hotkeys ?? null;
 let hotkeyStatus = { global: false, needsPermission: false }; // from the desktop app
 let capturingKey = null; // which key is being picked in the settings
+let toldPttLocal = false;
 
 /** Hands your keys to the desktop app while you're in voice (and takes them back after). */
 async function syncHotkeys() {
@@ -435,6 +436,11 @@ async function syncHotkeys() {
     : null;
   try { hotkeyStatus = (await desktopHotkeys.set(binds)) ?? { global: false }; } catch { hotkeyStatus = { global: false }; }
   renderHotkeyNote();
+  // Said once: in a game, a key Peiskos can't hear just looks like nobody listening.
+  if (binds?.ptt && !hotkeyStatus.global && !toldPttLocal) {
+    toldPttLocal = true;
+    toast(`Push to talk only works while Peiskos is in front.${hotkeyStatus.needsPermission ? ' Voice and video settings says how to allow it everywhere.' : " It couldn't listen for your key in other programs."}`, { timeout: 12000 });
+  }
 }
 desktopHotkeys?.onKey((name, down) => {
   if (capturingKey) return;
@@ -853,7 +859,7 @@ function onListenState(ev) {
 function loadListenFrame() {
   const st = listen.state;
   clearInterval(listen.handshake);
-  Object.assign(listen, { ready: false, time: null, titleSent: false, heard: false, playerState: undefined, stalledSince: null, blocked: false, needTap: false, error: null, seekedAt: 0 });
+  Object.assign(listen, { ready: false, time: null, titleSent: false, heard: false, silent: false, playerState: undefined, stalledSince: null, blocked: false, needTap: false, error: null, seekedAt: 0 });
   const frame = document.createElement('iframe');
   frame.className = 'listen-frame';
   frame.allow = 'autoplay; encrypted-media';
@@ -878,6 +884,12 @@ function loadListenFrame() {
   };
   listen.frame = frame;
   $('#listen-video').replaceChildren(frame);
+  // A player that never says a word has been blocked before it got going.
+  setTimeout(() => {
+    if (listen?.frame !== frame || listen.heard) return;
+    listen.silent = true;
+    renderListen();
+  }, 15000);
 }
 
 function playerCommand(func, args = []) {
@@ -952,6 +964,7 @@ window.addEventListener('message', (e) => {
   try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
   const info = data?.info;
   listen.heard = true;
+  listen.silent = false;
   if (data?.event === 'onReady') { listen.ready = true; syncListen(true); }
   if (data?.event === 'onError') {
     // Only here: it may play for everyone else, so it doesn't skip for them.
@@ -986,7 +999,8 @@ function renderListen() {
   const st = listen.state;
   // Waiting on a tap on the video itself, it's shown even if you hid it.
   panel.classList.toggle('video-hidden', !!listen.hidden && !listen.needTap);
-  const note = listen.error ?? (listen.needTap ? 'Tap the video to start it.' : listen.blocked ? 'Your browser held the video back.' : '');
+  const note = listen.error ?? (listen.silent ? "YouTube isn't loading. An ad blocker, antivirus or this network may be blocking it."
+    : listen.needTap ? 'Tap the video to start it.' : listen.blocked ? 'Your browser held the video back.' : '');
   if ($('#listen-note-text').textContent !== note) $('#listen-note-text').textContent = note;
   $('#listen-start').classList.toggle('hidden', !listen.blocked || listen.needTap || !!listen.error);
   $('#listen-title').textContent = st.title || listen.title || 'YouTube video';

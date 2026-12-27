@@ -624,6 +624,7 @@ if (isPhoneApp) {
 // Android shows an ongoing call notification and iPhones show the call on the lock screen, both
 // with Mute and Leave. They go away when you leave.
 let phoneCallRoom = null;
+let toldHeadsetMic = false;
 let callPicture = null; // { sid, picture } for the call going on
 async function syncPhoneCall() {
   if (!isPhoneApp) return;
@@ -649,6 +650,11 @@ async function syncPhoneCall() {
   native('VoiceCall', 'start', {
     title: `In ${fireName(place.c)}`, text, room: fireName(place.c), muted, people,
     key: `${place.s.id}:${picture ?? ''}`, icon, initial: [...text.trim()][0]?.toUpperCase() ?? 'P',
+  }).then((r) => {
+    // Android, with a Bluetooth headset on and "Nearby devices" refused.
+    if (!r?.headsetMicOff || toldHeadsetMic) return;
+    toldHeadsetMic = true;
+    toast("Peiskos can't use your headset's mic, so your phone's mic is on. Allow Nearby devices for Peiskos in your phone's Settings.", { timeout: 15000 });
   }).catch((err) => console.warn('Call notification', err));
 }
 
