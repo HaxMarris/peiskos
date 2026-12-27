@@ -168,10 +168,10 @@ function askDevices() {
 const realDevices = (all) => (all ?? []).filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
 const listDevices = async () => realDevices(await askDevices());
 
-/** Whether the browser has been told not to let Peiskos use the microphone. False where it can't say. */
-const micBlocked = () => Promise.resolve()
+/** 'granted', 'denied' or 'prompt' (not answered yet): null where the browser can't say. */
+const micPermission = () => Promise.resolve()
   .then(() => navigator.permissions.query({ name: 'microphone' }))
-  .then((p) => p.state === 'denied', () => false);
+  .then((p) => p.state, () => null);
 /** What to do about it: the website has its own switch by the address, the apps only the system's. */
 const micBlockedText = () => `Peiskos isn't allowed to use your mic. ${window.burrowDesktop || isPhoneApp
   ? 'Allow it in your system settings.'
@@ -481,9 +481,15 @@ async function startMicTest() {
   const test = {};
   micTest = test;
   test.ctx = newMicContext(); // made during the click, so it isn't paused
+  const silence = setTimeout(async () => {
+    const asking = (await micPermission()) === 'prompt';
+    if (micTest === test && !test.stream && $('#vs-test-status'))
+      $('#vs-test-status').textContent = asking ? 'Press Allow when your browser asks for your mic.' : micSilentText;
+  }, micWait);
   try {
     const deviceId = await deviceIdFor('audioinput');
     test.stream = await navigator.mediaDevices.getUserMedia({ audio: { ...micConstraints(), ...(deviceId ? { deviceId } : {}) } });
+    clearTimeout(silence);
     if (micTest !== test) return test.stream.getTracks().forEach((t) => t.stop());
     test.chain = await micChain(test.ctx, test.stream.getAudioTracks()[0]);
     if (micTest !== test) return stopMicTest(test);
@@ -862,7 +868,7 @@ async function fillDeviceLists() {
     const select = $(`#vs-${kind}`);
     if (select && !select.options.length) select.append(new Option('System default', ''));
   }
-  const [all, blocked] = await Promise.all([askDevices(), micBlocked()]);
+  const [all, permission] = await Promise.all([askDevices(), micPermission()]);
   const devices = realDevices(all);
   let unnamed = false;
   for (const kind of Object.keys(DEVICE_NAMES)) {
@@ -896,7 +902,7 @@ async function fillDeviceLists() {
   if (!status || micTest) return;
   // What's written here already, if this put it there (and not a failed test).
   const ours = !status.textContent || [silent, micBlockedText()].includes(status.textContent) || status.textContent.startsWith('Press Test');
-  if (blocked) status.textContent = micBlockedText();
+  if (permission === 'denied') status.textContent = micBlockedText();
   else if (!all) status.textContent = silent;
   else if (ours) status.textContent = unnamed ? 'Press Test to see your devices by name.' : '';
 }
