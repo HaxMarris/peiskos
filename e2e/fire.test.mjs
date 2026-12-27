@@ -2,7 +2,7 @@
 // match of Melon Bomber getting from the host's browser to a friend's.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeBrowser, fireWith, joinGame, leaveGame, noErrors, sees, startGame, startServer, until } from './lib.mjs';
+import { call, closeBrowser, fireWith, joinGame, leaveGame, noErrors, sees, startGame, startServer, until } from './lib.mjs';
 
 let server;
 before(async () => { server = await startServer(); });
@@ -156,5 +156,58 @@ test("a mic that won't open: you keep your seat, muted, and unmuting tries again
     await theoSeesMuted(false);
     assert.equal(await muted(), false, `${name}: unmuted once the mic works`);
   }
+  noErrors(seats);
+});
+
+test('muted by a mic that failed: you stay muted through a move, a dropped call and undeafening', async (t) => {
+  const { hearth, seats } = await fireWith(t, server.base, ['Maya']);
+  const [maya] = seats;
+  const other = (await call(server.base, `/api/servers/${hearth.id}/channels`, { body: { name: 'Second fire', kind: 'voice' }, token: maya.token }))
+    .channels.find((c) => c.name === 'Second fire').id;
+  await maya.page.evaluate(() => {
+    window.tryMic = true;
+    window.micFails = 'NotReadableError';
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.micAsked = (window.micAsked ?? 0) + 1;
+      if (window.micFails) throw new DOMException('no mic for this test', window.micFails);
+      return new AudioContext().createMediaStreamDestination().stream;
+    };
+  });
+  const at = (fire, muted) => until(() => maya.page.evaluate(([fire, muted]) =>
+    state.voice?.channelId === fire && state.voice.connected && state.voice.muted === muted, [fire, muted]), `${muted ? 'muted' : 'unmuted'} at fire ${fire}`);
+  const asked = () => maya.page.evaluate(() => window.micAsked ?? 0);
+  const move = (channelId) => call(server.base, '/api/voice/move', { body: { userId: maya.id, channelId }, token: maya.token });
+
+  await maya.page.click('#voice-mute');
+  await maya.page.click('#voice-mute');
+  await at(hearth.fireId, true);
+  // The mic is free again, but nobody has pressed unmute.
+  await maya.page.evaluate(() => { window.micFails = null; document.querySelectorAll('.toast').forEach((el) => el.remove()); });
+
+  // The check that brings back a lost mic (every 4 seconds) leaves a muted one alone.
+  const before = await asked();
+  await new Promise((r) => setTimeout(r, 4500));
+  assert.equal(await asked(), before);
+  assert.equal(await maya.page.locator('.toast').count(), 0);
+
+  await move(other);
+  await at(other, true);
+
+  // The call drops and Peiskos gets back in.
+  await maya.page.evaluate(() => { window.oldVoice = state.voice; state.voice.room.emit(window.LivekitClient.RoomEvent.Disconnected); });
+  await until(() => maya.page.evaluate(() => state.voice && state.voice !== window.oldVoice), 'getting back in');
+  await at(other, true);
+
+  // Deafened, moved to where the mic fails, then undeafened once it works.
+  await maya.page.click('#voice-mute');
+  await at(other, false);
+  await maya.page.click('#voice-deafen');
+  await maya.page.evaluate(() => { window.micFails = 'NotReadableError'; });
+  await move(hearth.fireId);
+  await at(hearth.fireId, true);
+  await maya.page.evaluate(() => { window.micFails = null; });
+  await maya.page.click('#voice-deafen');
+  await until(() => maya.page.evaluate(() => state.voice.deafened === false), 'undeafening');
+  assert.equal(await maya.page.evaluate(() => state.voice.muted), true);
   noErrors(seats);
 });

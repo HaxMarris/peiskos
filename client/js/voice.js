@@ -174,7 +174,7 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
           return;
         }
         playSound('lost');
-        const again = { channelId: voice.channelId, muted: (voice.deafened ? voice.mutedBeforeDeafen : voice.muted) && !voice.mutedByMic, deafened: voice.deafened };
+        const again = { channelId: voice.channelId, muted: voice.deafened ? voice.mutedBeforeDeafen : voice.muted, deafened: voice.deafened };
         leaveVoice(true);
         scheduleRejoin(again);
       })
@@ -265,16 +265,16 @@ async function startMic(voice) {
     toast("Push to talk couldn't start, so your mic is muted. Unmute to talk, or try again.");
   }
   if (voice.muted) await lp.setMicrophoneEnabled(false);
-  voice.mutedByMic = false;
 }
 
 /** Your mic wouldn't open: you stay at the fire, muted, and are told why. Unmuting tries again. */
 function micFailed(voice, err) {
   if (state.voice !== voice) return;
   console.warn("Couldn't open your mic:", err);
-  // Not a mute you chose, so getting back in or being moved tries the mic again.
-  if (!voice.muted) voice.mutedByMic = true;
+  // Muted until you unmute yourself: not by a reconnect, a move or undeafening, or you could
+  // go live while thinking you're muted.
   voice.muted = true;
+  voice.mutedBeforeDeafen = true;
   state.mutedInVoice.add(state.me.id);
   voiceChanged();
   const why = err?.name === 'NotAllowedError' ? "Peiskos isn't allowed to use your mic. Allow it in your browser or system settings, then unmute."
