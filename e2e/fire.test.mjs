@@ -211,3 +211,32 @@ test('muted by a mic that failed: you stay muted through a move, a dropped call 
   assert.equal(await maya.page.evaluate(() => state.voice.muted), true);
   noErrors(seats);
 });
+
+test('voice settings say why there are no devices to pick', async (t) => {
+  const { seats } = await fireWith(t, server.base, ['Maya']);
+  const [maya] = seats;
+  const first = (kind) => maya.page.locator(`#vs-${kind} option`).first();
+  const openWith = (answer) => maya.page.evaluate((answer) => {
+    navigator.mediaDevices.enumerateDevices = answer === 'silent' ? () => new Promise(() => {}) : async () => answer;
+    closeModal();
+    openVoiceSettings();
+  }, answer);
+  const status = maya.page.locator('#vs-test-status');
+
+  // The browser never answers: never a blank box, and then what to try.
+  await openWith('silent');
+  assert.equal(await first('audioinput').innerText(), 'System default');
+  await sees(first('audioinput'), "Couldn't list devices");
+  await sees(status, /Your browser didn't list your devices/);
+
+  await openWith([]);
+  await sees(first('audioinput'), 'No microphone found');
+  await sees(first('videoinput'), 'No camera found');
+  await sees(first('audiooutput'), 'System default');
+
+  // Before there's permission, the browser hides which devices there are.
+  await openWith([{ kind: 'audioinput', deviceId: '', label: '' }]);
+  await sees(status, 'Press Test to see your devices by name.');
+  await sees(first('audioinput'), 'System default');
+  noErrors(seats);
+});
