@@ -478,7 +478,7 @@ function renderPending() {
     chip.title = p.error || p.file.name;
     chip.innerHTML = (p.previewUrl ? `<img src="${p.previewUrl}" alt="" />` : `<span class="file-icon">${FILE_ICON}</span>`)
       + `<span class="pending-name">${escapeHtml(p.file.name || 'image')}</span>`
-      + `<span class="pending-meta">${failed ? escapeHtml(UPLOAD_LABELS[p.upload.phase](p)) : UPLOAD_LABELS[p.upload.phase]?.(p) ?? Math.round(p.progress * 100) + '%'}</span>`
+      + `<span class="pending-meta">${escapeHtml(UPLOAD_LABELS[p.upload.phase]?.(p) ?? Math.round(p.progress * 100) + '%')}</span>`
       + `<span class="bar" style="width:${failed ? 0 : Math.round((shrinking ? p.shrinking : p.progress) * 100)}%"></span>`;
     if (shrinking) chip.title = 'Shrinking plays the video through once, so keep Peiskos open until it finishes';
     // A big video can be shrunk to 720p before it goes up.

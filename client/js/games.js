@@ -225,7 +225,7 @@ function coverFrame(box, frame, icon) {
     if (!cover.isConnected || cover.classList.contains('gone')) return;
     cover.querySelector('.game-loading-bar').remove();
     cover.querySelector('.sr-only').remove();
-    cover.insertAdjacentHTML('beforeend', `<p>It isn't loading. Check your connection, ad blocker or antivirus.</p><button type="button" class="btn">Try again</button>`);
+    cover.insertAdjacentHTML('beforeend', `<p role="alert">It isn't loading. Check your connection, ad blocker or antivirus.</p><button type="button" class="btn">Try again</button>`);
     cover.querySelector('button').onclick = () => coverFrame(box, frame, icon); // putting the frame back loads it again
   }, 15000);
 }
