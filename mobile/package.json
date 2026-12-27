@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",
-    "@capacitor/app": "^8.1.2",
+    "@capacitor/app": "^9.0.3",
     "@capacitor/core": "8.5.3",
     "@capacitor/geolocation": "^8.2.5",
     "@capacitor/haptics": "^8.0.2",
