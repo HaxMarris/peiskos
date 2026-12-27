@@ -11,7 +11,7 @@ import { createApp } from '../src/app.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'burrow-static-'));
 const script = 'console.log("hello burrow");\n'.repeat(200);
-writeFileSync(join(dir, 'index.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\' file:" /><title>Burrow</title>');
+writeFileSync(join(dir, 'index.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\' file:" /><meta property="og:image" content="icon-512.png" /><title>Burrow</title>');
 writeFileSync(join(dir, 'app.js'), script);
 mkdirSync(join(dir, 'vendor', 'noto-emoji'), { recursive: true });
 writeFileSync(join(dir, 'vendor', 'noto-emoji', '1f525.webp'), Buffer.from('RIFF\0\0\0\0WEBP'));
@@ -39,6 +39,13 @@ function get(path: string, headers: Record<string, string> = {}) {
     }).on('error', reject).end();
   });
 }
+
+test('link previews get the whole address of the picture, for the name the server was asked by', async () => {
+  const page = async (headers: Record<string, string>) => (await get('/', headers)).body.toString();
+  assert.match(await page({ host: 'chat.example.com', 'x-forwarded-proto': 'https' }), /content="https:\/\/chat\.example\.com\/icon-512\.png"/);
+  assert.match(await page({ host: '10.0.0.5:3000' }), /content="http:\/\/10\.0\.0\.5:3000\/icon-512\.png"/);
+  assert.match(await page({ host: 'a"><script>' }), /content="http:\/\/localhost\/icon-512\.png"/);
+});
 
 test('app files are compressed for browsers that accept it', async () => {
   const br = await get('/app.js', { 'accept-encoding': 'gzip, deflate, br' });

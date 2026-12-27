@@ -152,6 +152,11 @@ svg { display: block; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
 /* A hint inside a field's label reads like every other hint, not like the label. */
 label > .muted { font-weight: 400; }
+/* The keyboard focus ring (--focus) is dark in the light theme, so places that stay dark in both
+   themes give it a light one, and bars that are inverted use the page's color. */
+.poker-felt, .bj-table, .rl-felt, .cr-felt, .ld-felt, .mn-board, .slot-machine, .vtile { --focus: #ffd86b; }
+.vtile .fire-chat { --focus: var(--text-strong); }
+.toast, .offline-bar { --focus: var(--bg); }
 label input, .modal-card input, .modal-card textarea, .gif-picker input, .empty-join input { background: var(--surface); border: 1.5px solid var(--field-line); border-radius: var(--radius-md); padding: 10px 12px; font-size: 15px; font-weight: 400; outline: none; transition: border-color .15s; }
 label input:focus, .modal-card input:focus, .modal-card textarea:focus, .gif-picker input:focus, .empty-join input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
@@ -2050,7 +2055,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .sky-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .fire-ring-wrap[data-sky] {
   --camp: #10121c; --text-strong: #fbf4ec; --text: #eadfd3; --muted: #b3a493; --surface: #241c17; --surface-2: #2e241d; --line: #3a3140;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 20px rgba(0, 0, 0, .3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 20px rgba(0, 0, 0, .3); --focus: #ffd86b;
   background:
     radial-gradient(ellipse 55% 45% at 50% 62%, color-mix(in srgb, var(--ember) 24%, transparent), transparent 72%),
     linear-gradient(#0b1020, #161a2e 55%, #2a1d1c);
