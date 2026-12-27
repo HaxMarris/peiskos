@@ -1975,11 +1975,26 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 [data-festive="on"] .seat-snow { display: inline; }
 /* The tree stands in for the yule emoji. */
 [data-festive="on"][data-holiday="yule"] .fire-holiday { display: none; }
-.fire-snowfield { --snow: #f2f7fb; position: absolute; left: 50%; translate: -50% -50%; border-radius: 50%; z-index: 1; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--snow), #fff 40%), var(--snow) 52%, color-mix(in srgb, var(--snow), #4a6a8a 12%) 80%, color-mix(in srgb, var(--snow) 35%, transparent) 92%, transparent); }
-/* Snow at night (the dark theme's fire has no backdrop to light it): moonlit, not glaring. */
-:root[data-theme="dark"] .fire-snowfield { --snow: #6f7f96; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fire-snowfield { --snow: #6f7f96; } }
+/* The snow on the ground (holidays.js). These are its colors with no backdrop to light it: day, then moonlit
+   for the dark theme and the night skies. Under a backdrop the script sets them from the time of day. */
+.fire-snowfield { position: absolute; left: 50%; translate: -50% -50%; z-index: 1; pointer-events: none; overflow: visible; }
+.fire-snowground { position: absolute; z-index: 0; pointer-events: none; }
+.fire-snowfield, .fire-snowground { --snow-top: #eaf2f9; --snow-low: #c3d4e4; --snow-hi: #ffffff; --snow-shade: #93abc6; --soil: #4a382c; --snow-pine: #3d5c55; }
+:root[data-theme="dark"] :is(.fire-snowfield, .fire-snowground), .fire-ring-wrap[data-sky]:not([data-backdrop]) :is(.fire-snowfield, .fire-snowground) {
+  --snow-top: #56687f; --snow-low: #2c3a52; --snow-hi: #7b8da6; --snow-shade: #394964; --soil: #1e1816; --snow-pine: #1b2c34; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.fire-snowfield, .fire-snowground) {
+  --snow-top: #56687f; --snow-low: #2c3a52; --snow-hi: #7b8da6; --snow-shade: #394964; --soil: #1e1816; --snow-pine: #1b2c34; } }
+/* Over snow the empty seats' dashed rings and words need more than the usual faint line, and at night, where
+   the snow is paler than the dark around it, names get a dark edge. */
+.fire-ring:has(.fire-snowfield) .seat.open .seat-face { border-color: var(--muted); }
+.fire-ring-wrap[data-sky]:not([data-day]) .fire-ring:has(.fire-snowfield) .seat { --muted: #e4ddd2; }
+.fire-ring-wrap[data-sky]:not([data-day]) .fire-ring:has(.fire-snowfield) .seat :is(.seat-name, .seat-status) { text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .7); }
+:root[data-theme="dark"] .fire-ring-wrap:not([data-sky]) .fire-ring:has(.fire-snowfield) .seat { --muted: #e4ddd2; }
+:root[data-theme="dark"] .fire-ring-wrap:not([data-sky]) .fire-ring:has(.fire-snowfield) .seat :is(.seat-name, .seat-status) { text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .7); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fire-ring-wrap:not([data-sky]) .fire-ring:has(.fire-snowfield) .seat { --muted: #e4ddd2; }
+  :root:not([data-theme="light"]) .fire-ring-wrap:not([data-sky]) .fire-ring:has(.fire-snowfield) .seat :is(.seat-name, .seat-status) { text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .7); }
+}
 .fire-xmas { position: absolute; translate: -50% -100%; width: clamp(84px, 15%, 160px); z-index: 0; pointer-events: none; overflow: visible; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .25)); }
 .xmas-bulb { animation: xmas-blink 2.4s ease-in-out calc(var(--i) * -.8s) infinite; }
 .xmas-star { transform-box: fill-box; transform-origin: center; animation: xmas-star 3s ease-in-out infinite; }

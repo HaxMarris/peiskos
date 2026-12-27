@@ -205,25 +205,140 @@ function holidayTreePlace(ring, el) {
   const ground = ring.querySelector('.fire-snowfield, .fire-pool');
   if (!el || !ground) return;
   const g = parseFloat(ground.style.top) || ring.clientHeight * 0.68;
-  const w = ground.offsetWidth, h = ground.offsetHeight;
+  const w = ground.getBoundingClientRect().width, h = ground.getBoundingClientRect().height; // the snow is an SVG, with no offsetWidth
   // The ring can be wider than the stage it's in; the tree stays where it can be seen.
   el.style.left = `${Math.max(Math.max(0, -ring.offsetLeft) + el.getBoundingClientRect().width / 2 + 8, ring.clientWidth / 2 - w * (ground.classList.contains('fire-snowfield') ? 0.42 : 0.5))}px`;
   el.style.top = `${g - h * 0.12}px`;
 }
 
-/** Snow on the ground round the fire, for the ring fire-ground.js lays out (not indoors, under the sea or in space). */
-function holidaySnowfield(ring, g, rx, ry, backdrop) {
-  ring.querySelector('.fire-snowfield')?.remove();
+/** The colors of lying snow for a time of day: the backdrops' ground and the snow drawn over it share them. */
+function holidaySnowColors(t) {
+  const d = (night, day, dusk) => dlTone(t, night, day, dusk, 0.4);
+  return {
+    top: d('#71869c', '#e6eff6', '#e6c6c8'), low: d('#3c4c64', '#b4c8da', '#9c8296'), hi: d('#93a9bd', '#ffffff', '#fff0ea'),
+    shade: d('#465872', '#8ba6c2', '#8c708c'), soil: d('#1c1513', '#4a382c', '#3a2925'),
+  };
+}
+
+/**
+ * Snow lying round the fire, for the ring fire-ground.js lays out (not indoors, under the sea, in space or where
+ * it doesn't snow). The pine and cabin backdrops paint their own ground white (backdrops.js); with no backdrop,
+ * or over the fjord's patch of ground, the ground is drawn here. Either way the fire has melted a hole in it.
+ */
+function holidaySnowfield(ring, g, rx, ry, backdrop, pit) {
+  ring.querySelectorAll('.fire-snowfield, .fire-snowground').forEach((e) => e.remove());
   if (!festive() || ['lounge', 'ocean', 'space', 'volcano', 'dunes', 'blossom'].includes(backdrop)) return;
-  ring.insertAdjacentHTML('beforeend', `<div class="fire-snowfield" style="top:${g}px;width:${(rx * 2.6).toFixed(1)}px;height:${(ry * 3.1).toFixed(1)}px" aria-hidden="true"></div>`);
+  if (!backdrop || backdrop === 'fjord') {
+    ring.querySelector('.fire-ground')?.remove();
+    ring.insertAdjacentHTML('afterbegin', holidaySnowGround(ring, g, ry, !backdrop));
+  }
+  ring.insertAdjacentHTML('beforeend', holidaySnowDetail(g, rx, ry, pit));
   holidaySnowTone();
 }
-/** Under a live backdrop the snow is lit like the scene: white by day, moonlit blue at night. Without one, the theme decides (style.css). */
+
+/** The snow-covered ground across the whole scene, from a low skyline behind the back seats to the bottom. */
+function holidaySnowGround(ring, g, ry, trees) {
+  const wrap = ring.parentElement;
+  const W = wrap.clientWidth, H = wrap.clientHeight, left = -ring.offsetLeft, top = -ring.offsetTop;
+  const y = g - top - ry * 1.9, f = (n) => n.toFixed(1);
+  const rnd = bdRandom(311);
+  const crest = (dy) => `M-20 ${f(y + dy + 18)}C${f(W * 0.18)} ${f(y + dy - 14)} ${f(W * 0.38)} ${f(y + dy + 16)} ${f(W * 0.55)} ${f(y + dy)}S${f(W * 0.85)} ${f(y + dy - 16)} ${f(W + 20)} ${f(y + dy + 8)}`;
+  // Small pines standing on the far edge, thinner in the middle so the fire has room.
+  let pines = '';
+  for (let i = 0; trees && i < 22; i++) {
+    const x = (i + rnd()) * (W / 22), mid = Math.abs(x / W - 0.5) * 2;
+    if (mid < 0.3 && rnd() < 0.8) continue;
+    pines += bdTree(x, y + 8 + rnd() * 8, 22 + mid * 34 * (0.6 + rnd() * 0.4), 'var(--snow-pine)', 'var(--snow-hi)');
+  }
+  // Long shallow hollows in the surface, each with its lit edge below.
+  let swells = '';
+  for (let i = 0; i < 9; i++) {
+    const x = rnd() * W, sy = y + 40 + rnd() * Math.max(20, H - y - 60), w = 60 + rnd() * 160;
+    swells += `<path d="M${f(x - w / 2)} ${f(sy)}q${f(w / 2)} ${f(-10 - rnd() * 8)} ${f(w)} 0q${f(-w / 2)} ${f(-2)} ${f(-w)} 0Z" style="fill:var(--snow-shade)" opacity=".3"/>` +
+      `<path d="M${f(x - w / 2)} ${f(sy + 1)}q${f(w / 2)} 5 ${f(w)} 0" style="stroke:var(--snow-hi)" stroke-width="2" fill="none" opacity=".55"/>`;
+  }
+  return `<svg class="fire-snowground" style="left:${left}px;top:${top}px" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">` +
+    `<defs><linearGradient id="fsg" gradientUnits="userSpaceOnUse" x1="0" y1="${f(y)}" x2="0" y2="${H}"><stop offset="0" style="stop-color:var(--snow-top)"/><stop offset="1" style="stop-color:var(--snow-low)"/></linearGradient></defs>` +
+    `${pines}<path d="${crest(0)}V${H + 20}H-20Z" fill="url(#fsg)"/><path d="${crest(1)}" style="stroke:var(--snow-hi)" stroke-width="3" fill="none"/>` +
+    `<path d="${crest(9)}" style="stroke:var(--snow-shade)" stroke-width="7" fill="none" opacity=".22"/>${swells}</svg>`;
+}
+
+/**
+ * What makes the white read as snow: the hole the fire has melted down to the earth, footprints trodden up to it,
+ * a few heaps the wind has left, and glints. Drawn in a box centred on the fire.
+ */
+function holidaySnowDetail(g, rx, ry, pit) {
+  const W = rx * 2.6, H = ry * 3.1, cx = W / 2, cy = H / 2, f = (n) => n.toFixed(1);
+  const rnd = bdRandom(523);
+  /** A ragged oval. */
+  const blob = (x, y, a, b, jit) => {
+    const n = 18, pts = Array.from({ length: n }, (_, i) => { const t = (i / n) * Math.PI * 2, k = 1 + (rnd() - 0.5) * jit; return [x + Math.cos(t) * a * k, y + Math.sin(t) * b * k]; });
+    const mid = (i) => { const p = pts[i % n], q = pts[(i + 1) % n]; return `${f((p[0] + q[0]) / 2)} ${f((p[1] + q[1]) / 2)}`; };
+    return `M${mid(n - 1)}${pts.map((p, i) => `Q${f(p[0])} ${f(p[1])} ${mid(i)}`).join('')}Z`;
+  };
+  // Past the stones, but clear of the seats on a narrow phone.
+  const mx = Math.min(pit * 0.62, Math.max(pit * 0.5, rx * 0.58)), my = mx * 0.4;
+  const hole = blob(cx, cy, mx, my, 0.3), depth = Math.max(5, my * 0.17);
+  // Boot prints (sole and heel): two people came in, one from the front and one from the right.
+  let prints = '';
+  const foot = Math.max(3, Math.min(6, rx * 0.014));
+  for (const [x0, y0, x1, y1] of [[cx - rx * 0.1, cy + ry * 1.45, cx - mx * 0.4, cy + my * 1.3], [cx + rx * 1.2, cy - ry * 0.1, cx + mx * 1.18, cy + my * 0.14]]) {
+    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(3, Math.floor(len / (foot * 4.6)));
+    const ux = (x1 - x0) / len, uy = (y1 - y0) / len, turn = (Math.atan2(uy, ux) * 180) / Math.PI;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.3) / n, side = i % 2 ? 1 : -1, x = x0 + (x1 - x0) * t - uy * side * foot * 1.2, y = y0 + (y1 - y0) * t + ux * side * foot * 0.8;
+      for (const [along, long, wide] of [[0.7, 1.25, 0.7], [-1.15, 0.62, 0.55]]) {
+        const px = x + ux * foot * along, py = y + uy * foot * along;
+        const oval = (dy, color, o) => `<ellipse cx="${f(px)}" cy="${f(py + dy)}" rx="${f(foot * long)}" ry="${f(foot * wide)}" transform="rotate(${f(turn * 0.7)} ${f(px)} ${f(py + dy)})" style="fill:var(--snow-${color})" opacity="${o}"/>`;
+        prints += oval(1.4, 'hi', 1) + oval(0, 'shade', 0.8);
+      }
+    }
+  }
+  // Low drifts between the seats: a soft blue underside and a white back.
+  let drifts = '';
+  for (const [hx, hy, s] of [[-1.16, -0.12, 1], [-0.46, 0.46, 0.8], [0.46, 0.62, 1.2], [1.08, 0.56, 0.9], [-1.14, 0.7, 0.9]]) {
+    const x = cx + hx * rx, y = cy + hy * ry, a = Math.max(24, rx * 0.15) * s, b = a * 0.2;
+    drifts += `<path d="M${f(x - a)} ${f(y)}Q${f(x - a * 0.2)} ${f(y - b * 1.7)} ${f(x + a)} ${f(y)}Q${f(x + a * 0.1)} ${f(y + b * 1.1)} ${f(x - a)} ${f(y)}Z" style="fill:var(--snow-shade)" opacity=".34"/>` +
+      `<path d="M${f(x - a)} ${f(y)}Q${f(x - a * 0.2)} ${f(y - b * 1.9)} ${f(x + a)} ${f(y)}Q${f(x)} ${f(y - b * 0.5)} ${f(x - a)} ${f(y)}Z" style="fill:var(--snow-hi)" opacity=".92"/>`;
+  }
+  let glints = '';
+  for (let i = 0; i < 90; i++) {
+    const t = rnd() * Math.PI * 2, d = 0.35 + rnd() * 0.65;
+    glints += `<circle cx="${f(cx + Math.cos(t) * rx * 1.25 * d)}" cy="${f(cy + Math.sin(t) * ry * 1.45 * d)}" r="${f(0.5 + rnd() * 0.9)}" style="fill:var(--snow-hi)"/>`;
+  }
+  // Damp earth: stones, twigs of last summer's grass and patches of slush still to melt.
+  let earth = '';
+  for (let i = 0; i < 46; i++) {
+    const t = rnd() * Math.PI * 2, d = 0.55 + rnd() * 0.42, x = cx + Math.cos(t) * mx * d, y = cy + Math.sin(t) * my * d;
+    if (i % 3 === 0) earth += `<path d="M${f(x)} ${f(y)}l-2 -5M${f(x + 2)} ${f(y)}l1 -6M${f(x + 4)} ${f(y)}l3 -4" stroke="#8a7440" stroke-width="1.2" stroke-linecap="round" opacity=".75"/>`;
+    else if (i % 3 === 1) earth += `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(1.5 + rnd() * 3)}" ry="${f(1 + rnd() * 1.6)}" fill="${rnd() > 0.5 ? '#000' : '#a89484'}" opacity=".4"/>`;
+    else if (d > 0.8) earth += `<path d="${blob(x, y, 4 + rnd() * 9, 2 + rnd() * 3, 0.5)}" style="fill:var(--snow-top)" opacity=".75"/>`;
+  }
+  // Crumbs of snow broken off round the rim.
+  const crumbs = Array.from({ length: 22 }, () => {
+    const t = rnd() * Math.PI * 2, x = cx + Math.cos(t) * mx * (1.08 + rnd() * 0.3), y = cy + Math.sin(t) * my * (1.1 + rnd() * 0.36), a = 1.5 + rnd() * 3.5;
+    return `<ellipse cx="${f(x)}" cy="${f(y + 1.3)}" rx="${f(a)}" ry="${f(a * 0.5)}" style="fill:var(--snow-shade)" opacity=".7"/><ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(a * 0.9)}" ry="${f(a * 0.45)}" style="fill:var(--snow-hi)"/>`;
+  }).join('');
+  return `<svg class="fire-snowfield" style="top:${g}px" width="${f(W)}" height="${f(H)}" viewBox="0 0 ${f(W)} ${f(H)}" overflow="visible" aria-hidden="true">` +
+    `<defs><radialGradient id="fsn-soil"><stop offset=".5" style="stop-color:var(--soil)"/><stop offset="1" style="stop-color:var(--soil)" stop-opacity=".9"/></radialGradient>` +
+    `<radialGradient id="fsn-wet"><stop offset=".6" style="stop-color:var(--snow-shade)" stop-opacity=".75"/><stop offset="1" style="stop-color:var(--snow-shade)" stop-opacity="0"/></radialGradient><clipPath id="fsn-hole"><path d="${hole}"/></clipPath></defs>` +
+    glints + drifts + prints +
+    // Wet snow fading out round the hole, then the hole: its far side shows how deep the snow lies, lit by the fire.
+    `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(mx * 1.45)}" ry="${f(my * 1.55)}" fill="url(#fsn-wet)"/>` +
+    `<path d="${hole}" transform="translate(0 2.5)" style="fill:var(--snow-hi)"/>` +
+    `<path d="${hole}" style="fill:var(--snow-shade)"/><g clip-path="url(#fsn-hole)"><path d="${hole}" fill="#ff8a3a" opacity=".3"/><g transform="translate(0 ${f(depth)})"><path d="${hole}" fill="url(#fsn-soil)"/>${earth}</g></g>` +
+    crumbs + '</svg>';
+}
+
+/** Under a backdrop the snow is lit like the scene. Without one, the theme decides (style.css). */
 function holidaySnowTone() {
-  const el = $('#fire-ring .fire-snowfield');
-  if (!el) return;
-  if (bdLive.id) el.style.setProperty('--snow', dlMix('#6f7f96', '#f6f9fc', Math.max(0, Math.min(1, daylight().light))));
-  else el.style.removeProperty('--snow');
+  const colors = bdLive.id ? holidaySnowColors(daylight()) : null;
+  for (const el of document.querySelectorAll('#fire-ring :is(.fire-snowfield, .fire-snowground)')) {
+    for (const k of ['top', 'low', 'hi', 'shade', 'soil']) {
+      if (colors) el.style.setProperty(`--${k === 'soil' ? k : `snow-${k}`}`, colors[k]);
+      else el.style.removeProperty(`--${k === 'soil' ? k : `snow-${k}`}`);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- the hearth map under snow

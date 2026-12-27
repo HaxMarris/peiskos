@@ -308,7 +308,7 @@ function fireGroundLayout(ring, geo) {
   fireGround.geo = geo;
   if (key === fireGround.key && ring.querySelector('.fire-pool')) return;
   fireGround.key = key;
-  ring.querySelectorAll('.fire-ground, .fire-pool, .fire-pit, .fire-table, .fire-snowfield').forEach((e) => e.remove());
+  ring.querySelectorAll('.fire-ground, .fire-pool, .fire-pit, .fire-table, .fire-snowfield, .fire-snowground').forEach((e) => e.remove());
   const { W, H, g, rx, ry, fire, phone, total, backdrop } = geo;
   if (sky) {
     const ox = -ring.offsetLeft, oy = -ring.offsetTop, gw = wrap.clientWidth, gh = wrap.clientHeight;
@@ -316,7 +316,7 @@ function fireGroundLayout(ring, geo) {
     const el = ring.querySelector('.fire-ground');
     if (el) Object.assign(el.style, { left: `${ox}px`, top: `${oy}px` });
   }
-  holidaySnowfield(ring, g, rx, ry, backdrop);
+  holidaySnowfield(ring, g, rx, ry, backdrop, fire * (phone ? 0.6 : 0.5));
   ring.insertAdjacentHTML('beforeend', `<div class="fire-pool" style="top:${g}px;width:${rx * 2.7}px;height:${ry * 2.9}px"></div>`);
   if (backdrop === 'lounge') {
     ring.insertAdjacentHTML('beforeend', FIRE_ART.table(W, H, g, rx, ry, total));

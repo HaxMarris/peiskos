@@ -135,6 +135,7 @@ const BACKDROP_SCENES = {
   fjord: (t) => {
     const shine = bdShine(t, 140, 1460);
     const d = (night, day, dusk) => dlTone(t, night, day, dusk, 0.4);
+    const snow = festive() ? holidaySnowColors(t) : null;
     return `
     ${bdSky(t, { night: ['#060c22', '#142448', '#2c4470'], day: ['#3f7fc8', '#86b6e2', '#cfe2f0'], dawn: ['#2c2c66', '#b47aa8', '#ffb8a8'], dusk: ['#24224e', '#c0604e', '#ffb060'], horizon: 500, stars: 7, starN: 260, starH: 520 })}
     <defs>${bdGrad('w', [[0, d('#1e3558', '#3c78a8', '#7a6a8a')], [1, d('#050c1c', '#123a5c', '#1c2240')]])}
@@ -143,7 +144,7 @@ const BACKDROP_SCENES = {
     ${bdMountains(11, 470, 230, 9, 'url(#m1)', d('#c7d6ea', '#ffffff', '#ffd8d0'))}
     ${bdMountains(17, 540, 200, 7, 'url(#m2)', d('#9fb3d0', '#eef4fa', '#f0c0b8'))}
     ${bdRidge(23, 585, 60, 8, 'url(#m3)')}
-    ${bdForest(29, 588, 20, 60, 70, d('#0a1424', '#1c3a2a', '#1a1a28'), { gap: 0.25 })}
+    ${bdForest(29, 588, 20, 60, 70, d('#0a1424', '#1c3a2a', '#1a1a28'), { gap: 0.25, snow: snow?.top })}
     <rect y="600" width="1600" height="300" fill="url(#w)"/>
     ${shine ? `<path d="M${shine[0] - 30} 600h60l30 300h-120Z" fill="url(#col)"/>${Array.from({ length: 14 }, (_, i) => `<rect x="${(shine[0] - 60 + ((i * 37) % 70)).toFixed(0)}" y="${612 + i * 18}" width="${40 + ((i * 53) % 60)}" height="2" rx="1" fill="${shine[1]}" opacity="${(0.55 - i * 0.03).toFixed(2)}"/>`).join('')}` : ''}
     ${bdRidge(31, 860, 120, 6, d('#040810', '#142418', '#0c0c16'))}
@@ -169,17 +170,19 @@ const BACKDROP_SCENES = {
   cabin: (t) => {
     const d = (night, day, dusk) => dlTone(t, night, day, dusk, 0.45);
     const lamp = 0.3 + t.night * 0.7;
+    // In the holiday season the hills, the ground and the trees are under snow.
+    const snow = festive() ? holidaySnowColors(t) : null;
     return `
     ${bdSky(t, { night: ['#0b0a1c', '#221e3c', '#3f3152'], day: ['#5590c8', '#98c2e2', '#dbe9ec'], dawn: ['#2e2a5c', '#c486a4', '#ffc4a8'], dusk: ['#241e4e', '#bc6652', '#ffac62'], horizon: 470, stars: 5, starN: 220, starH: 450, starColor: '#fff4dc' })}
     <defs>${bdGlow('win', '#ffc46b', 0.5)}
-      ${bdGrad('h1', [[0, d('#2c2744', '#5a7a6a', '#5a4a62')], [1, d('#1f1b32', '#41604e', '#3a3048')]])}${bdGrad('h2', [[0, d('#1d192c', '#3c5a40', '#3a2c40')], [1, d('#141120', '#2c4630', '#2a2030')]])}${bdGrad('gr', [[0, d('#1a1526', '#38502e', '#2e2430')], [1, d('#0e0b16', '#22361e', '#1c1620')]])}
+      ${bdGrad('h1', snow ? [[0, snow.shade], [1, snow.low]] : [[0, d('#2c2744', '#5a7a6a', '#5a4a62')], [1, d('#1f1b32', '#41604e', '#3a3048')]])}${bdGrad('h2', snow ? [[0, snow.top], [1, snow.low]] : [[0, d('#1d192c', '#3c5a40', '#3a2c40')], [1, d('#141120', '#2c4630', '#2a2030')]])}${bdGrad('gr', snow ? [[0, snow.top], [1, snow.low]] : [[0, d('#1a1526', '#38502e', '#2e2430')], [1, d('#0e0b16', '#22361e', '#1c1620')]])}
       ${bdGrad('roof', [[0, '#4a3328'], [1, '#2e1f18']])}${bdGrad('wall', [[0, d('#6a4630', '#8a5e3e', '#7a4e38')], [1, d('#4a2f1f', '#6a4428', '#5a3826')]])}${bdBlur('sm', 6)}${bdVignette(0.6)}</defs>
     ${bdRidge(61, 470, 110, 7, 'url(#h1)')}
-    ${bdForest(63, 472, 40, 80, 110, d('#191530', '#2a4a34', '#2a2238'))}
+    ${bdForest(63, 472, 40, 80, 110, d('#191530', '#2a4a34', '#2a2238'), { snow: snow?.top })}
     ${bdRidge(67, 590, 60, 6, 'url(#h2)')}
-    ${bdForest(71, 596, 70, 150, 60, d('#110e1e', '#1e3a26', '#1e1828'), { gap: 0.25 })}
+    ${bdForest(71, 596, 70, 150, 60, d('#110e1e', '#1e3a26', '#1e1828'), { gap: 0.25, snow: snow?.top })}
     <path d="M-10 900V700C400 680 1200 690 1610 700V900Z" fill="url(#gr)"/>
-    ${bdForest(73, 712, 120, 230, 30, d('#0c0914', '#16301c', '#16101c'), { gap: 0.42, clear: [1120, 1400] })}
+    ${bdForest(73, 712, 120, 230, 30, d('#0c0914', '#16301c', '#16101c'), { gap: 0.42, clear: [1120, 1400], snow: snow?.hi })}
     <ellipse cx="1260" cy="702" rx="280" ry="70" fill="url(#win)" opacity="${lamp.toFixed(2)}"/>
     <g transform="translate(1160 556)">
       <rect x="150" y="-10" width="26" height="70" fill="#2a1d18"/>
@@ -192,7 +195,7 @@ const BACKDROP_SCENES = {
       <rect x="84" y="92" width="32" height="54" fill="#2e1d14"/><circle cx="110" cy="121" r="2.5" fill="#d9a45a"/>
       <path d="M-8 146h216" stroke="#0e0b16" stroke-width="6"/>
     </g>
-    ${bdForest(79, 900, 300, 520, 8, d('#07050c', '#0e2214', '#0c0810'), { gap: 0.7 })}
+    ${bdForest(79, 900, 300, 520, 8, d('#07050c', '#0e2214', '#0c0810'), { gap: 0.7, snow: snow?.hi })}
     ${bdVignetteRect}`;
   },
 
@@ -259,7 +262,7 @@ const bdSkyKey = (sky) => [sky.light, sky.warm, sky.sun.x, sky.sun.alt, sky.moon
 /** As a CSS background, made once each (once for each look of the sky, for the ones lit by the time of day). */
 const backdropCssMade = new Map();
 function backdropCss(id, sky = daylight()) {
-  const key = BACKDROP_LIVE[id] ? `${id}|${bdSkyKey(sky)}` : id;
+  const key = BACKDROP_LIVE[id] ? `${id}|${bdSkyKey(sky)}|${festive()}` : id;
   if (!backdropCssMade.has(key)) {
     if (backdropCssMade.size > 60) backdropCssMade.clear();
     backdropCssMade.set(key, `url("data:image/svg+xml,${encodeURIComponent(backdropSvg(id, sky))}") center / cover no-repeat`);
