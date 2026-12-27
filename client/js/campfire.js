@@ -877,10 +877,19 @@ function renderFire() {
     const from = visitorTag(id);
     if (from) seat.el.querySelector('.seat-name').append(' ', from);
     const v = me ? 1 : volumeFor(id);
-    const statusText = modMuted ? 'Muted by a moderator' : deafened ? 'Deafened' : muted ? 'Muted' : speaking ? 'Talking' : camTrack ? 'Camera on' : v !== 1 ? `${Math.round(v * 100)}% volume` : isFishing(id) ? 'Fishing' : '';
+    const statusText = modMuted ? 'Mod muted' : deafened ? 'Deafened' : muted ? 'Muted' : speaking ? 'Talking' : camTrack ? 'Camera on' : v !== 1 ? `${Math.round(v * 100)}% volume` : isFishing(id) ? 'Fishing' : '';
     const statusEl = seat.el.querySelector('.seat-status');
     statusEl.textContent = statusText;
-    statusEl.className = 'seat-status' + (speaking ? ' talking' : '');
+    // The pill has to stay on one line under a narrow seat, so the long wording is its tooltip.
+    statusEl.title = modMuted ? 'Muted by a moderator' : '';
+    // Muted or deafened gets the sidebar's icon on a red pill, so it's seen over any backdrop.
+    const hushed = modMuted ? SERVER_MUTED_ICON : deafened ? DEAFENED_ICON : muted ? MUTED_ICON : '';
+    if (hushed) {
+      statusEl.insertAdjacentHTML('afterbegin', hushed);
+      // The words beside it already say so; a screen reader shouldn't hear it twice.
+      statusEl.firstElementChild.setAttribute('aria-hidden', 'true');
+    }
+    statusEl.className = 'seat-status' + (speaking ? ' talking' : '') + (hushed ? ' hushed' : '');
     let watch = seat.el.querySelector('.seat-watch');
     if (sharing?.screen && !watch) {
       watch = document.createElement('button');
