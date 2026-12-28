@@ -154,12 +154,28 @@ const savedDevices = (() => { try { return JSON.parse(store.get('devices')) ?? {
 const canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-async function listDevices() {
-  try {
-    // "default" and "communications" are Chrome's aliases for real devices; "System default" covers them.
-    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
-  } catch { return []; }
+/**
+ * What the browser says you have, or null if it won't say. It can leave the question unanswered
+ * for good (when something is blocking its sound), so it only gets a few seconds.
+ */
+function askDevices() {
+  return Promise.race([
+    Promise.resolve().then(() => navigator.mediaDevices.enumerateDevices()),
+    new Promise((resolve) => setTimeout(resolve, 3000, null)),
+  ]).catch(() => null);
 }
+// "default" and "communications" are Chrome's aliases for real devices; "System default" covers them.
+const realDevices = (all) => (all ?? []).filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+const listDevices = async () => realDevices(await askDevices());
+
+/** 'granted', 'denied' or 'prompt' (not answered yet): null where the browser can't say. */
+const micPermission = () => Promise.resolve()
+  .then(() => navigator.permissions.query({ name: 'microphone' }))
+  .then((p) => p.state, () => null);
+/** What to do about it: the website has its own switch by the address, the apps only the system's. */
+const micBlockedText = () => `Peiskos isn't allowed to use your mic. ${window.burrowDesktop || isPhoneApp
+  ? 'Allow it in your system settings.'
+  : "Click the icon left of the web address and allow the microphone, or check your system's privacy settings."}`;
 
 /** The device you picked: by its id, or by its name, since some browsers change ids between visits. */
 async function deviceIdFor(kind) {
@@ -465,9 +481,15 @@ async function startMicTest() {
   const test = {};
   micTest = test;
   test.ctx = newMicContext(); // made during the click, so it isn't paused
+  const silence = setTimeout(async () => {
+    const asking = (await micPermission()) === 'prompt';
+    if (micTest === test && !test.stream && $('#vs-test-status'))
+      $('#vs-test-status').textContent = asking ? 'Press Allow when your browser asks for your mic.' : micSilentText;
+  }, micWait);
   try {
     const deviceId = await deviceIdFor('audioinput');
     test.stream = await navigator.mediaDevices.getUserMedia({ audio: { ...micConstraints(), ...(deviceId ? { deviceId } : {}) } });
+    clearTimeout(silence);
     if (micTest !== test) return test.stream.getTracks().forEach((t) => t.stop());
     test.chain = await micChain(test.ctx, test.stream.getAudioTracks()[0]);
     if (micTest !== test) return stopMicTest(test);
@@ -841,7 +863,13 @@ function voiceSettings() {
 
 /** Fills in the device lists. Before Peiskos may use your microphone, browsers hide the names. */
 async function fillDeviceLists() {
-  const devices = await listDevices();
+  // Never a blank box, even while the browser is still answering.
+  for (const kind of Object.keys(DEVICE_NAMES)) {
+    const select = $(`#vs-${kind}`);
+    if (select && !select.options.length) select.append(new Option('System default', ''));
+  }
+  const [all, permission] = await Promise.all([askDevices(), micPermission()]);
+  const devices = realDevices(all);
   let unnamed = false;
   for (const kind of Object.keys(DEVICE_NAMES)) {
     const select = $(`#vs-${kind}`);
@@ -849,7 +877,14 @@ async function fillDeviceLists() {
     const list = devices.filter((d) => d.kind === kind);
     const saved = savedDevices[kind];
     const chosen = saved && (list.find((d) => d.deviceId === saved.id) ?? list.find((d) => saved.label && d.label === saved.label));
-    select.replaceChildren(new Option('System default', ''), ...list.map((d, i) => {
+    const ofKind = all?.filter((d) => d.kind === kind) ?? [];
+    // Before there's permission, a browser says a device is there but not which.
+    unnamed ||= ofKind.some((d) => !d.deviceId);
+    // Some browsers never list speakers, so only a microphone or camera can be called missing.
+    const first = !all ? "Couldn't list devices"
+      : !ofKind.length && kind !== 'audiooutput' ? `No ${DEVICE_NAMES[kind].toLowerCase()} found`
+      : 'System default';
+    select.replaceChildren(new Option(first, ''), ...list.map((d, i) => {
       unnamed ||= !d.label;
       const o = new Option(d.label || `${DEVICE_NAMES[kind]} ${i + 1}`, d.deviceId);
       o.dataset.label = d.label;
@@ -863,8 +898,13 @@ async function fillDeviceLists() {
     select.value = chosen?.deviceId ?? saved?.id ?? '';
   }
   const status = $('#vs-test-status');
-  if (status && unnamed && !micTest && !status.textContent) status.textContent = 'Press Test to see your devices by name.';
-  if (status && !unnamed && status.textContent.startsWith('Press Test')) status.textContent = '';
+  const silent = "Your browser didn't list your devices. Restart it, and check that antivirus isn't blocking your microphone.";
+  if (!status || micTest) return;
+  // What's written here already, if this put it there (and not a failed test).
+  const ours = !status.textContent || [silent, micBlockedText()].includes(status.textContent) || status.textContent.startsWith('Press Test');
+  if (permission === 'denied') status.textContent = micBlockedText();
+  else if (!all) status.textContent = silent;
+  else if (ours) status.textContent = unnamed ? 'Press Test to see your devices by name.' : '';
 }
 
 function wireVoiceSettings() {
