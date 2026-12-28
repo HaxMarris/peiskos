@@ -215,7 +215,7 @@ function fireItemOf(userId) {
 function seatKindOf(userId, i = 0) {
   const here = state.voice && roomById(state.voice.channelId)?.s;
   const seat = here?.members?.find((x) => x.id === userId)?.seat;
-  if (seat && FIRE_ART.SEATS[seat]) return seat;
+  if (seat && FIRE_SEATS.has(seat)) return seat;
   return fireDefaultSeat(i);
 }
 
@@ -232,6 +232,7 @@ function decorateFire(s) {
   const hearth = s && !isDm(s);
   const look = hearth ? s.fireLook || 'classic' : 'classic';
   $('#fire-ring').dataset.look = look;
+  fireFlame(look);
   sparksLayer(look === 'sparks');
   // A backdrop someone chose for themselves wins over one put up for the whole hearth; either hides the sky.
   const backdrop = hearth ? (BACKDROP_SCENES[s.myBackdrop] && s.myBackdrop) || (BACKDROP_SCENES[s.backdrop] && s.backdrop) || null : null;
@@ -245,22 +246,14 @@ function decorateFire(s) {
 function backdropLayer(id, hearthId = null) {
   const wrap = $('.fire-ring-wrap');
   if (!id) {
-    if (wrap.dataset.backdrop) { delete wrap.dataset.backdrop; wrap.style.background = ''; delete wrap.dataset.sky; backdropLive(null); $('#sky-layer').replaceChildren(); }
+    if (wrap.dataset.backdrop) { delete wrap.dataset.backdrop; delete wrap.dataset.sky; backdropLive(null); $('#sky-layer').replaceChildren(); }
     return;
   }
   // The same scene in another hearth: only your catch of the day (in Under the sea) changes.
-  if (wrap.dataset.backdrop === id) return BACKDROP_LIVE[id] && backdropCatch(hearthId);
+  if (wrap.dataset.backdrop === id) return backdropCatch(hearthId);
   wrap.dataset.backdrop = id;
   wrap.dataset.sky = 'backdrop';
-  // The live ones move and follow the time of day, in the sky layer; the rest are one still picture.
-  if (BACKDROP_LIVE[id]) {
-    wrap.style.background = '';
-    backdropLive($('#sky-layer'), id, hearthId);
-  } else {
-    backdropLive(null);
-    $('#sky-layer').replaceChildren();
-    wrap.style.background = backdropCss(id);
-  }
+  backdropLive($('#sky-layer'), id, hearthId);
 }
 
 // The sky above the fire: stars scattered over it, with a moon, northern lights or shooting stars.
@@ -331,7 +324,7 @@ async function openFireDecor() {
   const seatPick = (x) => {
     const owned = pets.mySeats.includes(x.id);
     const on = (pets.seat ?? 'stump') === x.id;
-    const art = `<span class="decor-art seat-pick-art"><svg viewBox="-4 -14 138 76" aria-hidden="true">${FIRE_ART.SEATS[x.id] ?? ''}</svg></span>`;
+    const art = `<span class="decor-art seat-pick-art"><img src="${artUrl(`seat-${x.id}`)}" alt=""></span>`;
     if (owned) return `<button type="button" class="decor-pick${on ? ' chosen' : ''}" data-seat="${x.id}" aria-pressed="${on}">
       ${art}<span>${escapeHtml(x.name)}</span><span class="small muted">${on ? 'Sitting on it' : x.price ? 'Yours' : 'Free'}</span></button>`;
     return `<button type="button" class="decor-pick" data-seat-buy="${x.id}" ${pets.chips >= x.price ? '' : 'disabled'}>

@@ -45,8 +45,6 @@
   --ember: #c4561c;          /* the fire */
   --ember-soft: rgba(240, 138, 75, .18);
   --glow: #ffc46b;
-  --scene-sky: #f3e6d3; --scene-sun: #ffd9a0; --scene-far: #e6c9a8; --scene-mid: #c98a5e;
-  --scene-near: #7a3b1c; --scene-hole: #2a1a12;
   --radius: 14px;
   --font-body: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-head: 'Fraunces', Georgia, 'Times New Roman', serif;
@@ -87,8 +85,6 @@
   --ember: #f08a4b;
   --ember-soft: rgba(240, 138, 75, .16);
   --glow: #ffc46b;
-  --scene-sky: #1d1612; --scene-sun: #d9c7aa; --scene-far: #2c2018; --scene-mid: #21180f;
-  --scene-near: #140e0a; --scene-hole: #070403;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -101,8 +97,6 @@
     --moss: #e39a5c; --berry: #e8695e; --cloudberry: #ffc46b; --mention-bg: rgba(240, 138, 75, .16);
     --code-bg: #15100d; --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 20px rgba(0, 0, 0, .3); --online: #8fbf7a;
     --ember: #f08a4b; --ember-soft: rgba(240, 138, 75, .16); --glow: #ffc46b;
-    --scene-sky: #1d1612; --scene-sun: #d9c7aa; --scene-far: #2c2018; --scene-mid: #21180f;
-    --scene-near: #140e0a; --scene-hole: #070403;
     color-scheme: dark;
   }
 }
@@ -150,13 +144,11 @@ label input:focus, .modal-card input:focus, .modal-card textarea:focus, .gif-pic
 
 /* ---------- auth ---------- */
 /* One scene behind the whole page: the forest fades into the form side instead of stopping at an edge. */
-.auth { position: relative; isolation: isolate; height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr); background: linear-gradient(to right, var(--scene-sky) 30%, var(--bg) 75%); }
-.auth-scene { --scene-w: min(52.38%, calc(100% - 360px)); position: absolute; inset: 0; z-index: -1; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(var(--scene-w) - 120px), transparent calc(var(--scene-w) + 160px)); mask-image: linear-gradient(to right, #000 calc(var(--scene-w) - 120px), transparent calc(var(--scene-w) + 160px)); }
-/* framed on the left column like before; the forest keeps drawing past its edges */
-.auth-scene svg { position: absolute; top: 0; left: 0; width: var(--scene-w); height: 100%; overflow: visible; }
-.auth-brand { position: absolute; top: 32px; left: 40px; display: flex; gap: 10px; align-items: center; font-family: var(--font-head); font-size: 24px; color: var(--scene-near); text-transform: lowercase; }
-:root[data-theme="dark"] .auth-brand { color: var(--text-strong); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .auth-brand { color: var(--text-strong); } }
+.auth { position: relative; isolation: isolate; height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr); background: var(--bg); }
+.auth-scene { position: absolute; inset: 0 auto 0 0; z-index: -1; width: min(52.38%, calc(100% - 360px)); background: #8a9a58 url("art/login-wide-day.webp") 50% 70% / cover no-repeat; }
+:root[data-theme="dark"] .auth-scene { background-color: #1b2c46; background-image: url("art/login-wide-night.webp"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .auth-scene { background-color: #1b2c46; background-image: url("art/login-wide-night.webp"); } }
+.auth-brand { position: absolute; top: 28px; left: 32px; display: flex; gap: 10px; align-items: center; padding: 4px 16px 4px 12px; border-radius: 999px; background: #231c17d9; font-family: var(--font-head); font-size: 24px; color: #fdf3e0; text-transform: lowercase; }
 .auth-side { grid-column: 2; display: grid; place-items: center; padding: 24px 16px; }
 .auth-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; }
 .auth-card h1 { margin: 0; font-size: 32px; }
@@ -476,9 +468,10 @@ label.check input { width: auto; }
   .chat-header #pins-btn, .chat-header #notify-btn, .chat-header #thread-btn { display: none; }
 }
 @media (max-width: 760px) {
-  .auth { grid-template-columns: 1fr; grid-template-rows: 180px 1fr; background: linear-gradient(to bottom, var(--scene-sky), var(--bg) 230px); }
-  .auth-scene { inset: 0 0 auto; height: 230px; -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent); mask-image: linear-gradient(to bottom, #000 62%, transparent); }
-  .auth-scene svg { width: 100%; }
+  .auth { grid-template-columns: 1fr; grid-template-rows: 232px 1fr; }
+  .auth-scene { inset: 0 0 auto; width: auto; height: 232px; background-image: url("art/login-tall-day.webp"); background-position: 50% 100%; }
+  :root[data-theme="dark"] .auth-scene { background-image: url("art/login-tall-night.webp"); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .auth-scene { background-image: url("art/login-tall-night.webp"); } }
   .auth-side { grid-column: 1; grid-row: 2; }
   .auth-brand { top: 20px; left: 20px; }
 
@@ -877,12 +870,12 @@ html.tile-full, html.tile-full body { overflow: hidden; }
 .fire-glow.outer { width: calc(var(--fire) * .47); }
 .fire-glow.inner { width: calc(var(--fire) * .28); animation: fire-breathe 3.2s ease-in-out infinite; }
 .fire-core { width: calc(var(--fire) * .3); aspect-ratio: 200 / 220; height: auto; border-radius: 0; overflow: visible; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ember) 55%, transparent)); }
-.fire-flame { transform-box: fill-box; transform-origin: 50% 100%; }
-.fire-flame.outer { animation: fire-flicker 2.6s ease-in-out infinite; }
-.fire-flame.inner { animation: fire-flicker 1.9s ease-in-out infinite reverse; }
-@keyframes fire-flicker { 0%, 100% { transform: scale(1, 1) skewX(0deg); } 30% { transform: scale(.97, 1.04) skewX(-1.5deg); } 65% { transform: scale(1.02, .97) skewX(1.5deg); } }
+/* The flame's picture is sixteen moments side by side; it steps from one to the next. */
+.fire-flame { animation: fire-burn 1.7s steps(16) infinite; }
+@keyframes fire-burn { to { transform: translateX(-3200px); } }
 @keyframes fire-breathe { 50% { scale: 1.08; } }
-@media (prefers-reduced-motion: reduce) { .fire-glow.inner, .fire-flame { animation: none; } }
+@media (prefers-reduced-motion: reduce) { [data-motion="system"] :is(.fire-glow.inner, .fire-flame) { animation: none; } }
+[data-motion="reduce"] :is(.fire-glow.inner, .fire-flame) { animation: none; }
 
 /* A seat is pinned by the middle of its face, so every face sits on the ring and the name hangs below. */
 .seat { --face-h: var(--face); position: absolute; translate: -50% calc((var(--face-h) / 2 + var(--above, 0px)) * var(--s, 1) * -1); scale: var(--s, 1); transform-origin: 50% 0; z-index: 8; width: 170px; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; transition: left .3s, top .3s; }
@@ -1971,15 +1964,12 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 
 /* The holiday season (holidays.js): snow on the ground round the fire and on the stumps and stones, a
    decorated tree behind the fire, and wrapped gifts waiting at people's seats. */
-.seat-snow { display: none; }
-[data-festive="on"] .seat-snow { display: inline; }
 /* The tree stands in for the yule emoji. */
 [data-festive="on"][data-holiday="yule"] .fire-holiday { display: none; }
-.fire-snowfield { --snow: #f2f7fb; position: absolute; left: 50%; translate: -50% -50%; border-radius: 50%; z-index: 1; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--snow), #fff 40%), var(--snow) 52%, color-mix(in srgb, var(--snow), #4a6a8a 12%) 80%, color-mix(in srgb, var(--snow) 35%, transparent) 92%, transparent); }
+.fire-snowfield { position: absolute; left: 50%; translate: -50% -50%; z-index: 1; pointer-events: none; background: url("art/snow.webp") center / 100% 100% no-repeat; filter: brightness(var(--snow-lit, 1)); }
 /* Snow at night (the dark theme's fire has no backdrop to light it): moonlit, not glaring. */
-:root[data-theme="dark"] .fire-snowfield { --snow: #6f7f96; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fire-snowfield { --snow: #6f7f96; } }
+:root[data-theme="dark"] .fire-snowfield { --snow-lit: .55; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fire-snowfield { --snow-lit: .55; } }
 .fire-xmas { position: absolute; translate: -50% -100%; width: clamp(84px, 15%, 160px); z-index: 0; pointer-events: none; overflow: visible; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .25)); }
 .xmas-bulb { animation: xmas-blink 2.4s ease-in-out calc(var(--i) * -.8s) infinite; }
 .xmas-star { transform-box: fill-box; transform-origin: center; animation: xmas-star 3s ease-in-out infinite; }
@@ -2025,11 +2015,6 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 
 /* How a hearth's fire burns, unlocked by time around it. */
 .fire-ring[data-look="blue"] { --glow: #6fb3ff; --ember: #3a6fd8; }
-.fire-ring[data-look="blue"] #fire-outer stop:nth-child(1) { stop-color: #2b5fd9; }
-.fire-ring[data-look="blue"] #fire-outer stop:nth-child(2) { stop-color: #4f9cf5; }
-.fire-ring[data-look="blue"] #fire-outer stop:nth-child(3) { stop-color: #a9dcff; }
-.fire-ring[data-look="blue"] #fire-inner stop:nth-child(2) { stop-color: #d6efff; }
-.fire-ring[data-look="blue"] #fire-inner stop:nth-child(3) { stop-color: #7cc1ff; }
 .fire-sparks { position: absolute; inset: 0; pointer-events: none; }
 
 /* The sky above a hearth's fires. Any sky but the evening glow makes it night around the fire,
@@ -2063,47 +2048,28 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 /* Live backdrops (backdrops-live.js): a 16:9 stage cropped to fill the sky layer like the still ones, with
    moving parts that only animate transform and opacity. Small screens get fewer of them. */
 .sky-layer { container-type: size; }
-.bd-stage { position: absolute; left: 50%; top: 50%; width: max(100cqw, 177.78cqh); aspect-ratio: 16 / 9; translate: -50% -50%; overflow: hidden; }
+/* Sized and placed by backdropPlace (backdrops.js), so the painting's clearing is under the fire. */
+.bd-stage { position: absolute; overflow: hidden; }
+.bd-sky, .bd-pic, .bd-warm, .bd-parts { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bd-sky { isolation: isolate; }
+.bd-pic { transition: opacity 1.5s; }
+/* The glow of sunrise and sunset, over the painting's upper half. */
+.bd-warm { background: linear-gradient(180deg, #c8506a 0%, #ff8a4a 34%, #b8583a 60%, #5a3040 100%); mix-blend-mode: soft-light; }
 .bd-part { position: absolute; }
-.bd-part > div, .bd-part svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.bd-part > div, .bd-part svg, .bd-part img { display: block; width: 100%; height: 100%; overflow: visible; }
 @container (max-width: 560px) { .bd-stage .bd-more { display: none; } }
 .bd-swim { animation: bd-swim var(--d) linear var(--delay) infinite; }
 @keyframes bd-swim { from { translate: var(--from) 0; } to { translate: var(--to) 0; } }
-.bd-sway { transform-origin: 50% 100%; animation: bd-sway var(--d) ease-in-out var(--delay) infinite alternate; }
-@keyframes bd-sway { from { rotate: calc(-1 * var(--a, 3deg)); } to { rotate: var(--a, 3deg); } }
-.bd-bob { animation: bd-bob var(--d) ease-in-out var(--delay) infinite alternate; }
-@keyframes bd-bob { to { translate: var(--dx, 0) var(--dy, -20%); } }
-.bd-squish { animation: bd-bob var(--d) ease-in-out var(--delay) infinite alternate, bd-squish 2.6s ease-in-out infinite; transform-origin: 50% 20%; }
-@keyframes bd-squish { 50% { scale: 1.06 .92; } }
 .bd-pulse { animation: bd-pulse var(--d) ease-in-out var(--delay) infinite alternate; }
 @keyframes bd-pulse { from { opacity: var(--lo, .4); } to { opacity: 1; } }
 .bd-twinkle { animation: bd-twinkle var(--d) ease-in-out var(--delay) infinite; }
 @keyframes bd-twinkle { 50% { opacity: var(--lo, .15); } }
 .bd-rise { animation: bd-rise var(--d) linear var(--delay) infinite; }
 @keyframes bd-rise { 0% { translate: 0 0; opacity: 0; } 10%, 80% { opacity: 1; } 100% { translate: var(--dx, 0) var(--rise); opacity: 0; } }
-.bd-spin { animation: bd-spin var(--d) linear var(--delay) infinite; }
-.bd-rev { animation-direction: reverse; }
-@keyframes bd-spin { to { rotate: 360deg; } }
-.bd-hover { animation: bd-hover var(--d) ease-in-out var(--delay) infinite; }
-@keyframes bd-hover { 0%, 100% { translate: 0 0; } 25% { translate: -300% 60%; } 50% { translate: -500% -20%; } 75% { translate: -200% -80%; } }
-.bd-drift { animation: bd-drift var(--d) linear var(--delay) infinite; }
-@keyframes bd-drift { to { translate: -100% 0; } }
-.bd-billow { animation: bd-billow var(--d) linear var(--delay) infinite; }
-@keyframes bd-billow { 0% { translate: 0 0; scale: .6; opacity: 0; } 12% { opacity: var(--hi, .8); } 100% { translate: var(--dx) var(--dy); scale: var(--s, 2.4); opacity: 0; } }
-.bd-flash { opacity: 0; animation: bd-flash var(--d) linear var(--delay) infinite; }
-@keyframes bd-flash { 0%, 90%, 96%, 100% { opacity: 0; } 90.6% { opacity: 1; } 91.4% { opacity: .15; } 92.4% { opacity: .9; } }
-.bd-blink, .bd-part .bd-blink { animation: bd-blink var(--d, 2.4s) steps(1) var(--delay, 0s) infinite; }
-@keyframes bd-blink { 0% { opacity: 1; } 12% { opacity: .1; } }
 .bd-blink2 { animation: bd-blink2 var(--d) steps(1) var(--delay) infinite; }
 @keyframes bd-blink2 { 0% { opacity: 1; } 50% { opacity: .12; } }
-.bd-flicker { animation: bd-flicker var(--d) linear var(--delay) infinite; }
-@keyframes bd-flicker { 0%, 40%, 43%, 46%, 79%, 81%, 100% { opacity: 1; } 41.5% { opacity: .25; } 44.5% { opacity: .5; } 80% { opacity: .4; } }
 .bd-meteor { opacity: 0; animation: bd-meteor var(--d) linear var(--delay) infinite; }
 @keyframes bd-meteor { 0% { translate: 0 0; opacity: 0; } 1% { opacity: 1; } 6% { translate: -300% 180%; opacity: 0; } 100% { translate: -300% 180%; opacity: 0; } }
-.bd-bomb-x { animation: bd-bomb-x var(--d) linear var(--delay) infinite; }
-@keyframes bd-bomb-x { 0% { translate: 0 0; opacity: 1; } 28% { translate: var(--dx) 0; opacity: 1; } 29%, 100% { translate: var(--dx) 0; opacity: 0; } }
-.bd-bomb-y { width: 100%; height: 100%; animation: bd-bomb-y var(--d) linear var(--delay) infinite; }
-@keyframes bd-bomb-y { 0% { translate: 0 0; animation-timing-function: ease-out; } 12% { translate: 0 var(--up); animation-timing-function: ease-in; } 28%, 100% { translate: 0 var(--down); } }
 [data-motion="reduce"] .bd-stage * { animation: none !important; }
 [data-motion="reduce"] .bd-stage :is(.bd-go, .bd-alt) { display: none; }
 @media (prefers-reduced-motion: reduce) { [data-motion="system"] .bd-stage * { animation: none !important; } [data-motion="system"] .bd-stage :is(.bd-go, .bd-alt) { display: none; } }
@@ -2654,17 +2620,24 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .achievement.locked { filter: grayscale(1); opacity: .4; }
 
 /* The fire on the ground (campfire.js sizeRing, fire-ground.js): the firelight on the ground, the stone ring
-   split around the logs, the seats under people's faces, a patch of ground for some backdrops, and the
-   casino lounge's card table. Far seats sit behind the fire, near ones in front. */
+   split around the logs, the seats under people's faces, and the casino lounge's card table. Far seats sit behind the fire, near ones in front. */
 .fire-ring .seat[data-row="back"] { z-index: 2; }
-.fire-ground { position: absolute; z-index: 0; pointer-events: none; }
-.fire-pool { position: absolute; left: 50%; translate: -50% -50%; border-radius: 50%; z-index: 1; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 40%, transparent), color-mix(in srgb, var(--ember) 13%, transparent) 55%, transparent); }
+/* --lit is the daylight on the backdrop, 0 to 1 (backdrops-live.js); with no backdrop the theme decides. */
+.fire-ring-wrap { --lit: 1; }
+:root[data-theme="dark"] .fire-ring-wrap { --lit: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fire-ring-wrap { --lit: 0; } }
+.fire-pool { position: absolute; left: 50%; translate: -50% -50%; z-index: 1; pointer-events: none; background: url("art/firelight.webp") center / 100% 100% no-repeat; opacity: calc(.95 - var(--lit) * .6); }
+.under-sea .fire-pool { opacity: .25; }
+.at-table .fire-pool { display: none; }
+.fire-ring[data-look="blue"] .fire-pool { filter: hue-rotate(185deg); }
 .fire-pit { position: absolute; left: 50%; translate: -50% -50%; pointer-events: none; z-index: 4; }
 .fire-pit.front { z-index: 6; }
-.fire-table { position: absolute; z-index: 3; pointer-events: none; }
+.fire-table { position: absolute; z-index: 3; pointer-events: none; background: center / 100% 100% no-repeat; }
+.fire-table img { position: absolute; translate: -50% -50%; }
 .seat-art { position: absolute; left: 50%; top: calc(var(--face-h) * .66); translate: -50% 0; width: calc(var(--face-h) * 1.6); aspect-ratio: 130 / 60; z-index: -1; pointer-events: none; }
-.seat-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* The picture has room above the seat, for the ones that rise behind the face. */
+.seat-art img { position: absolute; left: -7.7%; bottom: -8.4%; width: 115.4%; height: auto; max-width: none; filter: brightness(calc(.8 + var(--lit, 1) * .2)); }
+.fire-pit, .fire-table { filter: brightness(calc(.86 + var(--lit, 1) * .14)); }
 /* filter, not opacity: an opacity group here drew a pale box around the back row's stump in Chromium
    while the snow or leaves fall in front of it. */
 .seat.open .seat-art { filter: opacity(.55); }
@@ -2676,13 +2649,14 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
    flames can't cover them. anchorSeats keeps each face on its spot. */
 .fire-ring .seat[data-row="back"] :is(.seat-name, .seat-status, .seat-watch) { order: -1; position: relative; z-index: 3; }
 .fire-ring .seat[data-row="back"] .seat-name { margin-top: 0; }
-/* A backdrop in daylight can be bright (snow, pale sand), so names there go dark with a pale halo.
-   backdrops-live.js sets data-day from the time of day; at night they stay light. */
-.fire-ring-wrap[data-day] .seat { --text-strong: #1f1813; --muted: #4a3d33; --moss: #9a4517; }
-.fire-ring-wrap[data-day] .seat :is(.seat-name, .seat-status) { text-shadow: 0 0 3px rgba(255, 255, 255, .9), 0 0 8px rgba(255, 255, 255, .7); }
+/* Names and statuses are on dark tags, so they read over any backdrop at any hour. */
+.fire-ring .seat { --text-strong: #fdf3e0; --muted: #e8d9c0; --moss: #ffc27a; }
+.fire-ring .seat :is(.seat-name, .seat-status) { padding: 1px 9px 2px; border-radius: 999px; background: #231c17d9; }
+.fire-ring .seat-status { margin-top: 2px; }
+.fire-ring .seat:not(.speaking) .seat-face:not(.video) .avatar { box-shadow: 0 0 0 3px #f4e3c4; }
+.fire-ring .seat.open .seat-face { border: 0; background: #231c1780; outline: 2px dashed #fdf3e0; outline-offset: -4px; }
 .fire-ring.at-table .seat[data-row="back"] .seat-art { display: none; }
-.fire-ring-wrap .bd-stage { scale: 1.3; transform-origin: 50% 100%; }
-.seat-pick-art svg { width: 100%; height: 100%; overflow: visible; }
+.seat-pick-art img { display: block; width: 78px; margin: -34px auto 0; }
 .seat-pick-art { display: block; width: 72px; height: 40px; margin: 0 auto; }
 
 /* Under the sea the fire is a hydrothermal vent (fire-ground.js vent): no flames, a dark plume rising from

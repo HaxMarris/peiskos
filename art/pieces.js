@@ -1,0 +1,106 @@
+// The things round the fire, each painted on its own with nothing behind it.
+const pieceSvg = (w, h, vb, inner, d = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${vb}"><defs>${d}</defs>${inner}</svg>`;
+async function piece({ w, h, vb, svg, sizes = [8, 4.6, 3], S = 2, ang = 0, len = 4, follow = .95, vary = 15, thr = 7, cover = 1.8, keep = .5, seed = 4242, lit = .5, snow = false }) {
+  // sizes are the brush in the piece's own units
+  const K = painter({ W: w, H: h, g: h * .8, ry: 0, F: 676, L: 1, S, seed }), { c, R, N } = K, [vx, vy] = vb.split(' ').map(Number);
+  if (!snow) svg = svg.replace(/<g class="fire-snow"[^]*?<\/g>|<path class="seat-snow"[^>]*>/g, ''); // snow only on the winter ones
+  // its shadow on the ground is patted on first, soft at the edge
+  svg = svg.replace(/<ellipse cx="65" cy="54" rx="([\d.]+)" ry="7" fill="#000" opacity="[\d.]+"\/>/, (_, rx) => { for (let i = 0; i < 46; i++) { const q = N(), l = rx * (.2 + R() * .2); K.stroke([[65 - vx + q * rx * .8 - l, 54 - vy + N() * 5], [65 - vx + q * rx * .8, 55 - vy + N() * 5], [65 - vx + q * rx * .8 + l, 54 - vy + N() * 5]], 4 + R() * 3, [16, 14, 18], { a: .2 * (1.15 - Math.abs(q)), vary: 4, dry: .5 }); } return ''; });
+  const art = pieceSvg(w, h, vb, svg), shadow = document.createElement('canvas'); shadow.width = c.canvas.width; shadow.height = c.canvas.height; shadow.getContext('2d').drawImage(c.canvas, 0, 0); c.clearRect(0, 0, w, h);
+  await K.lay(art, sizes, { ang: () => ang, follow, len, vary, thr, cover, curve: 0, tint: K.warm(11) });
+  // the drawing's own detail comes back through the paint
+  const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(art); await im.decode();
+  c.save(); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = keep; c.drawImage(im, 0, 0, w, h); c.restore();
+  await K.lay(art, [1.9], { ang: () => ang, follow: 1, len: 3.2, vary: 12, thr: 22, cover: .3, curve: 0, under: false });
+  // trimmed to its outline, with a little of the brush left showing past it
+  const mk = document.createElement('canvas'); mk.width = c.canvas.width; mk.height = c.canvas.height; const x = mk.getContext('2d'); x.filter = `blur(${.7 * S}px)`; for (let i = 0; i < 3; i++) x.drawImage(im, 0, 0, mk.width, mk.height);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-in'; c.drawImage(mk, 0, 0); c.restore();
+  if (lit) { c.save(); c.globalCompositeOperation = 'source-atop'; const g = c.createLinearGradient(0, h * .52, 0, h); g.addColorStop(0, `rgba(255,214,150,${.26 * lit})`); g.addColorStop(.45, 'rgba(255,190,120,0)'); g.addColorStop(1, `rgba(30,16,30,${.7 * lit})`); c.fillStyle = g; c.fillRect(0, 0, w, h); c.restore(); }
+  K.finish(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-over'; c.drawImage(shadow, 0, 0); c.restore();
+  return c.canvas;
+}
+// one moment of the flame, 0..1 round its loop
+async function flame(t, S, cols) {
+  const W = 200, H = 250, K = painter({ W, H, g: 200, ry: 0, F: 676, L: 1, S, seed: 99 }), { stroke, R, N } = K, TAU = 6.2832, by = 222, cx = 100;
+  K.setBend(([x, y]) => { const h = Math.max(0, (by - y) / 200); return [x + (Math.sin(TAU * t - h * 4.2) * 15 + Math.sin(TAU * 2 * t - h * 7 + 1) * 6) * h * h * 1.3, by - (by - y) * (1 + .05 * Math.sin(TAU * t + 2) + .035 * Math.sin(TAU * 2 * t))]; });
+  const F1 = 'M100 14c4 30 14 48 22 64 3-10 3-20 0-30 20 18 32 46 32 84 0 38-24 66-54 66s-54-28-54-64c0-30 16-50 30-66 2 14 7 24 14 30-4-34 0-62 10-84Z', F2 = 'M104 102c10 16 26 30 26 58 0 22-13 36-30 36s-30-14-30-34c0-16 8-26 16-34 1 8 4 13 8 16-2-16 2-30 10-42Z';
+  const art = pieceSvg(W, H, '0 0 200 250', `<g transform="translate(0 24)"><path d="${F1}" fill="url(#o)"/><path d="${F2}" fill="url(#i)"/></g>`, `<linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cols[0]}"/><stop offset=".45" stop-color="${cols[1]}"/><stop offset="1" stop-color="${cols[2]}"/></linearGradient><radialGradient id="i" cx=".5" cy=".85" r=".75"><stop offset="0" stop-color="${cols[4]}"/><stop offset=".5" stop-color="${cols[3]}"/><stop offset="1" stop-color="${cols[2]}"/></radialGradient>`);
+  await K.lay(art, [15, 9, 5], { ang: (x) => -Math.PI / 2 - (x - cx) * .009, follow: .7, len: 3.2, vary: 16, thr: 6, cover: 2.6, curve: .1, under: false });
+  // licks that climb through it and go out at the top
+  const hx = cols.map(K.hex); for (const [n, w, h, q, sz, a] of [[20, 46, 150, 0, 12, .75], [18, 34, 125, 1, 12, .8], [16, 22, 92, 3, 11, .85], [12, 13, 62, 4, 11, .92]]) for (let i = 0; i < n; i++) { const u = N(), p = R(), l = h * (.3 + R() * .25), k = (t * (R() < .5 ? 1 : 2) + p) % 1, y = by - 10 - k * h * (1 - Math.abs(u) * .45), x = cx + u * w * (1 - k * .55), f = Math.min(1, k * 6) * Math.pow(1 - k, .6); stroke([[x, y], [x + u * 6, y - l * .35], [x + u * 2 + 2, y - l * .7], [x - u * 8, y - l]], sz * (1 - k * .55), hx[q], { a: a * f, vary: 14, dry: .5 }); }
+  return K.finish();
+}
+async function flameSheet(n, S, cols) { const c = document.createElement('canvas'); c.width = 200 * S * n; c.height = 250 * S; const x = c.getContext('2d'); for (let i = 0; i < n; i++) x.drawImage(await flame(i / n, S, cols), i * 200 * S, 0); return c; }
+
+// firelight on the ground: a soft glow with short level dabs over it, thinning out away from the fire
+function firelight(S) {
+  const W = 640, H = 300, K = painter({ W, H, g: H / 2, ry: 0, F: 676, L: 1, S, seed: 321 }), { stroke, R } = K;
+  const { c } = K; c.save(); c.translate(W / 2, H / 2); c.scale(1, H / W);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, W * .48); for (const [at, a] of [[0, .5], [.35, .34], [.7, .1], [1, 0]]) g.addColorStop(at, `rgba(232,136,58,${a})`);
+  c.fillStyle = g; c.fillRect(-W / 2, -W / 2, W, W); c.restore();
+  for (let i = 0; i < 760; i++) { const a = R() * 6.283, r = Math.pow(R(), .75) * .95, x = W / 2 + Math.cos(a) * r * W * .46, y = H / 2 + Math.sin(a) * r * H * .43, l = 10 + R() * 24, tilt = (R() - .5) * .3; stroke([[x - l, y - tilt * l], [x, y], [x + l, y + tilt * l]], 3 + R() * 7, R() < .6 ? [214, 118, 48] : [240, 166, 74], { a: .17 * (1 - r), vary: 14, dry: .6 }); }
+  return K.c.canvas;
+}
+// snow lying round the fire, brushed on and ragged at the edge
+function snowfield(S) {
+  const W = 640, H = 300, K = painter({ W, H, g: H / 2, ry: 0, F: 676, L: 1, S, seed: 654 }), { stroke, R, N } = K;
+  for (const [n, k, cols, a, w] of [[420, 1, [[196, 210, 232], [212, 224, 240]], .8, 15], [520, .9, [[232, 238, 248], [246, 248, 252], [222, 230, 244]], .85, 12], [160, .8, [[255, 255, 255], [255, 250, 242]], .7, 8]]) for (let i = 0; i < n; i++) { const b = R() * 6.283, r = Math.sqrt(R()) * k * (.9 + N() * .08), x = W / 2 + Math.cos(b) * r * W * .44, y = H / 2 + Math.sin(b) * r * H * .42, l = 16 + R() * 26; stroke([[x - l, y + N() * 2], [x, y + N() * 3], [x + l, y + N() * 2]], w * (.6 + R() * .7), cols[Math.floor(R() * cols.length)], { a, vary: 5, dry: .5 }); }
+  return K.finish();
+}
+// a full moon; the app covers the part that's dark tonight
+function moon(S) {
+  const K = painter({ W: 60, H: 60, g: 48, ry: 0, F: 676, L: 1, S, seed: 5 }), { stroke, R, N, c } = K;
+  c.save(); c.beginPath(); c.arc(30, 30, 25, 0, 7); c.clip(); c.fillStyle = '#efe2bd'; c.fillRect(0, 0, 60, 60);
+  for (let i = 0; i < 90; i++) { const a = R() * 6.283, d = Math.sqrt(R()) * 25, p = []; for (let j = 0; j < 4; j++) p.push([30 + Math.cos(a + j * .3) * d, 30 + Math.sin(a + j * .3) * d]); stroke(p, 6, [250, 238, 206], { vary: 12, a: .7 }); }
+  for (const [x, y, r] of [[21, 23, 7], [36, 38, 8], [39, 20, 4], [27, 42, 3.5], [17, 35, 4]]) for (let i = 0; i < 9; i++) { const a = R() * 6.283; stroke([[x + N() * r * .7, y + N() * r * .6], [x + N() * r * .7 + Math.cos(a) * r * .5, y + N() * r * .6]], r * .5, [214, 201, 167], { vary: 7, a: .3 }); }
+  c.restore(); return K.finish();
+}
+// moonlight on water: broken level strokes, wider towards us
+function moonlight(S) {
+  const W = 90, H = 120, K = painter({ W, H, g: 96, ry: 0, F: 676, L: 1, S, seed: 8 }), { stroke, R, N } = K;
+  for (let i = 0; i < 70; i++) { const t = i / 70, y = 2 + t * (H - 6), w = (4 + t * 19) * (.3 + R()), x = W / 2 + N() * (3 + t * 22); if (R() < .2) continue; stroke([[x - w / 2, y], [x + w / 2, y + N()]], 1.2 + t * 1.8, [246, 232, 198], { a: .85 * Math.min(1, (1 - t) * 3), vary: 8 }); }
+  return K.finish();
+}
+// the login picture: the fjord with a fire burning by the water
+async function login(shape, L, S) {
+  const K = painter({ ...shape, L, S }), { c, stroke, R, X, U, T, W } = K, cv = await sceneFjord(K), fx = X(.5), fy = shape.g;
+  const glow = 676 * U; c.save(); c.beginPath(); c.rect(0, T + 8 * U, W, shape.H); c.clip(); c.globalAlpha = L ? .4 : 1; c.drawImage(firelight(1.5), fx - glow / 2, fy - glow * .235, glow, glow * .47); c.restore();
+  const w = shape.fire, put = (im, x, y, ww, hh) => c.drawImage(im, fx + x * w, fy + y * w, ww * w, hh * w), pit = (z) => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68)[z], S: 2, ang: .15, len: 2.6, lit: .3 });
+  put(await pit('back'), -.6, -.245, 1.2, .55);
+  put(await piece({ w: 200, h: 90, vb: '0 140 200 90', svg: FIRE_ART.LOGS.crossed().back, S: 2.4, lit: 0 }), -.39, -.32, .78, .351);
+  put(await flame(.12, 2, FLAME), -.36, -.79, .72, .9);
+  put(await pit('front'), -.6, -.245, 1.2, .55);
+  for (let i = 0; i < 26; i++) { const a = -Math.PI / 2 + (R() - .5) * 1.1, r = w * (.75 + R() * .7), x = fx + Math.cos(a) * r * .6, y = fy + Math.sin(a) * r; stroke([[x, y], [x + 1, y - 3 * U]], (1.2 + R() * 1.4) * U, R() < .5 ? [255, 190, 90] : [238, 110, 40], { a: .9, vary: 10 }); }
+  if (!L) { const mx = X(shape.W < 500 ? .74 : .4), my = T * .14; // clear of the name on phones
+    c.drawImage(moonlight(2), mx - 30 * U, T - shape.H * .085 + 2, 60 * U, shape.H * .1); c.drawImage(moon(2), mx - 17 * U, my - 17 * U, 34 * U, 34 * U); }
+  return cv;
+}
+const FLAME = ['#e2501d', '#f28a35', '#ffc768', '#ffe29a', '#fff8e0'], FLAME_BLUE = ['#2b5fd9', '#4f9cf5', '#a9dcff', '#d6efff', '#fbfeff'];
+
+// Every picture there is to paint, by file name: [quality, how].
+const SHAPES = { wide: { W: 1180, H: 700, g: 448, ry: 100, F: 790, S: 1.5 }, tall: { W: 440, H: 760, g: 528, ry: 107, F: 440, S: 2 } };
+const SCENES = { fjord: sceneFjord, pines: scenePines, cabin: sceneCabin, dunes: sceneDunes, blossom: sceneBlossom, ocean: sceneOcean, volcano: sceneVolcano, space: sceneSpace, lounge: sceneLounge };
+const seat = (n, o) => piece({ w: 150, h: 145, vb: '-10 -80 150 145', svg: FIRE_ART.SEATS[n], S: 2, seed: 77, ...o });
+const logs = (svg, sizes) => piece({ w: 200, h: 90, vb: '0 140 200 90', svg, sizes, S: 2.4, lit: 0 });
+const tableArt = (rx, ry) => { const svg = FIRE_ART.table(rx * 3, 600, 300, rx, ry), [w, h] = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number); return piece({ w: Math.round(w), h: Math.round(h), vb: `0 0 ${w} ${h}`, svg: svg.replace(/^<svg[^>]*>|<\/svg>$/g, ''), S: 2, lit: 0, keep: .35 }); };
+const PICTURES = { };
+for (const [id, scene] of Object.entries(SCENES)) {
+  for (const [shape, s] of Object.entries(SHAPES)) for (const [time, L] of [['day', 1], ['night', 0]]) PICTURES[`fire/${id}-${shape}-${time}`] = [.8, () => scene(painter({ ...s, L }))];
+  // the small one in the picker: the top middle of the night (or, for the bright ones, the day) picture
+  PICTURES[`fire/${id}-thumb`] = [.8, async () => { const s = SHAPES.wide, big = await scene(painter({ ...s, L: 1 })), c = document.createElement('canvas'); c.width = 360; c.height = 202; const w = 860 * s.S; c.getContext('2d').drawImage(big, (s.W * s.S - w) / 2, 0, w, w * 202 / 360, 0, 0, 360, 202); return c; }];
+}
+for (const n of Object.keys(FIRE_ART.SEATS)) PICTURES[`seat-${n}`] = [.86, () => seat(n)];
+Object.assign(PICTURES, {
+  'seat-stump-snow': [.86, () => seat('stump', { snow: true })],
+  'logs-crossed': [.86, () => logs(FIRE_ART.LOGS.crossed().back)], 'logs-birch': [.86, () => logs(FIRE_ART.LOGS.birch().back)],
+  'logs-money': [.86, () => logs(FIRE_ART.LOGS.money().back)], 'logs-money-front': [.86, () => logs(FIRE_ART.LOGS.money().front, [5, 3])],
+  vent: [.86, () => piece({ w: 200, h: 240, vb: '0 0 200 240', svg: FIRE_ART.vent().back.replace(/<g class="vent-plume[^]*?<\/g>/g, '').replace(/<ellipse class="vent-mouth"[^>]*>/g, ''), S: 2.4, lit: 0, ang: 1.57 })],
+  'table-wide': [.84, () => tableArt(231, 88)], 'table-tall': [.84, () => tableArt(122, 95)],
+  cards: [.86, () => piece({ w: 60, h: 40, vb: '-22 -18 60 40', svg: FIRE_ART.CARDS, sizes: [4, 2.4], S: 3, lit: 0, keep: .7 })],
+  fir: [.86, () => piece({ w: 150, h: 200, vb: '0 0 150 200', svg: HOLIDAY_FIR, S: 2, lit: .3, ang: 1.2 })],
+  flame: [.84, () => flameSheet(16, 1.3, FLAME)], 'flame-blue': [.84, () => flameSheet(16, 1.3, FLAME_BLUE)],
+  firelight: [.7, () => firelight(1)], snow: [.8, () => snowfield(1.5)], moon: [.86, () => moon(3)], moonlight: [.8, () => moonlight(2)],
+  'login-wide-day': [.8, () => login({ W: 672, H: 800, g: 600, ry: 88, F: 640, fire: 170 }, 1, 1.5)], 'login-wide-night': [.8, () => login({ W: 672, H: 800, g: 600, ry: 88, F: 640, fire: 170 }, 0, 1.5)],
+  'login-tall-day': [.78, () => login({ W: 390, H: 232, g: 196, ry: 34, F: 390, fire: 78 }, 1, 2)], 'login-tall-night': [.78, () => login({ W: 390, H: 232, g: 196, ry: 34, F: 390, fire: 78 }, 0, 2)],
+});
+for (const sea of [false, true]) for (const z of ['back', 'front']) PICTURES[`pit${sea ? '-sea' : ''}-${z}`] = [.86, () => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68, sea)[z], S: 2, ang: .15, len: 2.6, lit: .3 })];
