@@ -1,6 +1,6 @@
 // Desktop wrapper: loads the bundled chat client, which asks the user for the
 // server address on first launch and remembers it.
-const { app, BrowserWindow, shell, Menu, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor } = require('electron');
+const { app, BrowserWindow, shell, Menu, desktopCapturer, ipcMain, nativeImage, nativeTheme, powerMonitor, systemPreferences } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { startUpdateChecks } = require('./updater');
@@ -208,6 +208,9 @@ function createWindow({ hidden = false } = {}) {
   win.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
     // Electron throws when told "nothing chosen", though the page does get its "cancelled".
     const cancel = () => { try { callback({}); } catch {} };
+    // Refused by the computer rather than by you: an empty list has the page say so.
+    const refused = () => { cancel(); win.webContents.send('pick-screen', []); };
+    if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') === 'denied') return refused();
     const thumbnailSize = { width: 320, height: 180 };
     let sources;
     try {
@@ -221,8 +224,9 @@ function createWindow({ hidden = false } = {}) {
       ]);
       sources = [...screens, ...windows];
     } catch {
-      return cancel(); // no permission to see the screen (macOS: System Settings > Privacy > Screen Recording)
+      return refused(); // no permission to see the screen (macOS: System Settings > Privacy > Screen Recording)
     }
+    if (!sources.length) return refused();
     ipcMain.emit('picked-screen', {}, null); // an earlier picker still open counts as cancelled
     ipcMain.once('picked-screen', (_e, id) => {
       const source = sources.find((s) => s.id === id);

@@ -42,6 +42,7 @@ go by.
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |
 | `puzzle.test.mjs` | Kindling, the daily puzzle: opened from the hearth's today box, solved, the day's post in the room, a friend playing from it on a phone |
 | `ashwood.test.mjs` | Ashwood: the lobby, a friend walking on the host's trail, a swing the host lands, a drop going into the right bag on the server |
+| `says-why.test.mjs` | Failures that say why: a mic never answered or lost mid-call, a blocked player or game page, a failed upload, a stopped live connection, a refused copy, a location that never comes |
 
 ## Running them
 

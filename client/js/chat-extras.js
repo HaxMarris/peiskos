@@ -715,14 +715,16 @@ function recordingFile({ rec, chunks }, name) {
   return new File(chunks, `${name}.${ext}`, { type });
 }
 
+let askingForMic = false;
 async function startRecording() {
-  if (recording || !state.channelId) return;
+  if (recording || askingForMic || !state.channelId) return;
   const channelId = state.channelId;
   let stream;
+  askingForMic = true;
   try {
     const deviceId = await deviceIdFor('audioinput').catch(() => undefined);
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) } });
-  } catch (err) { return notice(mediaError(err, 'microphone')); }
+    stream = await recordingMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) });
+  } catch (err) { return notice(mediaError(err, 'microphone')); } finally { askingForMic = false; }
   if (state.channelId !== channelId) return stream.getTracks().forEach((t) => t.stop());
   const { rec, chunks } = voiceRecorder(stream);
   const tick = () => {
