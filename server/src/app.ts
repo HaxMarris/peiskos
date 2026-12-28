@@ -4,7 +4,7 @@ import { extname, join, normalize } from 'node:path';
 import { unlink } from 'node:fs/promises';
 import { WebSocketServer, WebSocket } from 'ws';
 import { addModeratorRole, inTransaction, tokenHash, withStatementCache, type Db } from './db.ts';
-import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, readBody, send, type Json } from './http.ts';
+import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, readBody, send, siteOrigin, type Json } from './http.ts';
 import { hashPassword, verifyPassword, needsRehash, newToken, newInviteCode } from './auth.ts';
 import { setCanSpeak, type VoiceOptions } from './voice.ts';
 import { jointFires, type JointFireOptions } from './joint-fires.ts';
@@ -2247,9 +2247,10 @@ export function createApp(opts: AppOptions): Server {
     const rel = normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
     const file = join(opts.publicDir, rel);
     if (!file.startsWith(opts.publicDir)) return send(res, 404, { error: 'Not found' });
-    if (await sendFile(req, res, file, MIME[extname(file)] ?? 'application/octet-stream', version)) return;
+    const origin = siteOrigin(req, opts.publicUrl);
+    if (await sendFile(req, res, file, MIME[extname(file)] ?? 'application/octet-stream', version, origin)) return;
     // Single-page app: unknown non-API paths get the shell.
-    if (!(await sendFile(req, res, join(opts.publicDir, 'index.html'), MIME['.html']))) send(res, 404, { error: 'Not found' });
+    if (!(await sendFile(req, res, join(opts.publicDir, 'index.html'), MIME['.html'], null, origin))) send(res, 404, { error: 'Not found' });
   };
 
   const server = createServer(async (req, res) => {

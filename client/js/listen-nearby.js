@@ -188,7 +188,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopN
 
 /** "Nora", "Nora and Ola", "Nora, Ola and Sam". */
 const nearbyNames = (ids) => {
-  const names = ids.map((id) => nameOf(id));
+  // You come first, as "You", so the line reads "You and Theo can hear from nearby".
+  const names = [...ids].sort((a, b) => (b === state.me?.id) - (a === state.me?.id)).map((id) => (id === state.me?.id ? 'You' : nameOf(id)));
   return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 };
 

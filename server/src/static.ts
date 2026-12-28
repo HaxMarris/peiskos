@@ -75,8 +75,8 @@ export function staticFiles() {
     return next;
   };
 
-  /** index.html with ?v= on each local script and stylesheet it loads. */
-  const versionedPage = async (file: string, page: Entry) => {
+  /** index.html with ?v= on each local script and stylesheet it loads, and a whole preview image address. */
+  const versionedPage = async (file: string, page: Entry, origin: string) => {
     const dir = file.slice(0, file.lastIndexOf('/') + 1);
     const html = page.raw.toString('utf8');
     const refs = [...new Set([...html.matchAll(/(?:src|href)="((?:js\/|vendor\/)?[\w.-]+\.(?:js|css))"/g)].map((m) => m[1]))];
@@ -85,7 +85,7 @@ export function staticFiles() {
       const entry = await load(dir + ref);
       if (entry) versions.set(ref, versionOf(entry));
     }
-    const key = page.etag + [...versions.values()].join('');
+    const key = origin + page.etag + [...versions.values()].join('');
     let built = pages.get(key);
     if (!built) {
       built = (async () => {
@@ -94,12 +94,14 @@ export function staticFiles() {
         // in the page browsers fetch its scripts one after another instead of all at once.
         const raw = Buffer.from(html
           .replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]*>/, '')
+          .replace('property="og:image" content="', () => `property="og:image" content="${origin}/`)
           .replace(/((?:src|href)=")((?:js\/|vendor\/)?[\w.-]+\.(?:js|css))"/g, (all, attr, ref) =>
             versions.has(ref) ? `${attr}${ref}?v=${versions.get(ref)}"` : all));
         const [br, gz] = await compress(raw);
         return { mtime: page.mtime, size: page.size, etag: `W/"${createHash('sha1').update(raw).digest('base64url')}"`, raw, br, gzip: gz };
       })();
-      pages.clear(); // only the newest is ever asked for
+      // A server is reached by a name or two (a domain, an address); keep only a few.
+      if (pages.size >= 4) pages.clear();
       pages.set(key, built);
     }
     return built;
@@ -109,10 +111,10 @@ export function staticFiles() {
    * Sends `file`, or returns false when there is no such file. `version` is the ?v= the address
    * asked for: when it's the file's current one, browsers may keep it for good.
    */
-  return async (req: IncomingMessage, res: ServerResponse, file: string, type: string, version?: string | null) => {
+  return async (req: IncomingMessage, res: ServerResponse, file: string, type: string, version?: string | null, origin = '') => {
     let entry = await load(file);
     if (!entry) return false;
-    if (file.endsWith('/index.html')) entry = await versionedPage(file, entry);
+    if (file.endsWith('/index.html')) entry = await versionedPage(file, entry, origin);
     const lasting = !!version && version === versionOf(entry);
     const headers: Record<string, string | number> = {
       'content-type': type,

@@ -157,8 +157,8 @@
 .bet-chip.c10000 { --c: #1f8a5b; } .bet-chip.c50000 { --c: #d14f8a; }
 .bet-amount { font-family: var(--font-head); font-size: 22px; color: var(--text-strong); min-width: 80px; text-align: center; }
 /* ½, 2× and Clear: big enough to hit with a thumb, next to each other. */
-.bet-picker [data-bj-bet] { min-width: 40px; min-height: 34px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-2); }
-@media (hover: hover) { .bet-picker [data-bj-bet]:hover { background: var(--line); } }
+.bet-picker :is([data-bj-bet], [data-solo-set]) { min-width: 40px; min-height: 34px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-2); }
+@media (hover: hover) { .bet-picker :is([data-bj-bet], [data-solo-set]):hover { background: var(--line); } }
 
 /* ---------- slots: a cabinet with a lit marquee, chrome-rimmed reels, LED meters and a lever ---------- */
 .slots { --row: 84px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 6px; }
@@ -530,6 +530,7 @@
 .puck.on { background: #fff; color: #1d1b1a; }
 .cr-dice { display: flex; gap: 12px; min-height: 52px; }
 .die { width: 52px; height: 52px; background: #fffdf8; border-radius: 11px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 7px; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
+.die.blank { opacity: .35; }
 .die i { width: 9px; height: 9px; border-radius: 50%; background: #2b1d14; place-self: center; }
 .cr-dice.rolling .die { transform: rotate(var(--r, 8deg)); }
 .cr-dice.rolling .die:nth-child(2) { --r: -10deg; }
@@ -553,12 +554,32 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
 .cr-num .rl-chip { top: 4px; right: 4px; transform: none; }
 #cr-roll.ready { box-shadow: 0 0 0 4px var(--accent-soft); }
 
+/* On a laptop screen the bet total, Undo and Roll fit above the fold: the felt gets tighter. */
+@media (min-width: 761px) and (max-height: 940px) {
+  .rl, .cr { gap: 8px; }
+  .rl-felt, .cr-felt { border-width: 9px; padding: 10px 12px; border-radius: 22px; }
+  .rl-top { margin-bottom: 6px; }
+  .rl-wheel-wrap { width: 92px; height: 92px; }
+  .rl-result { font-size: 26px; }
+  .rl-board { grid-template-rows: repeat(3, 36px) 30px 30px; }
+  .rl-clock { margin-top: 6px; }
+  .cr-top { gap: 4px; margin-bottom: 8px; }
+  .cr-dice { min-height: 40px; }
+  .die { width: 40px; height: 40px; padding: 5px; border-radius: 9px; }
+  .die i { width: 7px; height: 7px; }
+  .cr-spot { min-height: 36px; }
+  .deal-btn { padding-top: 8px; padding-bottom: 8px; }
+  .cr-num b { font-size: 19px; }
+  .table-controls { gap: 6px; }
+}
 @media (max-width: 760px) {
   .rl-felt, .cr-felt { border-width: 8px; padding: 10px; border-radius: 20px; }
   .rl-wheel-wrap { width: 110px; height: 110px; }
   .rl-result { font-size: 24px; }
-  .rl-board { grid-template-rows: repeat(3, 38px) 32px 32px; gap: 2px; }
-  .rl-cell { font-size: 11px; border-radius: 3px; }
+  /* Numbers stay big enough to tap, and to tap the line between two of them: the board scrolls sideways. */
+  .rl-board-scroll { overflow-x: auto; margin: 0 -4px; padding: 8px 4px 10px; overscroll-behavior-x: contain; }
+  .rl-board { min-width: 560px; grid-template-rows: repeat(3, 44px) 34px 34px; gap: 3px; }
+  .rl-cell { font-size: 13px; border-radius: 4px; }
   .rl-out { font-size: 10px; }
   .rl-chip { min-width: 20px; height: 20px; font-size: 9px; border-width: 2px; }
   .cr-spot b { font-size: 13px; }

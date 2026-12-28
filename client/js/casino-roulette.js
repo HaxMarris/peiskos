@@ -84,7 +84,7 @@ function buildRoulette() {
             <div class="rl-history" id="rl-history" aria-label="Recent results"></div>
           </div>
         </div>
-        <div class="rl-board" id="rl-board">${grid}</div>
+        <div class="rl-board-scroll"><div class="rl-board" id="rl-board">${grid}</div></div>
         <div class="rl-clock"><span id="rl-who" class="small"></span><b id="rl-clock-text"></b></div>
         <div class="rl-bar" aria-hidden="true"><i id="rl-bar"></i></div>
       </div>

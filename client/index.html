@@ -8,6 +8,15 @@
        In a browser the server's stricter Content-Security-Policy header applies as well. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: 'wasm-unsafe-eval'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src 'self' file: blob: https: http:; font-src 'self' file:; connect-src 'self' file: https: http: wss: ws:; worker-src 'self' file: blob:; frame-src 'self' file: https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <title>Peiskos</title>
+  <!-- What a chat app shows when someone pastes this server's address. Invite links get their own,
+       naming the hearth (invites.ts). -->
+  <meta name="description" content="Hearths with rooms, direct messages, voice at the fire, and games, for a group of friends." />
+  <meta property="og:title" content="Peiskos" />
+  <meta property="og:description" content="Hearths with rooms, direct messages, voice at the fire, and games, for a group of friends." />
+  <meta property="og:site_name" content="Peiskos" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="icon-512.png" />
+  <meta name="twitter:card" content="summary" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -508,9 +517,9 @@
             <h1 id="map-title">Hearth map</h1>
             <span class="fire-sub">Hearth map</span>
           </div>
-          <button class="btn secondary" id="map-edit" hidden>Edit map</button>
-          <button class="btn secondary" id="map-camp">Camp</button>
-          <button class="btn secondary" id="map-look">Your look</button>
+          <button class="btn secondary map-tool" id="map-edit" aria-label="Edit map" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.2V21h3.8l11-11-3.8-3.8-11 11Zm17.7-10.1a1 1 0 0 0 0-1.4l-2.4-2.4a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8 1.8-1.8Z"/></svg><span>Edit map</span></button>
+          <button class="btn secondary map-tool" id="map-camp" aria-label="Camp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h7l3-5 3 5h7L12 3Zm0 4.2L18.6 18h-2.5L12 11l-4.1 7H5.4L12 7.2Z"/></svg><span>Camp</span></button>
+          <button class="btn secondary map-tool" id="map-look" aria-label="Your look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h-2a2 2 0 0 1-4 0H8L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3Z"/></svg><span>Your look</span></button>
           <button class="btn secondary map-close" id="map-close">Back to chat</button>
         </header>
         <div class="map-box">
@@ -608,6 +617,8 @@
   <div id="ask" class="modal ask hidden" role="alertdialog" aria-modal="true" aria-labelledby="ask-title">
     <div class="modal-card ask-card" id="ask-card" role="alertdialog" aria-modal="true" aria-labelledby="ask-title"></div>
   </div>
+  <!-- Shown until the login screen or the app takes over: on a slow connection that can take a while. -->
+  <div id="boot" class="boot" role="status"><span class="logo-mark big" aria-hidden="true"></span><span class="boot-text">Connecting…</span></div>
 
   <!-- The app, in parts that share one scope. Order matters: each may use what the ones before it set up. -->
   <script src="js/phases.js"></script>

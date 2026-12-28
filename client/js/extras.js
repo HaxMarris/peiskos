@@ -567,7 +567,7 @@ function renderToday(s) {
   const month = new Date().getMonth();
   if (month === 11 || month === 0) {
     const year = month === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1;
-    parts.push(`<button type="button" class="today-review" data-year="${year}">✨ ${escapeHtml(s.name)}: ${year} at the fire</button>`);
+    parts.push(`<button type="button" class="today-review" data-year="${year}">${escapeHtml(s.name)}: ${year} at the fire</button>`);
   }
   box.classList.toggle('hidden', !parts.length);
   box.innerHTML = parts.join('');

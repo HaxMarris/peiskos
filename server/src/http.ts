@@ -141,6 +141,13 @@ export async function readLimited(req: IncomingMessage, max: number, tooBig: Err
 }
 
 /** The login token a request carries, from its Authorization header. */
+/** The address people reach this server at, for link previews: chat apps need whole addresses. */
+export const siteOrigin = (req: IncomingMessage, publicUrl?: string) => {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || !!(req.socket as { encrypted?: boolean }).encrypted;
+  const host = /^[\w.:[\]-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost';
+  return (publicUrl || `${secure ? 'https' : 'http'}://${host}`).replace(/\/$/, '');
+};
+
 export const bearer = (req: IncomingMessage) => req.headers.authorization?.replace(/^Bearer /, '');
 
 /**
