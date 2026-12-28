@@ -357,18 +357,23 @@ function renderSlowNote() {
 // ---- burrow banner, description, rules and welcome room
 
 function renderBurrowHead(s) {
-  const show = s && !isDm(s);
+  const show = !!s && !isDm(s);
   const banner = $('#burrow-banner');
   banner.classList.toggle('hidden', !show);
   // Until someone puts up a picture of their own (or if that one won't load), it's the painted view (style.css).
   banner.classList.toggle('painted', show && (!s.banner || banner.dataset.failed === s.banner));
   if (show && !s.banner) { delete banner.dataset.src; banner.replaceChildren(); }
   if (show && s.banner && banner.dataset.src !== s.banner) {
-    banner.dataset.src = s.banner;
+    const src = banner.dataset.src = s.banner;
     const img = document.createElement('img');
     img.src = state.serverUrl + s.banner;
     img.alt = '';
-    img.onerror = () => { banner.dataset.failed = s.banner; banner.classList.add('painted'); img.remove(); };
+    img.onerror = () => {
+      if (!img.isConnected) return; // another hearth is showing by now
+      banner.dataset.failed = src;
+      banner.classList.add('painted');
+      img.remove();
+    };
     banner.replaceChildren(img);
   }
   const desc = $('#server-desc');
