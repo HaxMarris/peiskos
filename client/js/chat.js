@@ -749,7 +749,8 @@ function modal(html, kind = '') {
   const scope = settingsFrame ? $('#modal-card .settings-pane') : $('#modal-card');
   const field = [...scope.querySelectorAll('input, select, textarea')].find((el) => el.type !== 'file' && !el.disabled && el.getClientRects().length);
   const card = $('#modal-card').getBoundingClientRect();
-  const inView = field && field.getBoundingClientRect().bottom <= card.bottom;
+  const at = field?.getBoundingClientRect();
+  const inView = at && at.top >= card.top && at.bottom <= card.bottom;
   (inView ? field : $('#modal-card .modal-x'))?.focus({ preventScroll: true });
 }
 let modalOpener = null;

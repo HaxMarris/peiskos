@@ -330,6 +330,9 @@ async function renderAuthMode() {
       if (registering && !signupLink && !invited) linksOnly = !!config.signupLinksOnly;
     } catch {}
   }
+  // The form may have changed while that was loading (an invite opens Create your account): the
+  // newer call sets the rows.
+  if (registering !== authPhase.is('register')) return;
   // Where signing up needs an invite, one can be pasted (the apps aren't opened by every link).
   $('#reg-code-row').classList.toggle('hidden', !linksOnly);
   if (registering && (signupLink || invited)) $('#auth-subtitle').textContent = "You've been invited. Pick a username your friends will see.";
