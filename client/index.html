@@ -32,29 +32,6 @@
   <!-- Login / register -->
   <div id="auth" class="auth hidden" role="main">
     <div class="auth-scene" aria-hidden="true">
-      <svg viewBox="0 0 600 800" preserveAspectRatio="xMidYMax slice">
-        <circle cx="430" cy="210" r="70" fill="var(--scene-sun)" />
-        <g fill="var(--scene-far)">
-          <path d="M-800 800 V520 L-756 465 L-712 520 L-668 442 L-632 520 L-597 461 L-552 520 L-517 416 L-473 520 L-434 419 L-402 520 L-371 448 L-329 520 L-285 451 L-250 520 L-220 463 L-188 520 L-157 412 L-121 520 L-84 448 L-54 520 L0 520 L40 430 L80 520 L110 450 L150 520 L190 410 L230 520 L270 460 L310 520 L350 420 L390 520 L430 455 L470 520 L510 430 L550 520 L580 470 L600 500 L640 419 L682 520 L713 414 L746 520 L787 447 L818 520 L854 412 L886 520 L929 436 L961 520 L998 415 L1041 520 L1072 462 L1105 520 L1142 450 L1173 520 L1215 413 L1252 520 L1283 445 L1317 520 L1356 436 L1390 520 L1400 446 V800 H-800Z" />
-        </g>
-        <g fill="var(--scene-mid)">
-          <path d="M-800 800 V600 L-760 531 L-712 600 L-676 504 L-626 600 L-587 538 L-557 600 L-525 533 L-475 600 L-437 527 L-390 600 L-358 507 L-318 600 L-281 540 L-242 600 L-212 483 L-164 600 L-131 526 L-98 600 L-59 524 L-27 600 L0 600 L30 510 L60 600 L100 480 L140 600 L170 530 L200 600 L250 470 L300 600 L330 540 L360 600 L410 490 L460 600 L500 520 L540 600 L580 500 L600 560 L639 498 L672 600 L720 499 L761 600 L794 483 L842 600 L873 501 L918 600 L965 529 L1005 600 L1049 533 L1090 600 L1129 506 L1164 600 L1201 485 L1249 600 L1288 538 L1328 600 L1372 511 L1400 600 V800 H-800Z" />
-        </g>
-        <g fill="var(--scene-near)">
-          <path d="M-700 800 L-620 590 L-540 800Z M-560 800 L-470 550 L-380 800Z M-420 800 L-340 600 L-260 800Z M-300 800 L-210 560 L-120 800Z M-160 800 L-90 620 L-10 800Z M-20 800 L60 560 L140 800Z M90 800 L170 610 L250 800Z M380 800 L470 540 L560 800Z M500 800 L570 620 L640 800Z M660 800 L740 600 L820 800Z M780 800 L870 560 L960 800Z M1010 800 L1090 590 L1170 800Z M1130 800 L1220 550 L1310 800Z M1270 800 L1340 610 L1430 800Z" />
-          <ellipse cx="300" cy="800" rx="170" ry="90" />
-        </g>
-        <defs>
-          <radialGradient id="scene-glow"><stop offset="0" stop-color="var(--glow)" stop-opacity=".6" /><stop offset="1" stop-color="var(--glow)" stop-opacity="0" /></radialGradient>
-        </defs>
-        <circle cx="300" cy="690" r="150" fill="url(#scene-glow)" />
-        <g fill="var(--scene-hole)">
-          <rect x="250" y="712" width="100" height="16" rx="8" transform="rotate(-12 300 720)" />
-          <rect x="250" y="712" width="100" height="16" rx="8" transform="rotate(12 300 720)" />
-        </g>
-        <path d="M54 8C58 26 76 38 76 60A26 26 0 0 1 24 60C24 46 32 38 38 30C40 38 44 42 48 44C50 32 52 20 54 8Z" transform="translate(300 724) scale(.95) translate(-50 -86)" fill="var(--ember)" />
-        <path d="M54 8C58 26 76 38 76 60A26 26 0 0 1 24 60C24 46 32 38 38 30C40 38 44 42 48 44C50 32 52 20 54 8Z" transform="translate(300 724) scale(.5) translate(-50 -86)" fill="var(--glow)" />
-      </svg>
       <div class="auth-brand"><span class="logo-mark"></span>Peiskos</div>
     </div>
     <div class="auth-side">
@@ -349,16 +326,10 @@
                 <div class="fire-glow outer"></div>
                 <div class="fire-glow inner"></div>
                 <svg class="fire-core" viewBox="0 0 200 220" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="fire-outer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2501d"/><stop offset=".45" stop-color="#f28a35"/><stop offset="1" stop-color="#ffc768"/></linearGradient>
-                    <radialGradient id="fire-inner" cx=".5" cy=".85" r=".75"><stop offset="0" stop-color="#fffbea"/><stop offset=".45" stop-color="#ffe29a"/><stop offset="1" stop-color="#ffb04f"/></radialGradient>
-                    <radialGradient id="fire-base" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3c4" stop-opacity=".95"/><stop offset="1" stop-color="#ffc46b" stop-opacity="0"/></radialGradient>
-                  </defs>
                   <g class="fire-logs"></g>
                   <g class="fire-flames" transform="translate(100 196) scale(.8) translate(-100 -196)">
-                    <path class="fire-flame outer" fill="url(#fire-outer)" d="M100 14c4 30 14 48 22 64 3-10 3-20 0-30 20 18 32 46 32 84 0 38-24 66-54 66s-54-28-54-64c0-30 16-50 30-66 2 14 7 24 14 30-4-34 0-62 10-84Z"/>
-                    <path class="fire-flame inner" fill="url(#fire-inner)" d="M104 102c10 16 26 30 26 58 0 22-13 36-30 36s-30-14-30-34c0-16 8-26 16-34 1 8 4 13 8 16-2-16 2-30 10-42Z"/>
-                    <ellipse cx="100" cy="186" rx="34" ry="14" fill="url(#fire-base)"/>
+                    <!-- Sixteen painted moments side by side; style.css steps through them, fire-ground.js picks the color. -->
+                    <svg y="-24" width="200" height="250" viewBox="0 0 200 250"><image class="fire-flame" width="3200" height="250" /></svg>
                   </g>
                   <g class="fire-logs-front"></g>
                 </svg>

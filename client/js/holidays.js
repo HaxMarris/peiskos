@@ -186,16 +186,9 @@ function holidayFireTree(ring) {
   const bulbs = [[52, 46], [70, 58], [44, 76], [62, 92], [84, 86], [36, 112], [58, 124], [80, 118], [100, 112], [30, 150], [52, 160], [76, 156], [98, 150], [118, 146]];
   const cols = ['#ff5a4a', '#ffd35a', '#6fe08a', '#6ab8ff', '#ff9a3c'];
   ring.insertAdjacentHTML('beforeend', `<svg class="fire-xmas" viewBox="0 0 150 200" aria-hidden="true">
-    <ellipse cx="75" cy="190" rx="58" ry="9" fill="#000" opacity=".18"/>
-    <rect x="68" y="168" width="14" height="22" rx="2" fill="#5a3820"/>
-    <path d="M75 30 112 84H98L130 128H112L146 172H4L38 128H20L52 84H38Z" fill="#245a36"/>
-    <path d="M75 30 112 84H98L130 128H112L146 172H75Z" fill="#1c4a2c"/>
-    <path d="M75 30 94 57Q84 62 75 56Q66 62 56 57ZM52 84Q62 90 72 85Q82 92 98 84L90 76Q75 82 60 76ZM38 128Q52 134 66 128Q80 136 96 128Q106 134 112 128L104 120Q75 128 46 120ZM20 172Q40 178 58 172Q76 180 96 172Q114 178 130 172L122 164Q75 172 28 164Z" fill="#f4f8fb" opacity=".92"/>
-    <path d="M40 66Q75 82 106 70M30 106Q75 126 118 108M18 146Q75 168 134 148" stroke="#e2b03a" stroke-width="2.2" fill="none" opacity=".85"/>
+    <image href="${artUrl('fir')}" width="150" height="200"/>
     ${bulbs.map(([x, y], i) => `<circle class="xmas-bulb" style="--i:${i % 3}" cx="${x}" cy="${y}" r="4.2" fill="${cols[i % cols.length]}"/>`).join('')}
     <path class="xmas-star" d="M75 10l5.3 10.7 11.8 1.7-8.5 8.3 2 11.7L75 36.9l-10.6 5.5 2-11.7-8.5-8.3 11.8-1.7Z" fill="#ffd35a" stroke="#e29a2a" stroke-width="1.5"/>
-    <g transform="translate(20 168)"><rect width="26" height="20" rx="2" fill="#c0383a"/><rect x="11" width="4" height="20" fill="#f1c76a"/><rect y="7" width="26" height="4" fill="#f1c76a"/></g>
-    <g transform="translate(100 172)"><rect width="22" height="16" rx="2" fill="#2f6f9e"/><rect x="9" width="4" height="16" fill="#f4f8fb"/><rect y="6" width="22" height="4" fill="#f4f8fb"/></g>
   </svg>`);
   holidayTreePlace(ring, ring.querySelector('.fire-xmas'));
 }
@@ -218,12 +211,9 @@ function holidaySnowfield(ring, g, rx, ry, backdrop) {
   ring.insertAdjacentHTML('beforeend', `<div class="fire-snowfield" style="top:${g}px;width:${(rx * 2.6).toFixed(1)}px;height:${(ry * 3.1).toFixed(1)}px" aria-hidden="true"></div>`);
   holidaySnowTone();
 }
-/** Under a live backdrop the snow is lit like the scene: white by day, moonlit blue at night. Without one, the theme decides (style.css). */
+/** Behind a backdrop the snow is lit like the scene: white by day, moonlit at night. Without one, the theme decides (style.css). */
 function holidaySnowTone() {
-  const el = $('#fire-ring .fire-snowfield');
-  if (!el) return;
-  if (bdLive.id) el.style.setProperty('--snow', dlMix('#6f7f96', '#f6f9fc', Math.max(0, Math.min(1, daylight().light))));
-  else el.style.removeProperty('--snow');
+  $('#fire-ring .fire-snowfield')?.style.setProperty('--snow-lit', bdLive.id ? (0.5 + daylight().light * 0.5).toFixed(2) : '');
 }
 
 // ---------------------------------------------------------------- the hearth map under snow
@@ -376,9 +366,6 @@ function holidaySnowfall(g, t) {
 
 // ---------------------------------------------------------------- the fire's backdrops
 
-/** Snowflakes for bdFalling: a big one and a small one per part. */
-const holidayFlake = (rnd) => `<circle cx="${(10 + rnd() * 40).toFixed(0)}" cy="${(10 + rnd() * 30).toFixed(0)}" r="${(2 + rnd() * 2.5).toFixed(1)}" fill="#ffffff" opacity=".9"/><circle cx="${(10 + rnd() * 40).toFixed(0)}" cy="${(40 + rnd() * 30).toFixed(0)}" r="${(1.2 + rnd() * 1.5).toFixed(1)}" fill="#ffffff" opacity=".7"/>`;
-
 /** Bulbs along a path of points, every other one in a part of its own so the two halves take turns. */
 function holidayBulbParts(x, y, w, h, points, r = 5) {
   const half = (odd) => points.filter((_, i) => i % 2 === odd).map(([px, py], i) => `<circle cx="${px.toFixed(0)}" cy="${py.toFixed(0)}" r="${r * 2.2}" fill="${HOLIDAY_COLORS[(i * 2 + odd) % 5]}" opacity=".25"/><circle cx="${px.toFixed(0)}" cy="${py.toFixed(0)}" r="${r}" fill="${HOLIDAY_COLORS[(i * 2 + odd) % 5]}"/>`).join('');
@@ -389,42 +376,37 @@ function holidayAlong([ax, ay], [bx, by], n, sag = 4) {
   return Array.from({ length: n }, (_, i) => { const u = i / (n - 1); return [ax + (bx - ax) * u, ay + (by - ay) * u + Math.sin(Math.PI * ((i % 3) / 3)) * sag]; });
 }
 
-/** What the season adds to a live backdrop: snow falling outdoors, lights on the cabin, a garland in the casino lounge. */
-function holidayBackdropParts(id, t) {
+/** What the season adds to a backdrop: snow falling outdoors, lights on the cabin, a garland and snowy windows in the casino lounge. */
+function holidayBackdropParts(id) {
   if (!festive()) return '';
+  const { w, X, Y, T, k, f } = bdLive.frame;
   if (id === 'cabin') {
-    // The cabin's roof runs from 1142,626 up to 1260,552 and down to 1378,626 (backdrops.js).
-    const pts = [...holidayAlong([20, 92], [130, 22], 8), ...holidayAlong([130, 22], [240, 92], 8).slice(1)];
-    const wire = `<path d="M${pts.map(([x, y]) => `${x.toFixed(0)} ${(y - 3).toFixed(0)}`).join('L')}" stroke="#1a110c" stroke-width="2" fill="none"/>`;
-    return [
-      bdPart(1130, 540, 260, 110, `<path d="M10 86 130 10 250 86" stroke="#f4f8fb" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" fill="none"/>${wire}`),
-      holidayBulbParts(1130, 540, 260, 110, pts),
-      bdPart(1240, 650, 40, 40, '<circle cx="20" cy="18" r="11" stroke="#2f7a44" stroke-width="6" fill="none"/><path d="M14 28l6-4 6 4-6 3Z" fill="#c0383a"/>'),
-      bdFalling(781, 24, holidayFlake, 14, 22, 10),
-    ].join('');
+    // The cabin as it's painted (sceneCabin in art/scenes.js): its middle and foot, and points on it from there.
+    const c = f * 0.00118, at = ([x, y]) => [X(0.36) + x * c - (X(0.36) - 140 * c), T + 7 * k - y * c - (T + 7 * k - 165 * c)];
+    const pts = [...holidayAlong(at([-130, 74]), at([-59, 150]), 6, 1), ...holidayAlong(at([-59, 150]), at([-3, 74]), 6, 1).slice(1), ...holidayAlong(at([-3, 74]), at([176, 74]), 14, 3).slice(1)];
+    const x = X(0.36) - 140 * c, y = T + 7 * k - 165 * c, bw = 330 * c, bh = 110 * c;
+    const wire = `<path d="M${pts.map(([px, py]) => `${px.toFixed(1)} ${(py - 1).toFixed(1)}`).join('L')}" stroke="#1a110c" stroke-width="${c.toFixed(1)}" fill="none"/>`;
+    return bdPart(x, y, bw, bh, wire) + holidayBulbParts(x, y, bw, bh, pts, 2 * c) + bdSnowfall(781, 24);
   }
-  if (id === 'fjord') return bdFalling(791, 22, holidayFlake, 14, 22, 10);
+  if (id === 'fjord') return bdSnowfall(791, 22);
   if (id === 'lounge') {
-    // A garland of fir in swags hung from the gold rail along the wall, lit, and snow outside both
-    // windows. (The top of the wall is cut off on most screens, so the garland hangs low.)
+    // A garland of fir in swags along the top of the panelling, lit, and snow outside the windows.
     let swags = '';
-    const pts = [];
-    for (let k = 0; k < 8; k++) {
-      const x0 = k * 200, x1 = x0 + 200;
-      swags += `<path d="M${x0} 8Q${x0 + 100} 70 ${x1} 8" stroke="#1f5a30" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M${x0} 8Q${x0 + 100} 70 ${x1} 8" stroke="#2f7a44" stroke-width="7" fill="none" stroke-dasharray="3 6" stroke-linecap="round"/>`;
-      swags += `<path d="M${x1} 2l-12 10 12 6 12-6Z" fill="#c0383a"/><circle cx="${x1}" cy="10" r="4" fill="#9e1f2c"/>`;
-      for (let i = 1; i < 5; i++) { const u = i / 5; pts.push([x0 + 200 * u, 8 + 2 * (1 - u) * u * 62]); }
+    const pts = [], n = Math.round(w / (150 * k)), step = w / n, d = 26 * k;
+    for (let i = 0; i < n; i++) {
+      const x0 = i * step, x1 = x0 + step, curve = `M${x0.toFixed(0)} ${4 * k}Q${(x0 + step / 2).toFixed(0)} ${d * 2} ${x1.toFixed(0)} ${4 * k}`;
+      swags += `<path d="${curve}" stroke="#1f4a30" stroke-width="${9 * k}" fill="none" stroke-linecap="round"/><path d="${curve}" stroke="#3f7a48" stroke-width="${4 * k}" fill="none" stroke-dasharray="2 4" stroke-linecap="round"/>`;
+      for (let j = 1; j < 5; j++) { const u = j / 5; pts.push([x0 + step * u, 4 * k + 2 * (1 - u) * u * (d * 2 - 4 * k)]); }
     }
-    const windowSnow = (i, delay) => {
-      const [x, y, w, h] = BD_WINDOWS[i];
-      const rnd = bdRandom(801 + i);
+    const windowSnow = (u, delay) => {
+      const rnd = bdRandom(801 + Math.round(u * 10));
       let s = '';
-      for (let k = 0; k < 26; k++) s += `<circle cx="${(rnd() * w).toFixed(0)}" cy="${(rnd() * h).toFixed(0)}" r="${(1.5 + rnd() * 2.5).toFixed(1)}" fill="#ffffff" opacity=".85"/>`;
-      const round = `border-radius:50% 50% 0 0 / ${((w / 2 / h) * 100).toFixed(1)}% ${((w / 2 / h) * 100).toFixed(1)}% 0 0;overflow:hidden;`;
-      return bdPart(x + 6, y + 6, w - 12, h - 12, '', { box: round, anim: 'bd-rise', vars: bdVars(9, delay, '--rise:60%;--dx:4%'), inner: `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${s}</svg>` });
+      for (let i = 0; i < 18; i++) s += `<circle cx="${(rnd() * 60).toFixed(0)}" cy="${(rnd() * 90).toFixed(0)}" r="${(0.7 + rnd() * 0.9).toFixed(1)}" fill="#ffffff" opacity=".85"/>`;
+      // Between the curtains: sceneLounge in art/scenes.js has the windows.
+      return bdPart(X(u) - f * 0.045, Y(0.2), f * 0.09, Y(0.5), '', { box: 'overflow:hidden;', anim: 'bd-rise', vars: bdVars(9, delay, '--rise:60%;--dx:4%'), inner: `<svg viewBox="0 0 60 90" preserveAspectRatio="none">${s}</svg>` });
     };
-    return [windowSnow(0, 0), windowSnow(0, -4.5), windowSnow(1, -2), windowSnow(1, -6.5),
-      bdPart(0, 462, 1600, 90, swags), holidayBulbParts(0, 462, 1600, 90, pts, 5)].join('');
+    return [0.02, 0.5, 0.98].map((u, i) => windowSnow(u, -i * 2) + windowSnow(u, -i * 2 - 4.5)).join('')
+      + bdPart(0, Y(0.74), w, d * 1.6, swags) + holidayBulbParts(0, Y(0.74), w, d * 1.6, pts, 2.2 * k);
   }
   return '';
 }

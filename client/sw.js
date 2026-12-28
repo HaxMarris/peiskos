@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || req.headers.has('range') || /^\/(api|ws)\//.test(url.pathname) || url.pathname.startsWith('/vendor/mediapipe/')) return;
   // A script or stylesheet named with its ?v= never changes, so the saved copy is as good as new.
   if (url.searchParams.has('v') && /\.(js|css)$/.test(url.pathname)) return e.respondWith(savedFirst(req, url));
-  if (req.mode === 'navigate' || /\.(js|css|png|svg|woff2?|webmanifest|json|wasm|ico|html)$/.test(url.pathname)) e.respondWith(networkFirst(req));
+  if (req.mode === 'navigate' || /\.(js|css|png|webp|svg|woff2?|webmanifest|json|wasm|ico|html)$/.test(url.pathname)) e.respondWith(networkFirst(req));
 });
 async function savedFirst(req, url) {
   const cache = await caches.open(APP_CACHE);
