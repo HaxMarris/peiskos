@@ -741,7 +741,7 @@ function sizeRing(ring, total, anyoneSharing) {
   const W = ring.clientWidth, H = ring.clientHeight;
   const backdrop = ring.parentElement.dataset.backdrop || '';
   const face = Math.round(Math.min(phone ? 60 : 84, Math.max(40, H * (phone ? 0.1 : 0.13))) * (total > 8 ? 0.72 : 1));
-  const below = (phone ? 50 : 56) + (anyoneSharing ? 38 : 0); // name, status and the watch button
+  const below = (phone ? 50 : Math.round(face * 0.42) + 54) + (anyoneSharing ? 38 : 0); // name, status and the watch button
   const labelW = phone ? 120 : 170;
   const angle = (i) => seatAngle(i, total);
   const sines = Array.from({ length: total }, (_, i) => Math.sin(angle(i)));

@@ -2672,6 +2672,8 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .fire-ring .seat:not(.speaking) .seat-face:not(.video) .avatar { box-shadow: 0 0 0 3px #f4e3c4; }
 .fire-ring .seat.open .seat-face { border: 0; background: #231c1780; outline: 2px dashed #fdf3e0; outline-offset: -4px; }
 .fire-ring.at-table .seat[data-row="back"] .seat-art { display: none; }
+/* The table covers the foot of the far faces, so their mute badge sits at the top. */
+.fire-ring.at-table .seat[data-row="back"] .seat-hush { top: -2px; bottom: auto; }
 .seat-pick-art img { display: block; width: 78px; margin: -34px auto 0; }
 .seat-pick-art { display: block; width: 72px; height: 40px; margin: 0 auto; }
 
