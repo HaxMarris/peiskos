@@ -98,12 +98,15 @@ async function syncMapMic(mc) {
   if (mc.micBusy) return;
   const LK = window.LivekitClient;
   const fireTrack = state.voice?.room?.localParticipant.getTrackPublication(LK.Track.Source.Microphone)?.track;
-  const source = fireTrack ? (fireTrack.processor?.processedTrack ?? fireTrack.mediaStreamTrack) : 'own';
-  if (mc.micSource === source && mc.mic) return;
+  // At a fire with no mic there (it wouldn't open, or a moderator muted you): send nothing here
+  // either, or the map would hear you while you show as muted.
+  const source = fireTrack ? (fireTrack.processor?.processedTrack ?? fireTrack.mediaStreamTrack) : state.voice ? null : 'own';
+  if (source === null ? !mc.mic : mc.micSource === source && mc.mic) return;
   mc.micBusy = true;
   try {
     const lp = mc.room.localParticipant;
     if (mc.mic) { await lp.unpublishTrack(mc.mic, mc.micSource === 'own'); mc.mic = null; }
+    if (source === null) return;
     const mic = source === 'own'
       ? await LK.createLocalAudioTrack({ deviceId: await deviceIdFor('audioinput'), ...micConstraints() })
       : new LK.LocalAudioTrack(source, undefined, true);

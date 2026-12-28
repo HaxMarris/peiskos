@@ -11,7 +11,8 @@
 //   --seconds 20                   how long each step lasts
 //   --every 5                      seconds between one person's messages
 //   --url http://localhost:3000    test a server that's already running instead (it adds
-//                                  accounts named lt-…; needs --code if signups need one)
+//                                  accounts named lt-…; needs --link <signup link code> if signups
+//                                  need one; everyone else signs up with the hearth's invite)
 //
 // Voice seats are tested with LiveKit's own tool; see "Load test" in the README.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -27,7 +28,7 @@ for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i].replac
 const steps = (args.get('steps') ?? '10,25,50,100,200,300').split(',').map(Number).filter((n) => n > 0);
 const seconds = Number(args.get('seconds') ?? 20);
 const every = Number(args.get('every') ?? 5);
-const code = args.get('code') ?? process.env.REGISTRATION_CODE ?? '';
+const signupLink = args.get('link') || undefined;
 
 type Person = { token: string; id: number; ws?: WebSocket };
 type Sample = { at: number; ms: number };
@@ -49,7 +50,7 @@ if (!base) {
   scratch = mkdtempSync(join(tmpdir(), 'burrow-load-'));
   const port = await freePort();
   child = spawn(process.execPath, ['--no-warnings', join(dirname(fileURLToPath(import.meta.url)), 'index.ts')], {
-    env: { ...process.env, PORT: String(port), DB_FILE: join(scratch, 'load.db'), UPLOAD_DIR: join(scratch, 'uploads'), BACKUP_KEEP: '0', REGISTRATION_CODE: code, LIVEKIT_API_KEY: '', SMTP_URL: '' },
+    env: { ...process.env, PORT: String(port), DB_FILE: join(scratch, 'load.db'), UPLOAD_DIR: join(scratch, 'uploads'), BACKUP_KEEP: '0', SIGNUP: 'invite', LIVEKIT_API_KEY: '', SMTP_URL: '' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   base = `http://localhost:${port}`;
@@ -95,7 +96,7 @@ const call = async (path: string, token?: string, body?: unknown) => {
 
 const run = Math.random().toString(36).slice(2, 7);
 const people: Person[] = [];
-const host = await call('/api/register', undefined, { username: `lt-${run}-host`, password: `load-test-${run}`, registrationCode: code });
+const host = await call('/api/register', undefined, { username: `lt-${run}-host`, password: `load-test-${run}`, signupLink });
 const burrow = await call('/api/servers', host.token, { name: `Load test ${run}` });
 const room = burrow.channels.find((c: any) => c.kind !== 'voice').id as number;
 
@@ -128,8 +129,8 @@ const addPeople = async (count: number) => {
     const batch = Array.from({ length: Math.min(8, count - people.length) }, (_, i) => people.length + i);
     const made = await Promise.all(
       batch.map(async (n) => {
-        const r = await call('/api/register', undefined, { username: `lt-${run}-${n}`, password: `load-test-${run}`, registrationCode: code });
-        await call('/api/join', r.token, { inviteCode: burrow.inviteCode });
+        // Signing up with the hearth's invite also puts them in it.
+        const r = await call('/api/register', undefined, { username: `lt-${run}-${n}`, password: `load-test-${run}`, inviteCode: burrow.inviteCode });
         const p: Person = { token: r.token, id: r.user.id };
         await connect(p);
         return p;

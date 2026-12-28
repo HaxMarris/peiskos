@@ -85,6 +85,11 @@ export async function closeBrowser() { await browser?.close(); browser = null; }
 // sending data all "work" at once, with nobody else in the call. Peiskos's own server still seats
 // everyone at the fire, which is all the games go by.
 const QUIET_CALL = () => {
+  // Headless browsers have no microphone to open: a silent one stands in. Tests replace this.
+  if (navigator.mediaDevices) {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => (c?.video ? real(c) : new AudioContext().createMediaStreamDestination().stream);
+  }
   let real;
   Object.defineProperty(window, 'LivekitClient', {
     configurable: true,
@@ -97,7 +102,14 @@ const QUIET_CALL = () => {
         constructor(...a) {
           super(...a);
           Object.assign(this, { connect: ok, disconnect: ok, startAudio: ok, setE2EEEnabled: ok });
-          Object.assign(this.localParticipant, { setMicrophoneEnabled: ok, setCameraEnabled: ok, setScreenShareEnabled: ok, publishData: ok });
+          // A test sets window.tryMic to have turning the mic on really ask the browser for it, so
+          // what getUserMedia answers reaches Peiskos by way of the voice library.
+          const mic = async (on) => {
+            if (!on) return;
+            window.micSent = (window.micSent ?? 0) + 1; // the call was given the mic
+            if (window.tryMic) (await lib.createLocalAudioTrack()).stop();
+          };
+          Object.assign(this.localParticipant, { setMicrophoneEnabled: mic, setCameraEnabled: ok, setScreenShareEnabled: ok, publishData: ok });
         }
       });
       real = new Proxy(lib, { get: (t, k) => (k === 'Room' ? quiet() : t[k]) });

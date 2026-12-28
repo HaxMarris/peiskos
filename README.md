@@ -13,7 +13,7 @@ moving anything.
 
 **What works today**
 
-- Accounts with username and password, protected by an optional registration code so strangers can't sign up
+- Accounts with username and password. New people sign up from an invite to a hearth or a signup link, so strangers can't (or let anyone sign up)
 - Hearths (shared spaces) you create, with a picture, banner, description, welcome room and rules, and rooms that the host (or anyone whose role allows it) can add, put in order and group under headings
 - Invite links that never run out, or that expire after a while or a number of uses, with a page that shows the hearth before joining
 - Room topics, slow mode, announcement rooms only some roles can post in, and archived rooms that keep their history
@@ -69,11 +69,11 @@ and runs TypeScript directly, so there is no build step. It needs Node 22.18 or 
 
 ### With Docker (recommended)
 
-Copy the settings file and set a registration code only your friends will know:
+Copy the settings file and set the voice secret:
 
 ```sh
 cp .env.example .env
-nano .env        # change REGISTRATION_CODE (and the voice secret, or remove the voice lines)
+nano .env        # change the voice secret, or remove the voice lines
 docker compose up -d --build
 ```
 
@@ -89,7 +89,7 @@ git pull && docker compose up -d --build
 ```sh
 cd server
 npm install
-REGISTRATION_CODE=pick-something npm start
+SIGNUP=invite npm start
 ```
 
 Data goes to `server/data/chat.db`.
@@ -98,7 +98,7 @@ Data goes to `server/data/chat.db`.
 
 | Variable            | Default                | What it does                                                        |
 | ------------------- | ---------------------- | ------------------------------------------------------------------- |
-| `REGISTRATION_CODE` | unset (open signup)    | Code people must enter to create an account. Strongly recommended. |
+| `SIGNUP`            | `open` (`invite` in Docker) | `invite`: new people need an invite to a hearth or a signup link (the first account doesn't). `open`: anyone can sign up. The admin page can change it. An older `REGISTRATION_CODE` setting means `invite`. |
 | `PORT`              | `3000`                 | Port to listen on.                                                  |
 | `DB_FILE`           | `server/data/chat.db`  | SQLite database location (`/data/chat.db` in Docker).               |
 | `BACKUP_DIR`        | `backups/` next to the database | Where the daily database copies go (`/data/backups` in Docker). |
@@ -331,7 +331,7 @@ Send them the link it prints (it uses `PUBLIC_URL`). Add `--two-step-off` if the
 ### Security
 
 - Everything travels encrypted: Caddy serves HTTPS (and Peiskos then tells browsers to always use it), and voice uses WebRTC's built-in encryption. Passwords are stored hashed with scrypt (N=2^16, r=8, p=2); older hashes are upgraded the next time that person logs in.
-- Too many wrong passwords lock that account's login for 15 minutes; registration code guesses are limited per address the same way.
+- Too many wrong passwords lock that account's login for 15 minutes; invite code guesses are limited per address the same way.
 - Logins expire after 30 days without use. Changing your password logs you out everywhere else, and *Your devices* in the account shows every login and can sign any of them out. The database only keeps a hash of each login, so a copy of it (a backup, say) can't be used to log in as anyone.
 - Two-step login is optional: each person can turn it on in their account, after which their password also needs a code from an authenticator app (or one of 10 one-time recovery codes).
 - Passkeys work in the web app over HTTPS (they belong to the site's address, so set `PUBLIC_URL` if people reach Peiskos by more than one name). The desktop app logs in with a password.
@@ -354,9 +354,10 @@ first account made on the server, unless `ADMIN_USERS` in `.env` names others. I
   *Reset link* makes a one-hour link that sets a new password (send it to them); *Log out* signs
   someone out everywhere; *Delete* removes their account (keeping or deleting their messages), and
   hearths they host go to whoever has been in them longest.
-- **Signing up:** who can make an account (anyone, people with the registration code, or only people
-  with a signup link), and signup links: each works for 1 to 50 accounts and can run out after a
-  day, a week or a month. Someone opening one sees the sign-up form with no code to type.
+- **Signing up:** who can make an account (anyone, or only people with an invite to a hearth or a
+  signup link), and signup links: each works for 1 to 50 accounts and can run out after a day, a
+  week or a month. Someone opening a signup link or a hearth invite sees the sign-up form with
+  nothing extra to type, and a hearth invite puts them in that hearth once they've signed up.
 - **Backups:** back up now, and restore an earlier day (Peiskos restarts on it; see below).
 - **Crashes:** errors from people's apps, grouped, with how often they happened, to send to whoever
   fixes Peiskos.
@@ -483,7 +484,7 @@ server on `AUTO_UPDATE=releases` gets it with the next release, or right away wi
 
 ## 2. Get your friends the app
 
-**Browser:** they open your server address (e.g. `https://chat.example.com`), click *Register*, and enter the registration code.
+**Browser:** send them an invite link to your hearth: it opens the sign-up form and puts them in the hearth once they've signed up. A signup link from the admin page (*Signups*) works too, without a hearth.
 
 **Desktop app:** it connects to `https://peiskos.app` by itself. To use your own server instead, click *Use a different server* on the login screen and enter its address.
 

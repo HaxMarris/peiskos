@@ -16,15 +16,18 @@ const app = createApp({
   db: openDb(':memory:'),
   publicDir: '/nonexistent',
   uploadDir,
-  registrationCode: 'a-long-registration-code',
+  inviteOnly: true,
   hosting: { dbFile: join(dir, 'chat.db'), backupDir: join(dir, 'backups'), backupKeep: 3, dataDir: dir, admins: [] },
 });
 let base = '';
 let max: any, sam: any;
+let invite = '';
 before(async () => {
   await new Promise<void>((r) => app.listen(0, r));
   base = `http://localhost:${(app.address() as AddressInfo).port}`;
+  // The first account needs no invite; everyone after comes in through max's hearth.
   max = (await reg('max')).data;
+  invite = (await call('/api/servers', { body: { name: 'Base' }, token: max.token })).data.inviteCode;
   sam = (await reg('sam')).data;
 });
 after(() => {
@@ -34,7 +37,7 @@ after(() => {
 
 const call = caller(() => base);
 const reg = (username: string, extra: object = {}) =>
-  call('/api/register', { body: { username, password: 'password1', registrationCode: 'a-long-registration-code', ...extra } });
+  call('/api/register', { body: { username, password: 'password1', ...(invite ? { inviteCode: invite } : {}), ...extra } });
 
 
 test('the first account runs the server; nobody else gets in', async () => {
@@ -44,7 +47,7 @@ test('the first account runs the server; nobody else gets in', async () => {
   const page = await call('/api/admin', { token: max.token });
   assert.equal(page.status, 200);
   assert.deepEqual(page.data.users.map((u: any) => u.username), ['max', 'sam']);
-  assert.equal(page.data.signup.mode, 'code');
+  assert.equal(page.data.signup.mode, 'links');
   const keys = page.data.checks.map((c: any) => c.key);
   assert.ok(keys.includes('https') && keys.includes('backups') && keys.includes('offsite'));
   assert.equal(page.data.checks.find((c: any) => c.key === 'https').ok, false);
@@ -60,7 +63,7 @@ test('health check', async () => {
 });
 
 test('signup links', async () => {
-  // A one-use link gets someone in without the code, once.
+  // A one-use link gets someone in without an invite, once.
   const made = await call('/api/admin/signup-links', { body: { note: 'For Ana', uses: 1, days: 7 }, token: max.token });
   assert.equal(made.status, 200);
   const link = made.data.links[0];
@@ -72,16 +75,18 @@ test('signup links', async () => {
   assert.equal((await call('/api/admin/signup-links', { body: { uses: 99 }, token: max.token })).status, 400);
   assert.equal((await call('/api/admin/signup-links', { body: { uses: 1 }, token: sam.token })).status, 403);
 
-  // Links only: the registration code stops working.
+  // Invite only: nothing else gets in, and an old registration code means nothing.
   assert.equal((await call('/api/admin/settings', { method: 'PATCH', body: { signupMode: 'links' }, token: max.token })).data.signupMode, 'links');
   assert.equal((await call('/api/config')).data.signupLinksOnly, true);
-  assert.equal((await reg('cy')).status, 403);
+  assert.equal((await call('/api/config')).data.registrationCodeRequired, false);
+  assert.equal((await call('/api/register', { body: { username: 'cy', password: 'password1', registrationCode: 'a-long-registration-code' } })).status, 403);
   const two = (await call('/api/admin/signup-links', { body: { uses: 2 }, token: max.token })).data.links[0];
   assert.equal((await call('/api/register', { body: { username: 'cy', password: 'password1', signupLink: two.code } })).status, 200);
-  // Open: no code needed.
+  // Open: nothing needed.
   await call('/api/admin/settings', { method: 'PATCH', body: { signupMode: 'open' }, token: max.token });
   assert.equal((await call('/api/register', { body: { username: 'di', password: 'password1' } })).status, 200);
-  await call('/api/admin/settings', { method: 'PATCH', body: { signupMode: 'code' }, token: max.token });
+  // An older admin page picking the registration code gets invite only.
+  assert.equal((await call('/api/admin/settings', { method: 'PATCH', body: { signupMode: 'code' }, token: max.token })).data.signupMode, 'links');
   assert.equal((await call('/api/register', { body: { username: 'ed', password: 'password1' } })).status, 403);
   assert.equal((await call(`/api/admin/signup-links/${two.code}`, { method: 'DELETE', token: max.token })).data.links.some((l: any) => l.code === two.code), false);
 });
