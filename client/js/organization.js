@@ -666,7 +666,9 @@ async function showAuthInvite() {
     fillInviteTile(card, p);
     authInviteOk = state.pendingInvite;
   } catch (err) {
-    card.innerHTML = `<p class="small">${escapeHtml(authErrorText(err).replace(/\.$/, ''))}. Ask for a new link.</p>`;
+    // The server's own words already say to ask for a new one; older servers' don't.
+    const text = authErrorText(err);
+    card.innerHTML = `<p class="small invite-error">${escapeHtml(/ask for a new/i.test(text) ? text : `${text.replace(/\.$/, '')}. Ask for a new link.`)}</p>`;
     state.pendingInvite = null;
     authInviteOk = null;
   }
@@ -1006,14 +1008,15 @@ function messageablePeople() {
 }
 
 /** A list of people to tick. `done(ids)` gets the ticked ones. */
-function peoplePicker({ title, intro = '', list, button, onDone, extra = '', wire }) {
+function peoplePicker({ title, intro = '', list, button, onDone, extra = '', wire, empty = 'Join a hearth first. You can message anyone who shares one with you.' }) {
   modal(`<h2>${escapeHtml(title)}</h2>
     ${intro ? `<p class="muted small">${escapeHtml(intro)}</p>` : ''}
-    ${list.length ? '<input id="dm-filter" placeholder="Find someone" />' : '<p class="muted">Join a hearth first. You can message anyone who shares one with you.</p>'}
+    ${list.length ? '<input id="dm-filter" placeholder="Find someone" aria-label="Find someone" />' : `<p class="muted">${escapeHtml(empty)}</p>`}
     <ul class="people-picker" id="dm-people"></ul>
     ${extra}
     <div class="error" id="modal-error"></div>
-    <div class="modal-row"><button class="btn" id="people-go" disabled>${escapeHtml(button(0))}</button></div>`);
+    ${list.length ? `<div class="modal-row"><button class="btn" id="people-go" disabled>${escapeHtml(button(0))}</button></div>` : ''}`);
+  if (!list.length) return; // nobody to pick: the empty text says why, and there's no button to press
   const picked = new Set();
   const update = () => {
     $('#people-go').disabled = !picked.size;
@@ -1097,6 +1100,7 @@ function openGroupSettings(s) {
     title: `Add people to ${dmTitle(s)}`,
     intro: 'They can read everything already said here.',
     list: messageablePeople().filter((m) => !s.members.some((x) => x.id === m.id)),
+    empty: 'Everyone you can message is already in this conversation.',
     button: (n) => (n ? `Add ${n}` : 'Add'),
     onDone: async (ids) => {
       handleEvent({ type: 'server_updated', server: await api(`/api/dms/${s.id}/members`, { method: 'POST', body: { userIds: ids } }) });

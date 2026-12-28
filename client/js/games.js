@@ -110,8 +110,14 @@ const CASINO_GAMES = {
   poker: { title: "Texas hold 'em", icon: '♠️', blurb: "The fire's own table: up to eight players, blinds 10/20." },
   blackjack: { title: 'Blackjack', icon: '🂡', blurb: 'You against the dealer. Blackjack pays 3 to 2.' },
   slots: { title: 'Slots', icon: '🎰', blurb: 'Five reels, ten lines. Three flames pays 500 times.' },
+  roulette: { title: 'Roulette', icon: '🎡', blurb: "One wheel for the whole fire, one zero. A single number pays 35 to 1." },
+  craps: { title: 'Craps', icon: '🎲', blurb: 'One table for the whole fire. Bet the pass line and take turns with the dice.' },
+  liars: { title: "Liar's dice", icon: '🤥', blurb: 'Two to four players bluff about the dice under their cups. Last one with dice takes the pot.' },
+  plinko: { title: 'Plinko', icon: '🔻', blurb: 'Drop a ball through twelve rows of pegs. The edges pay most.' },
+  mines: { title: 'Mines', icon: '💣', blurb: 'Turn tiles over and cash out before you hit a mine.' },
   cases: { title: 'Cases', icon: '🎁', blurb: 'Open cases for made-up weapon skins, then keep them or sell them back.' },
   battles: { title: 'Case battles', icon: '⚔️', blurb: 'Up to four of you open the same cases. Highest total takes every skin.' },
+  tourneys: { title: 'Tournaments', icon: '🏆', blurb: "Set a time for a hold 'em tournament or a slots race, with a buy-in pool." },
 };
 
 function openGamePicker() {

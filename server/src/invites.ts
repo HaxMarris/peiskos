@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AppOptions, Handler, Perm, Standing, User } from './app.ts';
 import { newInviteCode } from './auth.ts';
 import type { Db } from './db.ts';
-import { clientIp, HttpError } from './http.ts';
+import { clientIp, HttpError, siteOrigin } from './http.ts';
 
 export interface InvitesContext {
   allowed: (serverId: number, user: User, perm: Perm) => Standing;
@@ -149,8 +149,7 @@ export function invites(ctx: InvitesContext) {
     try {
       checkTries([`invite:${ip}`], 60);
       const p = invitePreview(inviteTarget(code));
-      const secure = req.headers['x-forwarded-proto'] === 'https' || !!(req.socket as { encrypted?: boolean }).encrypted;
-      const base = (opts.publicUrl || `${secure ? 'https' : 'http'}://${String(req.headers.host ?? 'localhost')}`).replace(/\/$/, '');
+      const base = siteOrigin(req, opts.publicUrl);
       const title = p.invitedBy ? `${p.invitedBy} invited you to ${p.name}` : `Join ${p.name} on Peiskos`;
       const about = p.description?.trim() || `${p.members} member${p.members === 1 ? '' : 's'} on Peiskos.`;
       tags = [

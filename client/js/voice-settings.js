@@ -1033,10 +1033,9 @@ function wireVoiceSettings() {
   };
 }
 
+/** Voice and video settings, in the same window as the rest of your settings. */
 function openVoiceSettings() {
-  modal(`${voiceSettings().replace('<h3>Voice and video</h3>', '<h2>Voice and video</h2>')}
-    <div class="modal-row"><button class="btn secondary" data-close>Done</button></div>`, 'sheet');
-  wireVoiceSettings();
+  openAccount('voice');
 }
 
 // Your own theme color, on a color wheel: the angle is the hue, the distance from the middle is

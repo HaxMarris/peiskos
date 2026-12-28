@@ -42,8 +42,10 @@
   #me .bar { height: 9px; }
   #me .row { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
   #me .gear { font-size: 11px; color: #c2b19c; }
-  #toast { left: 50%; top: 24%; transform: translateX(-50%); text-align: center; font: 600 clamp(15px, 2.2vw, 19px)/1.25 'Fraunces', serif; text-shadow: 0 2px 6px #000; width: 80%; opacity: 0; transition: opacity .4s; }
+  #toast { left: 50%; top: 24%; transform: translateX(-50%); text-align: center; font: 600 clamp(15px, 2.2vw, 19px)/1.25 'Fraunces', serif; text-shadow: 0 2px 6px #000; width: auto; max-width: 80%; padding: 6px 16px; border-radius: 12px; background: rgba(18, 12, 8, .62); opacity: 0; transition: opacity .4s; }
   #toast.on { opacity: 1; }
+  /* Touch screens have no keys to press, so the buttons don't name them. */
+  @media (hover: none) and (pointer: coarse) { #bottom button kbd { display: none; } }
   #prompt { left: 50%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-weight: 700; white-space: nowrap; }
   .ov { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 8, 6, .74); z-index: 5; padding: 12px; }
   .box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; max-width: 520px; width: 100%; max-height: 100%; overflow: auto; color: var(--text); }
@@ -73,6 +75,12 @@
     #quest { width: 32%; } #quest h2 { font-size: 11px; } #quest .card { padding: 4px 6px; }
     #toast { top: 40%; } #bottom { left: 0; right: 0; justify-content: center; gap: 4px; } #bottom button { min-width: 52px; padding: 4px 5px; }
     .it { grid-template-columns: 1fr auto; } .it button.alt { grid-row: auto; grid-column: 2; }
+  }
+  /* A phone on its side: the map and the steps left shrink so they clear the buttons along the bottom. */
+  @media (max-height: 500px) and (min-width: 601px) {
+    #mini { width: 88px; height: auto; justify-self: end; }
+    #quest li.done, #quest li small { display: none; }
+    #party { gap: 3px; } #party .card { padding: 3px 6px; }
   }
   @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 </style>
