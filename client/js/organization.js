@@ -657,11 +657,15 @@ async function showAuthInvite() {
     const p = await invitePreview(state.pendingInvite);
     card.innerHTML = inviteCardHtml(p) + '<p class="muted small">Log in or make an account to join.</p>' + desktopAppLink(state.pendingInvite);
     fillInviteTile(card, p);
+    authInviteOk = state.pendingInvite;
   } catch (err) {
     card.innerHTML = `<p class="small">${escapeHtml(authErrorText(err).replace(/\.$/, ''))}. Ask for a new link.</p>`;
     state.pendingInvite = null;
+    authInviteOk = null;
   }
   card.classList.remove('hidden');
+  // A working invite lets them sign up without a signup link, so the form changes to say so.
+  if (authPhase.is('register')) renderAuthMode();
 }
 async function openPendingInvite() {
   const code = state.pendingInvite;

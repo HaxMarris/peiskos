@@ -48,7 +48,7 @@ jobs:
       - name: Start a throwaway server and check its headers
         working-directory: server
         run: |
-          DB_FILE="$RUNNER_TEMP/check.db" PORT=3999 REGISTRATION_CODE=x node --no-warnings src/index.ts &
+          DB_FILE="$RUNNER_TEMP/check.db" PORT=3999 SIGNUP=invite node --no-warnings src/index.ts &
           for i in $(seq 1 50); do curl -sf http://localhost:3999/api/health >/dev/null && break; sleep 0.2; done
           headers=$(curl -sI -H 'x-forwarded-proto: https' http://localhost:3999/)
           echo "$headers"

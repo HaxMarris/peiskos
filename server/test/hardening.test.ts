@@ -8,7 +8,7 @@ import { openDb, tokenHash } from '../src/db.ts';
 import { createApp } from '../src/app.ts';
 
 const db = openDb(':memory:');
-const app = createApp({ db, publicDir: new URL('../../client', import.meta.url).pathname, registrationCode: 'secret-code' });
+const app = createApp({ db, publicDir: new URL('../../client', import.meta.url).pathname });
 let base = '';
 before(async () => {
   await new Promise<void>((r) => app.listen(0, r));
@@ -29,7 +29,7 @@ async function call(path: string, opts: { method?: string; body?: unknown; token
 }
 
 test('wrong passwords lock out the address they came from, not the person', async () => {
-  const reg = await call('/api/register', { body: { username: 'pat', password: 'password1', registrationCode: 'secret-code' } });
+  const reg = await call('/api/register', { body: { username: 'pat', password: 'password1' } });
   assert.equal(reg.status, 200);
   const login = (password: string, ip = '203.0.113.1') =>
     call('/api/login', { body: { username: 'Pat', password }, headers: { 'x-forwarded-for': ip } });
@@ -50,29 +50,22 @@ test('wrong passwords lock out the address they came from, not the person', asyn
 });
 
 test('a good login clears earlier mistakes', async () => {
-  await call('/api/register', { body: { username: 'sky', password: 'password1', registrationCode: 'secret-code' } });
+  await call('/api/register', { body: { username: 'sky', password: 'password1' } });
   const login = (password: string) => call('/api/login', { body: { username: 'sky', password }, headers: { 'x-forwarded-for': '198.51.100.7' } });
   for (let i = 0; i < 9; i++) await login('nope');
   assert.equal((await login('password1')).status, 200);
   for (let i = 0; i < 9; i++) assert.equal((await login('nope')).status, 401);
 });
 
-test('guessing the registration code is limited per address', async () => {
-  const tryCode = (code: string) =>
-    call('/api/register', { body: { username: `x${Math.random().toString(36).slice(2, 8)}`, password: 'password1', registrationCode: code }, headers: { 'x-forwarded-for': '192.0.2.9' } });
-  for (let i = 0; i < 10; i++) assert.equal((await tryCode('guess')).status, 403);
-  assert.equal((await tryCode('secret-code')).status, 429);
-});
-
 test('wrong current passwords are limited too', async () => {
-  const me = (await call('/api/register', { body: { username: 'lee', password: 'password1', registrationCode: 'secret-code' } })).data;
+  const me = (await call('/api/register', { body: { username: 'lee', password: 'password1' } })).data;
   const change = (currentPassword: string) => call('/api/me/password', { body: { currentPassword, newPassword: 'password2' }, token: me.token });
   for (let i = 0; i < 10; i++) assert.equal((await change('nope')).status, 403);
   assert.equal((await change('password1')).status, 429);
 });
 
 test('logins expire after 30 days unused', async () => {
-  const me = (await call('/api/register', { body: { username: 'old', password: 'password1', registrationCode: 'secret-code' } })).data;
+  const me = (await call('/api/register', { body: { username: 'old', password: 'password1' } })).data;
   assert.equal((await call('/api/me', { token: me.token })).status, 200);
   db.prepare('UPDATE sessions SET last_used_at = ? WHERE token = ?').run(Date.now() - 31 * 24 * 60 * 60 * 1000, tokenHash(me.token));
   assert.equal((await call('/api/me', { token: me.token })).status, 401);
@@ -80,7 +73,7 @@ test('logins expire after 30 days unused', async () => {
 });
 
 test('logins are kept as hashes, so a copy of the database can not log anyone in', async () => {
-  const me = (await call('/api/register', { body: { username: 'hashy', password: 'password1', registrationCode: 'secret-code' } })).data;
+  const me = (await call('/api/register', { body: { username: 'hashy', password: 'password1' } })).data;
   assert.equal(db.prepare('SELECT 1 FROM sessions WHERE token = ?').get(me.token), undefined);
   const kept = db.prepare('SELECT s.token FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username = ?').get('hashy') as { token: string };
   assert.equal(kept.token, tokenHash(me.token));

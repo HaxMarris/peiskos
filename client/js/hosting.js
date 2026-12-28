@@ -204,11 +204,10 @@ function adminSignups(pane) {
       <button type="button" class="icon-btn" data-act="delete" title="Delete this link">✕</button>
     </li>`;
   pane.innerHTML = `<h3>Who can sign up</h3>
-    <label class="check"><input type="radio" name="signup-mode" value="links" ${s.mode === 'links' ? 'checked' : ''} /> Only people with a signup link</label>
-    <label class="check"><input type="radio" name="signup-mode" value="code" ${s.mode === 'code' ? 'checked' : ''} ${s.codeSet ? '' : 'disabled'} /> People with the registration code${s.codeSet ? '' : ' (set REGISTRATION_CODE in .env)'}, or a link</label>
+    <label class="check"><input type="radio" name="signup-mode" value="links" ${s.mode === 'links' ? 'checked' : ''} /> Only people with an invite to a hearth or a signup link</label>
     <label class="check"><input type="radio" name="signup-mode" value="open" ${s.mode === 'open' ? 'checked' : ''} /> Anyone who finds this server</label>
     <h3>Signup links</h3>
-    <p class="small muted">Each link is for one person (or a few), and stops working once it's used or runs out, so the registration code never has to be shared.</p>
+    <p class="small muted">For someone who isn't joining a hearth yet. Each link is for one person (or a few), and stops working once it's used or runs out. Anyone in a hearth can also invite people to it, which signs them up too.</p>
     <form id="signup-new" class="signup-new">
       <input id="signup-note" maxlength="60" placeholder="Who it's for (only you see this)" />
       <select id="signup-uses"><option value="1">1 person</option><option value="5">5 people</option><option value="20">20 people</option></select>

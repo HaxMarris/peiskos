@@ -9,7 +9,7 @@ import { createApp } from '../src/app.ts';
 import { caller } from './helpers.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const app = createApp({ db: openDb(':memory:'), publicDir: resolve(here, '../../client'), registrationCode: 'friends' });
+const app = createApp({ db: openDb(':memory:'), publicDir: resolve(here, '../../client') });
 let base = '';
 
 before(async () => {
@@ -43,12 +43,10 @@ function openSocket(token: string) {
 }
 
 test('full chat flow', async () => {
-  // Registration requires the code.
-  assert.equal((await call('/api/register', { body: { username: 'max', password: 'password1' } })).status, 403);
-  const max = (await call('/api/register', { body: { username: 'max', password: 'password1', registrationCode: 'friends' } })).data;
+  const max = (await call('/api/register', { body: { username: 'max', password: 'password1' } })).data;
   assert.ok(max.token);
-  assert.equal((await call('/api/register', { body: { username: 'MAX', password: 'password1', registrationCode: 'friends' } })).status, 409);
-  const sam = (await call('/api/register', { body: { username: 'sam', password: 'password2', registrationCode: 'friends' } })).data;
+  assert.equal((await call('/api/register', { body: { username: 'MAX', password: 'password1' } })).status, 409);
+  const sam = (await call('/api/register', { body: { username: 'sam', password: 'password2' } })).data;
 
   // Login.
   assert.equal((await call('/api/login', { body: { username: 'max', password: 'nope' } })).status, 401);

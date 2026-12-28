@@ -10,7 +10,7 @@ import { s3FromEnv } from './s3.ts';
 import { parseCertList } from './app-links.ts';
 
 // The values .env.example comes with are public, so they're never accepted as real ones.
-const EXAMPLES: Record<string, string> = { REGISTRATION_CODE: 'change-me', LIVEKIT_API_SECRET: 'paste-a-long-random-secret-here' };
+const EXAMPLES: Record<string, string> = { LIVEKIT_API_SECRET: 'paste-a-long-random-secret-here' };
 const unchanged = Object.keys(EXAMPLES).filter((k) => process.env[k]?.trim() === EXAMPLES[k]);
 if (unchanged.length) {
   console.error(`Peiskos didn't start: ${unchanged.join(' and ')} in .env still ${unchanged.length > 1 ? 'have their example values' : 'has its example value'} from .env.example, which anyone can read.`);
@@ -21,6 +21,7 @@ if (unchanged.length) {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 3000);
+const inviteOnly = process.env.SIGNUP ? process.env.SIGNUP === 'invite' : !!process.env.REGISTRATION_CODE;
 const dbFile = process.env.DB_FILE ?? resolve(here, '../data/chat.db');
 
 // A backup chosen to restore (on the admin page, or with restore.ts) replaces the database now.
@@ -59,7 +60,9 @@ const app = createApp({
   db,
   restored,
   publicDir: resolve(process.env.PUBLIC_DIR ?? resolve(here, '../../client')),
-  registrationCode: process.env.REGISTRATION_CODE || undefined,
+  // SIGNUP=invite: new people need a hearth invite or a signup link. A server set up with the old
+  // registration code has REGISTRATION_CODE instead, which now means the same.
+  inviteOnly: inviteOnly,
   uploadDir,
   hosting: {
     dbFile,
@@ -132,8 +135,8 @@ app.listen(port, () => {
   console.log(`Database: ${dbFile}`);
   console.log(backupKeep > 0 ? `Daily backups: ${backupDir} (keeping ${backupKeep})` : 'Daily backups are off.');
   if (backupKeep > 0) console.log(offsite ? `Off-site copies: ${offsite.bucket}` : 'Off-site copies are off (set the BACKUP_S3_ settings to turn them on).');
-  if (!process.env.REGISTRATION_CODE)
-    console.log('Warning: REGISTRATION_CODE is not set, so anyone who can reach this server can sign up.');
+  if (!inviteOnly)
+    console.log('Warning: SIGNUP is not set to invite, so anyone who can reach this server can sign up (unless the admin page says otherwise).');
   if (!process.env.KLIPY_API_KEY) console.log('The GIF picker is off (set KLIPY_API_KEY to turn it on).');
   if (!process.env.SMTP_URL) console.log("Email is off, so people can't reset a forgotten password themselves (set SMTP_URL to turn it on).");
   if (process.env.LIVEKIT_API_KEY && process.env.TAPES !== 'off' && !tapesOn) console.log("Clips at the fire are off: install ffmpeg to turn them on.");
