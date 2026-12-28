@@ -724,7 +724,8 @@ label.check input { width: auto; }
 .pending-meta { font-size: 12px; color: var(--muted); flex: none; }
 .pending .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--moss); transition: width .15s; }
 .pending.failed { border-color: var(--berry); }
-.pending.failed .pending-meta { color: var(--berry); }
+.pending.failed { flex-wrap: wrap; }
+.pending.failed .pending-meta { order: 1; flex: 1 1 100%; color: var(--berry); overflow-wrap: anywhere; }
 .pending-remove { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-size: 16px; line-height: 1; }
 .pending-remove:hover { background: var(--berry); color: #fff; }
 .file-icon { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
@@ -920,6 +921,20 @@ button.seat-face { cursor: pointer; }
 .seat-status { font-size: 12px; font-weight: 700; color: var(--muted); min-height: 1em; }
 .seat-status:empty { display: none; }
 .seat-status.talking { color: var(--moss); font-weight: 800; }
+/* One red in light and dark: white on it reads over every backdrop. */
+.seat .seat-status.hushed { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; padding: 2px 9px 2px 7px; border-radius: 999px; background: #b8352b; color: #fff; font-size: 13px; font-weight: 800; text-shadow: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 6px rgba(0, 0, 0, .35); }
+.seat-status.hushed .muted-icon { width: 15px; height: 15px; fill: currentColor; }
+/* A phone's circle, or a crowded one, has no room for a pill under each seat: there a round badge on
+   the face stands in, which neighbours and the chat bar can't cover. The words stay for screen readers. */
+.seat-hush { position: absolute; left: -4px; bottom: -2px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; background: #b8352b; color: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .35); pointer-events: none; display: grid; place-items: center; }
+.seat-hush svg.muted-icon { width: 15px; height: 15px; fill: currentColor; }
+@media (min-width: 761px) { .fire-ring:not(.crowded) .seat-hush { display: none; } }
+@media (max-width: 760px) {
+  .fire-ring.crowded .seat-hush { width: 19px; height: 19px; left: -5px; }
+  .fire-ring.crowded .seat-hush svg.muted-icon { width: 12px; height: 12px; }
+}
+.fire-ring.crowded .seat .seat-status.hushed { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; padding: 0; }
+@media (max-width: 760px) { .seat .seat-status.hushed { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; padding: 0; } }
 .seat-watch { display: flex; white-space: nowrap; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-lg); background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 800; }
 .seat-watch:hover { background: var(--accent-hover); }
 .seat-watch svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
@@ -1478,6 +1493,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .game-loading b { font-family: var(--font-head); font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
 .game-loading-bar { width: 120px; height: 3px; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / .12); }
 .game-loading-bar::after { content: ''; display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--ember); animation: game-loading-bar 1.1s ease-in-out infinite; }
+.game-loading p { margin: 0; padding: 0 24px; text-align: center; }
 @keyframes game-loading-bar { from { translate: -100% 0; } to { translate: 250% 0; } }
 .fishing-iframe { background: var(--bg); }
 .game-panel { flex: none; display: flex; align-items: center; gap: 12px; width: min(640px, calc(100% - 24px)); align-self: center; margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); }
@@ -1865,7 +1881,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 
 .offline-bar { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: var(--radius-md); background: var(--text-strong); color: var(--bg); font-size: 13px; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); text-align: center; }
 .conn-bar { display: flex; align-items: center; gap: 12px; }
-.conn-bar .link-btn { color: inherit; text-decoration: underline; font-weight: 700; }
+.conn-bar .link-btn { flex: none; white-space: nowrap; color: inherit; text-decoration: underline; font-weight: 700; }
 .outbox { margin: 0 0 6px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
 .outbox-head { color: var(--muted); font-weight: 700; margin-bottom: 4px; }
 .outbox-row { display: flex; align-items: center; gap: 8px; }
@@ -2698,7 +2714,7 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 /* A backdrop in daylight can be bright (snow, pale sand), so names there go dark with a pale halo.
    backdrops-live.js sets data-day from the time of day; at night they stay light. */
 .fire-ring-wrap[data-day] .seat { --text-strong: #1f1813; --muted: #4a3d33; --moss: #9a4517; }
-.fire-ring-wrap[data-day] .seat :is(.seat-name, .seat-status) { text-shadow: 0 0 3px rgba(255, 255, 255, .9), 0 0 8px rgba(255, 255, 255, .7); }
+.fire-ring-wrap[data-day] .seat :is(.seat-name, .seat-status:not(.hushed)) { text-shadow: 0 0 3px rgba(255, 255, 255, .9), 0 0 8px rgba(255, 255, 255, .7); }
 .fire-ring.at-table .seat[data-row="back"] .seat-art { display: none; }
 .fire-ring-wrap .bd-stage { scale: 1.3; transform-origin: 50% 100%; }
 .seat-pick-art svg { width: 100%; height: 100%; overflow: visible; }

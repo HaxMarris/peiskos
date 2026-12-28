@@ -268,17 +268,30 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMeMen
 
 // A short drop goes unnoticed; one that lasts a few seconds gets a strip at the top.
 let connBarTimer = null;
+let connHintTimer = null;
 function setConnected(ok, text) {
   $('#conn-status').classList.toggle('ok', ok);
   $('#conn-status').textContent = text;
   $('#me-btn').classList.toggle('offline', !ok);
   if (ok || text !== 'Reconnecting…') {
     clearTimeout(connBarTimer);
-    connBarTimer = null;
+    clearTimeout(connHintTimer);
+    connBarTimer = connHintTimer = null;
+    $('#conn-text').textContent = 'Reconnecting…';
     return $('#conn-bar').classList.add('hidden');
   }
   // Each failed retry lands here again; the first one starts the clock.
   connBarTimer ??= setTimeout(() => $('#conn-bar').classList.toggle('hidden', !state.token || offline), 3000);
+  connHintTimer ??= setTimeout(explainNoConnection, 60000);
+}
+
+// A minute in, with the server answering everything else, something is stopping the live connection.
+async function explainNoConnection() {
+  const timer = connHintTimer;
+  const up = await fetch(state.serverUrl + '/api/config', { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);
+  if (connHintTimer !== timer) return; // connected again while asking
+  if (up) $('#conn-text').textContent = 'Still reconnecting. A VPN, antivirus or this network may be blocking it.';
+  else connHintTimer = null; // the server's down or you're offline: ask again later
 }
 $('#conn-retry').onclick = () => { clearTimeout(wsTimer); connect(); };
 

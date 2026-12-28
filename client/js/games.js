@@ -226,6 +226,14 @@ function coverFrame(box, frame, icon) {
   cover.innerHTML = `<span class="game-loading-icon" aria-hidden="true">${icon}</span><b>${escapeHtml(frame.title)}</b><span class="sr-only">Loading</span><span class="game-loading-bar" aria-hidden="true"></span>`;
   frame.classList.add('arriving');
   box.replaceChildren(frame, cover);
+  // A page that's blocked or lost on the way never says it's ready.
+  setTimeout(() => {
+    if (!cover.isConnected || cover.classList.contains('gone')) return;
+    cover.querySelector('.game-loading-bar').remove();
+    cover.querySelector('.sr-only').remove();
+    cover.insertAdjacentHTML('beforeend', `<p role="alert">It isn't loading. Check your connection, ad blocker or antivirus.</p><button type="button" class="btn">Try again</button>`);
+    cover.querySelector('button').onclick = () => coverFrame(box, frame, icon); // putting the frame back loads it again
+  }, 15000);
 }
 function uncoverFrame(frame) {
   frame.classList.remove('arriving');

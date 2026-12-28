@@ -173,9 +173,10 @@ const micPermission = () => Promise.resolve()
   .then(() => navigator.permissions.query({ name: 'microphone' }))
   .then((p) => p.state, () => null);
 /** What to do about it: the website has its own switch by the address, the apps only the system's. */
-const micBlockedText = () => `Peiskos isn't allowed to use your mic. ${window.burrowDesktop || isPhoneApp
+const deviceBlockedText = (use, allow) => `Peiskos isn't allowed to use your ${use}. ${window.burrowDesktop || isPhoneApp
   ? 'Allow it in your system settings.'
-  : "Click the icon left of the web address and allow the microphone, or check your system's privacy settings."}`;
+  : `Click the icon left of the web address and allow the ${allow}, or check your system's privacy settings.`}`;
+const micBlockedText = () => deviceBlockedText('mic', 'microphone');
 
 /** The device you picked: by its id, or by its name, since some browsers change ids between visits. */
 async function deviceIdFor(kind) {

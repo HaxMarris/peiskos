@@ -547,11 +547,18 @@ const shareButtonHtml = (id) => (canShareLinks ? `<button type="button" class="b
 function shareButton(btn, s, link) {
   if (!btn) return;
   btn.onclick = () => navigator.share({ title: `Join ${s.name} on Peiskos`, text: `Join ${s.name} on Peiskos`, url: link })
-    .catch((err) => { if (err?.name !== 'AbortError') navigator.clipboard?.writeText(link).then(() => toast('Link copied')); });
+    .catch((err) => { if (err?.name !== 'AbortError') copied(link).then((ok) => ok && toast('Link copied')); });
 }
 function copyButton(btn, text) {
-  btn.onclick = () => { navigator.clipboard?.writeText(text).catch(() => {}); btn.textContent = 'Copied!'; setTimeout(() => (btn.textContent = 'Copy'), 1500); };
+  btn.onclick = async () => {
+    if (!(await copied(text))) return;
+    btn.textContent = 'Copied!';
+    setTimeout(() => (btn.textContent = 'Copy'), 1500);
+  };
 }
+/** Puts text on the clipboard, or says it couldn't. */
+const copied = (text) => Promise.resolve().then(() => navigator.clipboard.writeText(text))
+  .then(() => true, () => { notice("Couldn't copy. Select it and copy it yourself."); return false; });
 
 function openInvites(serverId) {
   const s = state.servers.get(serverId);

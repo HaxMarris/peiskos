@@ -877,10 +877,23 @@ function renderFire() {
     const from = visitorTag(id);
     if (from) seat.el.querySelector('.seat-name').append(' ', from);
     const v = me ? 1 : volumeFor(id);
-    const statusText = modMuted ? 'Muted by a moderator' : deafened ? 'Deafened' : muted ? 'Muted' : speaking ? 'Talking' : camTrack ? 'Camera on' : v !== 1 ? `${Math.round(v * 100)}% volume` : isFishing(id) ? 'Fishing' : '';
+    const statusText = modMuted ? 'Mod muted' : deafened ? 'Deafened' : muted ? 'Muted' : speaking ? 'Talking' : camTrack ? 'Camera on' : v !== 1 ? `${Math.round(v * 100)}% volume` : isFishing(id) ? 'Fishing' : '';
     const statusEl = seat.el.querySelector('.seat-status');
     statusEl.textContent = statusText;
-    statusEl.className = 'seat-status' + (speaking ? ' talking' : '');
+    // The pill has to stay on one line under a narrow seat, so the long wording is its tooltip.
+    statusEl.title = modMuted ? 'Muted by a moderator' : '';
+    // Muted or deafened gets the sidebar's icon on a red pill, so it's seen over any backdrop.
+    const hushed = modMuted ? SERVER_MUTED_ICON : deafened ? DEAFENED_ICON : muted ? MUTED_ICON : '';
+    if (hushed) {
+      statusEl.insertAdjacentHTML('afterbegin', hushed);
+      // The words beside it already say so; a screen reader shouldn't hear it twice.
+      statusEl.firstElementChild.setAttribute('aria-hidden', 'true');
+    }
+    statusEl.className = 'seat-status' + (speaking ? ' talking' : '') + (hushed ? ' hushed' : '');
+    // A phone or a crowded circle has no room for a pill under each seat, so there the icon sits on
+    // the face (style.css shows one or the other).
+    wrap.querySelector('.seat-hush')?.remove();
+    if (hushed) wrap.insertAdjacentHTML('beforeend', `<span class="seat-hush" aria-hidden="true">${hushed}</span>`);
     let watch = seat.el.querySelector('.seat-watch');
     if (sharing?.screen && !watch) {
       watch = document.createElement('button');
@@ -1091,6 +1104,12 @@ const volumeControls = () => [...[...tiles.values()].map((t) => t.audio), popWin
 
 // The desktop app can't show the browser's screen picker, so it asks us to show one.
 window.burrowDesktop?.onPickScreen((sources) => {
+  // Nothing to pick from: the computer wouldn't let Peiskos look at the screen.
+  if (!sources.length) {
+    return notice(window.burrowDesktop.platform === 'darwin'
+      ? "Peiskos can't see your screen. Allow it in System Settings › Privacy & Security › Screen & System Audio Recording, then restart Peiskos."
+      : "Peiskos can't see your screen. Check your system's screen recording settings, then try again.");
+  }
   let picked = false;
   modal(`<h2>Share your screen</h2>
     <p class="muted small">Pick a whole screen or one window.${window.burrowDesktop.appAudio ? ' A window shares only its own sound.' : ''}</p>
