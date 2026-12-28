@@ -408,7 +408,7 @@ function drawChannels() {
     const joined = state.voice?.channelId === c.id;
     const ids = c.voiceUsers ?? [];
     const on = liveEventAt(s, c.id);
-    li.className = (i === 0 ? 'fire-card' : 'voice-room') + (joined ? ' joined' : '') + (on ? ' event-on' : '');
+    li.className = (i === 0 ? `fire-card${ids.length ? ' lit' : ''}` : 'voice-room') + (joined ? ' joined' : '') + (on ? ' event-on' : '');
     const streamer = ids.find((id) => state.voice?.channelId === c.id && state.sharing.get(id)?.screen);
     const seats = c.userLimit ? ` of ${c.userLimit} seats` : ' gathered';
     const sub = !ids.length ? (c.userLimit ? `${c.userLimit} seats, all open` : 'Nobody here yet')
