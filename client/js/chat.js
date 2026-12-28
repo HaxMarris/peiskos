@@ -718,6 +718,7 @@ function modal(html, kind = '') {
   const closing = onModalClose;
   onModalClose = null;
   closing?.();
+  const wasOpen = !$('#modal').classList.contains('hidden');
   // A person's card or another sheet leaves any settings page behind.
   if (/\bsheet\b/.test(kind)) settingsFrame = null;
   if (settingsFrame) {
@@ -735,14 +736,24 @@ function modal(html, kind = '') {
   $('#modal-card').querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeModal));
   if (settingsFrame) { wireSettingsFrame(); addSettingsSearch(); }
   // Screen readers name the dialog by its heading.
-  $('#modal').setAttribute('aria-label', $('#modal-card').querySelector('h2')?.textContent.trim() || 'Dialog');
+  const name = $('#modal-card').querySelector('h2')?.textContent.trim() || 'Dialog';
+  $('#modal').setAttribute('aria-label', name);
+  // The card is one element for every dialog, so it keeps the last one's scroll. A new dialog
+  // starts at the top; one redrawn after a press (buying a pet, say) stays where it was.
+  const key = `${name}|${kind}|${settingsFrame?.active ?? ''}`;
+  if (!wasOpen || key !== modalKey) $('#modal-card').scrollTop = 0;
+  modalKey = key;
   // Focus moves into the dialog: its first field you can see (a hidden picture upload doesn't
-  // count), or else its close button, so keyboards and screen readers start inside it.
+  // count), or else its close button, so keyboards and screen readers start inside it. A field
+  // further down than the dialog shows is left alone, so the dialog doesn't open part way down.
   const scope = settingsFrame ? $('#modal-card .settings-pane') : $('#modal-card');
   const field = [...scope.querySelectorAll('input, select, textarea')].find((el) => el.type !== 'file' && !el.disabled && el.getClientRects().length);
-  (field ?? $('#modal-card .modal-x'))?.focus();
+  const card = $('#modal-card').getBoundingClientRect();
+  const inView = field && field.getBoundingClientRect().bottom <= card.bottom;
+  (inView ? field : $('#modal-card .modal-x'))?.focus({ preventScroll: true });
 }
 let modalOpener = null;
+let modalKey = '';
 function resetSheet() {
   $('#modal').classList.remove('sheet-closing');
   $('#modal').style.removeProperty('--sheet-drag');

@@ -603,7 +603,9 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   background: radial-gradient(ellipse at 50% 10%, #2a8c63, var(--felt) 50%, var(--felt-dark));
   box-shadow: inset 0 0 50px rgba(0, 0, 0, .45), 0 0 0 3px var(--rail-light), 0 18px 40px rgba(40, 20, 8, .3); }
 .ld-open { text-align: center; padding: 28px 22px; }
-.ld-open h3 { font-family: var(--font-head); font-size: 28px; margin: 0 0 8px; }
+/* Headings and quiet text are the felt's own pale colour, not the page's dark ink. */
+.ld-open h3 { color: inherit; font-family: var(--font-head); font-size: 28px; margin: 0 0 8px; }
+.ld-felt .muted { color: inherit; opacity: .85; }
 .ld-open p { max-width: 52ch; margin: 0 auto; line-height: 1.5; }
 .ld-banner { font-family: var(--font-head); font-size: 26px; color: var(--accent-text); }
 .ld-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
