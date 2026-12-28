@@ -8,62 +8,52 @@
 const FIRE_GAMES = {
   melonbomber: {
     title: 'Melon Bomber',
-    icon: '🍉',
     maxPlayers: 4,
     blurb: 'Drop melons, break crates, grab power-ups and be the last melon standing. Two to four players; bots fill in if you play alone.',
   },
   stockpile: {
     title: 'Stockpile',
-    icon: '🃏',
     maxPlayers: 8,
     blurb: 'Build the piles from 1 to 12 and be the first to empty your stockpile. Wilds are anything. Two to eight players.',
   },
   sketchguess: {
     title: 'Sketch & Guess',
-    icon: '✏️',
     maxPlayers: 12,
     blurb: 'Take turns drawing a word while everyone else races to guess it. Two to twelve players.',
   },
   trivia: {
     title: 'Fireside Trivia',
-    icon: '❓',
     maxPlayers: 12,
     blurb: 'Thousands of questions in two dozen categories, plus your hearth\'s own. Faster right answers score more.',
   },
   oddoneout: {
     title: 'Odd One Out',
-    icon: '🕵️',
     maxPlayers: 12,
     blurb: 'Everyone gets the same secret word except one of you. Give one-word clues, then vote on who has the other word. Three to twelve players.',
   },
   samepage: {
     title: 'Same Page',
-    icon: '📖',
     maxPlayers: 12,
     blurb: 'Everyone answers the same prompt in secret. Score a point for every friend who wrote what you wrote. Two to twelve players.',
   },
   smokesignals: {
     title: 'Smoke Signals',
-    icon: '💨',
     maxPlayers: 12,
     blurb: 'Write something to draw, then pass the sketchbooks round: draw what you\'re given, guess what you see. Turn the pages together at the end. Three to twelve players.',
   },
   sketchpad: {
     title: 'Sketchpad',
-    icon: '🎨',
     maxPlayers: 16,
     blurb: 'One big page everyone at the fire draws on together. Save it as a picture when you\'re done.',
   },
   ashwood: {
     title: 'Ashwood',
-    icon: '🌲',
     maxPlayers: 4,
     blurb: 'Take the trail out of camp together: relight the waystones, find the lantern and face the Hush Warden. Your gear is kept between games. One to four players, with computer friends if you like.',
   },
   // Plays the games friends make (made-games.js); it's listed under "Made in this hearth", not here.
   maker: {
     title: 'Made game',
-    icon: '🧩',
     maxPlayers: 12,
     blurb: '',
     made: true,
@@ -103,21 +93,22 @@ const inFireGame = () => !!fireGame?.game?.players.includes(state.me?.id);
 const gamePlayers = (g) => g.players.map((id) => ({ id, name: nameOf(id, 'Player') }));
 /** What a running game is called and shown with: a made game goes by its own name. */
 const gameTitle = (g) => (g.made ? g.made.title : FIRE_GAMES[g.name]?.title ?? 'A game');
-const gameIcon = (g) => (g.made ? MADE_ICONS[g.made.kind] ?? '🧩' : FIRE_GAMES[g.name]?.icon ?? '🎲');
+/** Its picture: each game's is named after it. */
+const gameIcon = (g) => (g.made ? madeIcon(g.made.kind) : paintedIcon(FIRE_GAMES[g.name] ? g.name : 'craps'));
 
 // The casino's games (casino.js) sit in their own part of the picker: play chips, not a match.
 const CASINO_GAMES = {
-  poker: { title: "Texas hold 'em", icon: '♠️', blurb: "The fire's own table: up to eight players, blinds 10/20." },
-  blackjack: { title: 'Blackjack', icon: '🂡', blurb: 'You against the dealer. Blackjack pays 3 to 2.' },
-  slots: { title: 'Slots', icon: '🎰', blurb: 'Five reels, ten lines. Three flames pays 500 times.' },
-  roulette: { title: 'Roulette', icon: '🎡', blurb: "One wheel for the whole fire, one zero. A single number pays 35 to 1." },
-  craps: { title: 'Craps', icon: '🎲', blurb: 'One table for the whole fire. Bet the pass line and take turns with the dice.' },
-  liars: { title: "Liar's dice", icon: '🤥', blurb: 'Two to four players bluff about the dice under their cups. Last one with dice takes the pot.' },
-  plinko: { title: 'Plinko', icon: '🔻', blurb: 'Drop a ball through twelve rows of pegs. The edges pay most.' },
-  mines: { title: 'Mines', icon: '💣', blurb: 'Turn tiles over and cash out before you hit a mine.' },
-  cases: { title: 'Cases', icon: '🎁', blurb: 'Open cases for made-up weapon skins, then keep them or sell them back.' },
-  battles: { title: 'Case battles', icon: '⚔️', blurb: 'Up to four of you open the same cases. Highest total takes every skin.' },
-  tourneys: { title: 'Tournaments', icon: '🏆', blurb: "Set a time for a hold 'em tournament or a slots race, with a buy-in pool." },
+  poker: { title: "Texas hold 'em", blurb: "The fire's own table: up to eight players, blinds 10/20." },
+  blackjack: { title: 'Blackjack', blurb: 'You against the dealer. Blackjack pays 3 to 2.' },
+  slots: { title: 'Slots', blurb: 'Five reels, ten lines. Three flames pays 500 times.' },
+  roulette: { title: 'Roulette', blurb: "One wheel for the whole fire, one zero. A single number pays 35 to 1." },
+  craps: { title: 'Craps', blurb: 'One table for the whole fire. Bet the pass line and take turns with the dice.' },
+  liars: { title: "Liar's dice", blurb: 'Two to four players bluff about the dice under their cups. Last one with dice takes the pot.' },
+  plinko: { title: 'Plinko', blurb: 'Drop a ball through twelve rows of pegs. The edges pay most.' },
+  mines: { title: 'Mines', blurb: 'Turn tiles over and cash out before you hit a mine.' },
+  cases: { title: 'Cases', blurb: 'Open cases for made-up weapon skins, then keep them or sell them back.' },
+  battles: { title: 'Case battles', blurb: 'Up to four of you open the same cases. Highest total takes every skin.' },
+  tourneys: { title: 'Tournaments', blurb: "Set a time for a hold 'em tournament or a slots race, with a buy-in pool." },
 };
 
 function openGamePicker() {
@@ -134,7 +125,7 @@ function openGamePicker() {
   modal(`<h2>Play a game together</h2>
     <div class="game-picks">${running || Object.entries(FIRE_GAMES).filter(([, f]) => !f.made).map(([name, f]) => `
       <button type="button" class="game-pick" data-game="${name}">
-        <span class="game-pick-icon" aria-hidden="true">${f.icon}</span>
+        <span class="game-pick-icon" aria-hidden="true">${paintedIcon(name)}</span>
         <span class="game-pick-text"><b>${f.title}</b><span class="small muted">${f.blurb}</span></span>
         <span class="btn">Start</span>
       </button>`).join('')}
@@ -143,7 +134,7 @@ function openGamePicker() {
     <h3 class="game-picks-head">Fishing</h3>
     <div class="game-picks">
       <button type="button" class="game-pick" data-fishing>
-        <span class="game-pick-icon" aria-hidden="true">🎣</span>
+        <span class="game-pick-icon" aria-hidden="true">${paintedIcon('fishing')}</span>
         <span class="game-pick-text"><b>Fireside Angler</b><span class="small muted">${anglersText ? `${escapeHtml(anglersText)}. ` : ''}Fish eleven waters, find hats in treasure chests, and leave idle rods out while you're away. Each friend fishing the same water adds 5% to your catches.</span></span>
         <span class="btn">Fish</span>
       </button>
@@ -152,7 +143,7 @@ function openGamePicker() {
     <p class="small muted">Play chips only. Everyone gets 10,000 to start, and more for free every day.</p>
     <div class="game-picks casino-picks">${Object.entries(CASINO_GAMES).map(([tab, c]) => `
       <button type="button" class="game-pick" data-casino="${tab}">
-        <span class="game-pick-icon" aria-hidden="true">${c.icon}</span>
+        <span class="game-pick-icon" aria-hidden="true">${paintedIcon(tab)}</span>
         <span class="game-pick-text"><b>${c.title}</b><span class="small muted">${c.blurb}</span></span>
       </button>`).join('')}
     </div>`);
@@ -351,7 +342,7 @@ function renderGamePanel() {
   if (!g) return;
   const max = gameMax(g.name);
   const playing = inFireGame();
-  $('#game-panel-icon').textContent = gameIcon(g);
+  $('#game-panel-icon').innerHTML = gameIcon(g);
   $('#game-panel-title').textContent = gameTitle(g);
   $('#game-panel-sub').textContent = `Started by ${g.hostId === state.me.id ? 'you' : nameOf(g.hostId)} · ${g.players.length} of ${max} playing`;
   const open = $('#game-panel-open');

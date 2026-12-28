@@ -96,7 +96,7 @@ function battleCard(b) {
   const seat = (s, i) => {
     if (s) {
       const remove = mine && !b.started && s.userId !== state.me.id ? `<button type="button" class="seat-x" data-battle-kick="${i}" aria-label="Remove">×</button>` : '';
-      return `<span class="b-seat ${s.bot ? 'bot' : ''}">${s.bot ? '<span class="bot-face" aria-hidden="true">🤖</span>' : `<span class="avatar b-av" data-avatar="${s.userId}"></span>`}<span>${escapeHtml(seatName(s))}</span>${remove}</span>`;
+      return `<span class="b-seat ${s.bot ? 'bot' : ''}">${s.bot ? '<span class="bot-face" aria-hidden="true">' + paintedIcon('bot') + '</span>' : `<span class="avatar b-av" data-avatar="${s.userId}"></span>`}<span>${escapeHtml(seatName(s))}</span>${remove}</span>`;
     }
     if (b.started) return '';
     return `<span class="b-seat open">
@@ -281,7 +281,7 @@ function drawBattle(b, shown) {
     const last = shown > 0 ? s.rolls[shown - 1] : null;
     const won = done && b.winners.includes(i);
     return `<div class="b-col ${done ? (won ? 'won' : 'lost') : ''}" data-col="${i}">
-      <div class="b-who">${s.bot ? '<span class="bot-face" aria-hidden="true">🤖</span>' : `<span class="avatar b-av" data-avatar="${s.userId}"></span>`}<b>${escapeHtml(seatName(s))}</b></div>
+      <div class="b-who">${s.bot ? '<span class="bot-face" aria-hidden="true">' + paintedIcon('bot') + '</span>' : `<span class="avatar b-av" data-avatar="${s.userId}"></span>`}<b>${escapeHtml(seatName(s))}</b></div>
       <div class="b-total"><span class="chip-icon sm" aria-hidden="true"></span>${chipsText(totals[i])}</div>
       <div class="vreel"><div class="vstrip">${last ? itemTile(skinById(last.skinId), floatLine(last.float), { float: last.float }) : ''}</div><span class="vmarker" aria-hidden="true"></span></div>
       ${done ? `<div class="b-result">${won ? (s.bot ? 'Winner' : `Won ${chipsText(b.won[i] ?? 0)}`) : 'Lost'}</div>` : ''}

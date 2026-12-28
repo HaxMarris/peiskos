@@ -412,7 +412,7 @@ function renderList(m) {
   const box = document.createElement('div');
   box.className = 'poll shared-list';
   box.innerHTML = `<div class="poll-q"></div><div class="muted small">${l.items.length ? `${done} of ${l.items.length} done` : 'Nothing on it yet'}</div><ul class="list-items"></ul>`;
-  box.querySelector('.poll-q').textContent = `☑ ${l.title}`;
+  box.querySelector('.poll-q').innerHTML = `${paintedIcon('list')} ${escapeHtml(l.title)}`;
   const ul = box.querySelector('ul');
   for (const it of l.items) {
     const li = document.createElement('li');
@@ -500,7 +500,7 @@ function renderPlan(m) {
   const box = document.createElement('div');
   box.className = 'poll plan' + (p.closed ? ' closed' : '');
   box.innerHTML = `<div class="poll-q"></div><div class="muted small">${p.eventId ? "It's on" : p.closed ? 'Closed' : 'Tick every time you can make'}</div>`;
-  box.querySelector('.poll-q').textContent = `📅 ${p.question}`;
+  box.querySelector('.poll-q').innerHTML = `${paintedIcon('calendar')} ${escapeHtml(p.question)}`;
   const canPick = !p.eventId && (m.authorId === state.me.id || (server && can(server, 'messages')));
   p.options.forEach((o, i) => {
     const row = document.createElement('div');

@@ -103,7 +103,7 @@ function renderOverlay() {
     ul.style.width = '100%';
     [...v.scores].sort((a, b) => b[1] - a[1]).forEach(([id, pts], i) => {
       const li = el('li', id === Peiskos.me.id ? 'me' : '');
-      li.append(el('span', '', `${['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`} ${nameOf(id)}`), el('b', '', String(pts)));
+      li.append(placeOf(i, id, true), el('b', '', String(pts)));
       ul.append(li);
     });
     panel.append(ul);

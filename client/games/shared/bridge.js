@@ -87,6 +87,18 @@ function nameOf(id) {
   for (const p of Peiskos.players) seenNames.set(p.id, p.name);
   return String(seenNames.get(id) ?? 'Someone').slice(0, 24);
 }
+/** A line of a score list: a painted medal for the first three once it's over, a number for the rest. */
+function placeOf(i, id, final) {
+  const line = el('span');
+  if (final && i < 3) {
+    const medal = el('img', 'medal');
+    medal.src = `../../art/icon/medal-${i + 1}.webp`;
+    medal.alt = `${i + 1}.`;
+    line.append(medal, ' ');
+  } else if (final) line.append(`${i + 1}. `);
+  line.append(nameOf(id));
+  return line;
+}
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;

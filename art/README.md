@@ -1,6 +1,6 @@
 # The paintings
 
-The fire backgrounds, the fire, the seats and the login picture are WebP files in `client/art/`. The
+The fire backgrounds, the fire, the seats, the icons and the login picture are WebP files in `client/art/`. The
 scripts here paint them, stroke by stroke, on a canvas in Chromium. The app only shows the pictures, so
 nothing here runs in it.
 
@@ -13,6 +13,7 @@ node art/paint.mjs fire/fjord seat- # only the pictures whose names start with t
 - `painter.js`: the brush: strokes, clouds, stars, grass, trees.
 - `scenes.js`: the nine backgrounds. Each is painted by day and by night, wide and tall.
 - `drawings.js`: line drawings of the logs, stones, seats and card table.
+- `icons.js`: line drawings of the small icons (`client/art/icon`) used for games, "By the fire" and signs.
 - `pieces.js`: paints those drawings, the flame, the moon and the login picture, and lists every file.
 
 The place where the fire stands in each background is in `SHAPES` (`pieces.js`) and `BACKDROP_SHAPES`

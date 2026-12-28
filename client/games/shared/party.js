@@ -19,7 +19,7 @@ function scoreList(scores, final) {
   // Someone who has left isn't listed.
   scores.filter(([id]) => Peiskos.players.some((p) => p.id === id)).sort((a, b) => b[1] - a[1]).forEach(([id, pts], i) => {
     const li = el('li', id === Peiskos.me.id ? 'me' : '');
-    li.append(el('span', '', `${final ? (['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`) + ' ' : ''}${nameOf(id)}`), el('b', '', String(pts)));
+    li.append(placeOf(i, id, final), el('b', '', String(pts)));
     ul.append(li);
   });
   return ul;

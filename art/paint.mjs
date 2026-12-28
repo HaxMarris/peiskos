@@ -13,7 +13,7 @@ const { chromium } = createRequire(join(here, '../e2e/x.js'))('playwright');
 const out = join(here, '../client/art');
 const only = process.argv.slice(2);
 const mix = readFileSync(join(here, '../client/js/daylight.js'), 'utf8').replace("'use strict';", ''); // dlMix
-const code = [mix, ...['painter.js', 'scenes.js', 'drawings.js', 'pieces.js'].map((f) => readFileSync(join(here, f), 'utf8'))].join('\n');
+const code = [mix, ...['painter.js', 'scenes.js', 'drawings.js', 'icons.js', 'pieces.js'].map((f) => readFileSync(join(here, f), 'utf8'))].join('\n');
 
 const browser = await chromium.launch();
 const open = async () => {

@@ -965,7 +965,7 @@ function renderStreak(pop) {
   const el = $('streak');
   el.hidden = (S.streak || 0) < 2 || G.mode === 'map';
   if (el.hidden) return;
-  el.textContent = `🔥 ${S.streak} perfect in a row`;
+  el.innerHTML = `<img src="../../art/icon/fire-classic.webp" alt=""> ${S.streak} perfect in a row`;
   if (pop) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 }
 function setHint(t, bite) { const h = $('hint'); h.textContent = t; h.className = 'hint' + (bite ? ' bite' : ''); }

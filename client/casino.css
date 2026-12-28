@@ -856,7 +856,7 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
 .b-seat.open { padding: 3px; gap: 4px; border: 1px dashed var(--line); background: none; }
 .b-seat.open .muted { padding: 0 8px; font-weight: 600; }
 .b-av { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; background-size: cover; background-position: center; }
-.bot-face { width: 28px; height: 28px; display: grid; place-items: center; font-size: 17px; border-radius: 50%; background: var(--line); }
+.bot-face { width: 28px; height: 28px; display: grid; place-items: center; font-size: 24px; border-radius: 50%; background: var(--line); }
 .seat-x { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
 .vs { font-weight: 900; font-size: 13px; color: var(--accent); letter-spacing: .06em; padding: 0 4px; }
 .battle-card-actions:empty { display: none; }

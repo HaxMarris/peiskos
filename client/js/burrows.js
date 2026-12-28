@@ -726,7 +726,7 @@ function renderMembers() {
         name.textContent = nameOfPerson(m);
         // The role shows on the line below (and behind the row), so the name stays plain.
         if (m.bot) name.insertAdjacentHTML('beforeend', ' <span class="bot-tag">BOT</span>');
-        if (isBirthdayToday(m.birthday)) name.insertAdjacentHTML('beforeend', ' <span class="cake" title="Birthday today">🎂</span>');
+        if (isBirthdayToday(m.birthday)) name.insertAdjacentHTML('beforeend', ` <span class="cake" role="img" aria-label="Birthday today" title="Birthday today">${paintedIcon('cake')}</span>`);
         text.append(name);
         // Under the name: a flame for the host, the role they show, then what they're up to.
         const host = isHost(s, m.id);

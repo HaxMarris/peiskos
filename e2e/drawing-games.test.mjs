@@ -154,7 +154,8 @@ test('Sketch & Guess: the word stays with the drawer, the drawing reaches everyo
   await maya.wait(5.5);
   for (const s of [maya, theo]) await sees(s.game().locator('#lobby'), 'Final scores');
   // Ines's points still count, under her name.
-  await sees(theo.game().locator('#lobby'), /🥇 Theo \d+ 🥈 Ines \d+ 🥉 Maya 80/);
+  await sees(theo.game().locator('#lobby'), /Theo \d+ Ines \d+ Maya 80/);
+  assert.deepEqual(await theo.game().locator('#lobby .medal').evaluateAll((els) => els.map((e) => [e.alt, e.naturalWidth > 0])), [['1.', true], ['2.', true], ['3.', true]]);
   await maya.game().getByRole('button', { name: 'Play again' }).click();
   await sees(theo.game().locator('#lobbyNote'), 'Waiting for Maya to start.');
   noErrors(seats);

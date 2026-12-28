@@ -1491,7 +1491,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .fishing-iframe { background: var(--bg); }
 .game-panel { flex: none; display: flex; align-items: center; gap: 12px; width: min(640px, calc(100% - 24px)); align-self: center; margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); }
 .game-panel.hidden { display: none; }
-.game-panel-icon { font-size: 28px; line-height: 1; }
+.game-panel-icon { font-size: 40px; line-height: 1; }
 .game-panel-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .game-panel-info b { color: var(--text-strong); }
 .game-panel-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1499,7 +1499,10 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .game-picks { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .game-pick { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer; }
 .game-pick:hover { border-color: var(--accent); }
-.game-pick-icon { font-size: 32px; line-height: 1; }
+/* The painted icons (paintedIcon in backdrops.js) are as big as the text they stand in. */
+.painted-icon { display: inline-block; width: 1em; height: 1em; object-fit: contain; vertical-align: -.16em; }
+:is(.game-panel-icon, .game-pick-icon, .decor-art, .game-loading-icon, .bot-face) > .painted-icon { display: block; }
+.game-pick-icon { flex: none; font-size: 48px; line-height: 1; }
 .game-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .game-pick-text b { color: var(--text-strong); }
 .game-pick .btn { flex: none; pointer-events: none; }
@@ -1515,6 +1518,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .made-kind { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
 .made-kind:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .made-kind input { margin: 0; }
+.made-kind-icon { font-size: 28px; line-height: 1; }
 .made-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: min(50vh, 460px); overflow-y: auto; }
 .made-card { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 8px; border-radius: var(--radius-md); background: var(--surface-2); }
 .made-card-n { font-weight: 800; color: var(--muted); text-align: center; padding-top: 10px; }
@@ -1548,7 +1552,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 /* Casino games: smaller tiles, two to a row. */
 .casino-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
 .casino-picks .game-pick { flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; }
-.casino-picks .game-pick-icon { font-size: 24px; }
+.casino-picks .game-pick-icon { font-size: 44px; }
 .call-btn svg { fill: currentColor; }
 .call-btn.live { color: var(--online); }
 .call-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 8px 22px 0; padding: 8px 8px 8px 14px; border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--text-strong); font-weight: 700; font-size: 14px; }
@@ -1988,15 +1992,16 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 /* Snow on the logs in winter, and a holiday guest or two by the fire. */
 .fire-snow { display: none; }
 [data-season="winter"] .fire-snow { display: inline; }
-.fire-holiday { position: absolute; left: 50%; top: 66%; translate: -50% 0; display: flex; gap: 70px; font-size: 24px; pointer-events: none; }
-[data-holiday="halloween"] .fire-holiday::before { content: '🎃'; } [data-holiday="halloween"] .fire-holiday::after { content: '🦇'; }
-[data-holiday="yule"] .fire-holiday::before { content: '🎁'; } [data-holiday="yule"] .fire-holiday::after { content: '🎄'; }
-[data-holiday="newyear"] .fire-holiday::before { content: '🥂'; } [data-holiday="newyear"] .fire-holiday::after { content: '🎉'; }
-[data-holiday="midsummer"] .fire-holiday::before { content: '🌼'; } [data-holiday="midsummer"] .fire-holiday::after { content: '🌿'; }
+.fire-holiday { position: absolute; left: 50%; top: var(--cy, 50%); translate: -50% 45%; z-index: 7; display: flex; gap: calc(var(--fire) * .35); font-size: 38px; pointer-events: none; }
+.fire-holiday::before, .fire-holiday::after { width: 1em; height: 1em; background: center / contain no-repeat; }
+[data-holiday="halloween"] .fire-holiday::before { content: ''; background-image: url("art/icon/pumpkin.webp"); } [data-holiday="halloween"] .fire-holiday::after { content: ''; background-image: url("art/icon/bat.webp"); }
+[data-holiday="yule"] .fire-holiday::before { content: ''; background-image: url("art/icon/gift.webp"); } [data-holiday="yule"] .fire-holiday::after { content: ''; background-image: url("art/icon/yuletree.webp"); }
+[data-holiday="newyear"] .fire-holiday::before { content: ''; background-image: url("art/icon/toast.webp"); } [data-holiday="newyear"] .fire-holiday::after { content: ''; background-image: url("art/icon/confetti.webp"); }
+[data-holiday="midsummer"] .fire-holiday::before { content: ''; background-image: url("art/icon/daisy.webp"); } [data-holiday="midsummer"] .fire-holiday::after { content: ''; background-image: url("art/icon/sprig.webp"); }
 
 /* The holiday season (holidays.js): snow on the ground round the fire and on the stumps and stones, a
    decorated tree behind the fire, and wrapped gifts waiting at people's seats. */
-/* The tree stands in for the yule emoji. */
+/* The tree stands in for the yule pictures. */
 [data-festive="on"][data-holiday="yule"] .fire-holiday { display: none; }
 .fire-snowfield { position: absolute; left: 50%; translate: -50% -50%; z-index: 1; pointer-events: none; background: url("art/snow.webp") center / 100% 100% no-repeat; filter: brightness(var(--snow-lit, 1)); }
 /* Snow at night (the dark theme's fire has no backdrop to light it): moonlit, not glaring. */
@@ -2194,12 +2199,17 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .decor-pick.premium .decor-art svg { filter: drop-shadow(0 0 3px rgba(255, 207, 90, .75)); }
 .decor-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; }
 .decor-art { font-size: 28px; line-height: 1.2; }
+.decor-art > .painted-icon { width: 48px; height: 48px; margin: 0 0 2px; }
+.sky-art { width: 100%; }
+.sky-art > .painted-icon { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 9px; margin-bottom: 4px; }
+#decor-toast .painted-icon { font-size: 24px; margin: -4px 2px -4px 0; vertical-align: -.3em; }
 .backdrop-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .backdrop-art { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 9px; margin-bottom: 4px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .bd-hearth-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; margin-top: 10px; }
 
 /* Birthdays. */
-.cake { font-size: 13px; }
+.cake { font-size: 17px; }
+.profile-birthday .painted-icon { font-size: 20px; }
 .profile-birthday { margin: 0; padding: 0 16px; font-size: 14px; color: var(--muted); }
 .birthday-row { display: flex; gap: 8px; align-items: flex-end; }
 .birthday-row label:first-child { flex: 1; }
@@ -2224,7 +2234,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .hearth-today { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 12px; }
 .today-birthday, .today-motd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
 .today-birthday { background: var(--mention-bg); flex-wrap: wrap; }
-.today-cake { font-size: 20px; }
+.today-cake { font-size: 28px; line-height: 1; }
 .today-birthday > span:nth-child(2) { flex: 1; min-width: 0; }
 .today-motd { position: relative; flex-direction: column; align-items: stretch; padding-right: 34px; }
 .today-motd p { margin: 0; overflow-wrap: anywhere; }

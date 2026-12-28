@@ -375,7 +375,7 @@ function profileHeader(p, s) {
   if (p.birthday && !p.deleted) {
     const b = document.createElement('p');
     b.className = 'profile-birthday';
-    b.textContent = `🎂 ${birthdayText(p.birthday)}${isBirthdayToday(p.birthday) ? ', today!' : ''}`;
+    b.innerHTML = `${paintedIcon('cake')} ${escapeHtml(birthdayText(p.birthday))}${isBirthdayToday(p.birthday) ? ', today!' : ''}`;
     el.append(b);
   }
   if (p.bio) {

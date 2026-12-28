@@ -21,7 +21,7 @@ const table = (seat) => seat.game().locator('#table').evaluate(() => {
     discards: [...document.querySelectorAll('#myDiscards .fan')].map(top),
     // What each middle pile takes next.
     next: [...document.querySelectorAll('#builds .pile-label')].map((l) => (l.textContent === 'start with 1' ? 1 : Number(l.textContent.replace('next: ', '')))),
-    others: [...document.querySelectorAll('.opp')].map((o) => ({ name: o.querySelector('.pname').textContent, hand: Number(o.querySelector('.opp-hand').textContent.slice(1)), turn: o.classList.contains('turn') })),
+    others: [...document.querySelectorAll('.opp')].map((o) => ({ name: o.querySelector('.pname').textContent, hand: Number(o.querySelector('.opp-hand').textContent), turn: o.classList.contains('turn') })),
     picked: document.querySelectorAll('.card.picked').length,
     over: !$('overlay').classList.contains('hidden'),
     title: $('overTitle').textContent,

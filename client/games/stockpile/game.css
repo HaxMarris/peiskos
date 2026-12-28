@@ -149,7 +149,8 @@ select option{ color:var(--ink); }
 .pile-label.last{ color:#ff8a8a; font-weight:800; }
 #myStock.last .card:not(.picked){ box-shadow:0 0 0 3px #e63946, 0 0 18px rgba(230,57,70,0.7); }
 @keyframes lastPulse{ 0%,100%{ opacity:1; } 50%{ opacity:0.55; } }
-.opp-hand{ margin-left:auto; color:var(--muted); font-size:0.9em; }
+.opp-hand{ margin-left:auto; color:var(--muted); font-size:0.9em; white-space:nowrap; }
+.opp-hand::before{ content:''; display:inline-block; width:20px; height:20px; margin:-4px 3px -4px 0; vertical-align:middle; background:url('../../art/icon/blackjack.webp') center / contain no-repeat; }
 .opp-row{ display:flex; gap:calc(var(--mw) * 0.3); align-items:flex-start; }
 .opp-discards{ display:flex; gap:calc(var(--mw) * 0.12); }
 .mini-col{ display:flex; flex-direction:column; align-items:center; gap:2px; }
