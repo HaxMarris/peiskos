@@ -900,6 +900,20 @@ button.seat-face { cursor: pointer; }
 .seat-status { font-size: 12px; font-weight: 700; color: var(--muted); min-height: 1em; }
 .seat-status:empty { display: none; }
 .seat-status.talking { color: var(--moss); font-weight: 800; }
+/* One red in light and dark: white on it reads over every backdrop. */
+.seat .seat-status.hushed { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; padding: 2px 9px 2px 7px; border-radius: 999px; background: #b8352b; color: #fff; font-size: 13px; font-weight: 800; text-shadow: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 6px rgba(0, 0, 0, .35); }
+.seat-status.hushed .muted-icon { width: 15px; height: 15px; fill: currentColor; }
+/* A phone's circle, or a crowded one, has no room for a pill under each seat: there a round badge on
+   the face stands in, which neighbours and the chat bar can't cover. The words stay for screen readers. */
+.seat-hush { position: absolute; left: -4px; bottom: -2px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; background: #b8352b; color: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .35); pointer-events: none; display: grid; place-items: center; }
+.seat-hush svg.muted-icon { width: 15px; height: 15px; fill: currentColor; }
+@media (min-width: 761px) { .fire-ring:not(.crowded) .seat-hush { display: none; } }
+@media (max-width: 760px) {
+  .fire-ring.crowded .seat-hush { width: 19px; height: 19px; left: -5px; }
+  .fire-ring.crowded .seat-hush svg.muted-icon { width: 12px; height: 12px; }
+}
+.fire-ring.crowded .seat .seat-status.hushed { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; padding: 0; }
+@media (max-width: 760px) { .seat .seat-status.hushed { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; padding: 0; } }
 .seat-watch { display: flex; white-space: nowrap; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-lg); background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 800; }
 .seat-watch:hover { background: var(--accent-hover); }
 .seat-watch svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
@@ -2679,7 +2693,7 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 /* A backdrop in daylight can be bright (snow, pale sand), so names there go dark with a pale halo.
    backdrops-live.js sets data-day from the time of day; at night they stay light. */
 .fire-ring-wrap[data-day] .seat { --text-strong: #1f1813; --muted: #4a3d33; --moss: #9a4517; }
-.fire-ring-wrap[data-day] .seat :is(.seat-name, .seat-status) { text-shadow: 0 0 3px rgba(255, 255, 255, .9), 0 0 8px rgba(255, 255, 255, .7); }
+.fire-ring-wrap[data-day] .seat :is(.seat-name, .seat-status:not(.hushed)) { text-shadow: 0 0 3px rgba(255, 255, 255, .9), 0 0 8px rgba(255, 255, 255, .7); }
 .fire-ring.at-table .seat[data-row="back"] .seat-art { display: none; }
 .fire-ring-wrap .bd-stage { scale: 1.3; transform-origin: 50% 100%; }
 .seat-pick-art svg { width: 100%; height: 100%; overflow: visible; }
