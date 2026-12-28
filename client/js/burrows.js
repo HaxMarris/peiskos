@@ -414,7 +414,7 @@ function drawChannels() {
     const sub = !ids.length ? (c.userLimit ? `${c.userLimit} seats, all open` : 'Nobody here yet')
       : `${ids.length}${seats}` + (streamer ? ` · ${nameOf(streamer)} is sharing` : '');
     li.innerHTML = i === 0
-      ? `<div class="voice-room-name"><span class="fire-badge">${FIRE_ICON}</span><span class="fire-text"><span class="room-name">${escapeHtml(c.name)}</span><span class="fire-sub">${escapeHtml(sub)}</span></span>${c.private ? LOCK_ICON : ''}</div>`
+      ? `<div class="voice-room-name"><span class="fire-text"><span class="room-name">${escapeHtml(c.name)}</span><span class="fire-sub">${escapeHtml(sub)}</span></span>${c.private ? LOCK_ICON : ''}</div>`
       : `<div class="voice-room-name">${FIRE_ICON.replace('<svg', '<svg class="voice-icon"')}<span class="room-name">${escapeHtml(c.name)}</span>${c.userLimit ? `<span class="seat-count">${ids.length}/${c.userLimit}</span>` : ''}${c.private ? LOCK_ICON : ''}</div>`;
     if (on) {
       const line = document.createElement('div');
@@ -485,10 +485,10 @@ function drawChannels() {
     const heard = nearbyCardLine(c);
     if (heard) li.append(heard);
     if (i === 0) {
-      const action = document.createElement('div');
-      action.className = 'fire-action';
+      const action = document.createElement('span');
+      action.className = 'fire-action' + (joined ? ' here' : '');
       action.textContent = joined ? "You're here" : state.voiceEnabled ? 'Join' : '';
-      li.append(action);
+      li.firstChild.append(action);
     }
     return li;
   });

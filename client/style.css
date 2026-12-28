@@ -647,13 +647,12 @@ label.check input { width: auto; }
 .fire-card:hover { border-color: var(--ember); }
 .fire-card.joined { border-color: var(--accent); }
 .fire-card .voice-room-name { gap: 10px; }
-.fire-badge { width: 40px; height: 40px; border-radius: 50%; background: var(--ember-soft); color: var(--ember); display: grid; place-items: center; flex: none; }
-.fire-badge svg { width: 20px; height: 20px; fill: currentColor; }
 .fire-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .fire-text .room-name { font-family: var(--font-head); font-size: 18px; font-weight: 600; color: var(--text-strong); }
 .fire-sub { font-size: 12px; font-weight: 700; color: var(--muted); }
 .fire-card .voice-people { margin: 0; }
-.fire-action { align-self: flex-end; font-size: 13px; font-weight: 800; color: var(--accent-text); }
+.fire-action { flex: none; padding: 5px 14px; border-radius: var(--radius-pill); background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 800; }
+.fire-action.here { padding: 0; background: none; color: var(--accent-text); }
 .fire-action:empty { display: none; }
 .fire-card .room-gear { opacity: 0; }
 .fire-card:hover .room-gear { opacity: 1; }
@@ -1265,9 +1264,9 @@ img.emoji { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 :root { --view-hearth: url("art/hearth-day.webp"); --view-room: url("art/room-day.webp"); --campfire-lit: url("art/campfire-lit-day.webp"); --campfire-out: url("art/campfire-out-day.webp"); }
 :root[data-theme="dark"] { --view-hearth: url("art/hearth-night.webp"); --view-room: url("art/room-night.webp"); --campfire-lit: url("art/campfire-lit-night.webp"); --campfire-out: url("art/campfire-out-night.webp"); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --view-hearth: url("art/hearth-night.webp"); --view-room: url("art/room-night.webp"); --campfire-lit: url("art/campfire-lit-night.webp"); --campfire-out: url("art/campfire-out-night.webp"); } }
-.burrow-banner.painted { background: var(--view-hearth) 50% 80% / cover no-repeat; }
-.fire-card::before { content: ""; height: 72px; margin: -12px -12px 0; border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0; background: var(--campfire-out) 50% 55% / cover no-repeat; }
-@media (max-width: 760px) { .fire-card::before { height: 84px; } }
+.burrow-banner.painted { height: 72px; background: var(--view-hearth) 50% 74% / cover no-repeat; }
+.fire-card::before { content: ""; height: 64px; margin: -12px -12px 0; border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0; background: var(--campfire-out) 50% 55% / cover no-repeat; }
+@media (max-width: 760px) { .fire-card::before { height: 80px; } }
 .fire-card.lit::before { background-image: var(--campfire-lit); }
 .fire-card.event-on::before { box-shadow: inset 3px 0 0 var(--ember); }
 .history-start.with-view::before { content: ""; display: block; max-width: 760px; aspect-ratio: 760 / 230; margin-bottom: 16px; border-radius: var(--radius-lg); background: var(--view-room) center / cover no-repeat; }
@@ -2215,15 +2214,23 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .birthday-row { display: flex; gap: 8px; align-items: flex-end; }
 .birthday-row label:first-child { flex: 1; }
 
-/* Around tonight (around.js): three seats under the fire card that fill with faces. Open seats are
+/* One box under the events for the rest of what the hearth has: the map, who's around tonight, the
+   daily puzzle and the year at the fire. Its rows give up their own frames for the box's. */
+.side-more { margin: 16px 0 4px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.side-more:not(:has(> :not(.hidden))) { display: none; }
+.side-more .map-row, .side-more .hearth-around, .side-more .hearth-more > * { width: 100%; margin: 0; border: 0; border-radius: 0; background: none; }
+.side-more > :not(.hidden) ~ :not(.hidden), .side-more .hearth-more > * + * { border-top: 1px solid var(--line); }
+.hearth-more { display: flex; flex-direction: column; }
+.side-more button:not(.btn):hover, .side-more .map-row.active { background: var(--hover); }
+.side-more button:not(.btn):focus-visible { outline-offset: -3px; }
+
+/* Around tonight (around.js): three seats in the hearth's box that fill with faces. Open seats are
    dashed rings; once they're full the hearth has had its alert. */
 .hearth-around { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "seats line line" "sub sub btn"; align-items: center; gap: 6px 10px; margin: 8px 0; padding: 10px 12px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); font-size: 13px; }
-.hearth-around.mine { border-color: var(--ember); }
 .around-seats { grid-area: seats; display: flex; align-items: center; }
 .around-seat { width: 22px; height: 22px; border-radius: var(--radius-sm); flex: none; }
 .around-seat + .around-seat { margin-left: -5px; }
-.around-seat.avatar { box-shadow: 0 0 0 2px var(--bg); }
-.hearth-around.mine .around-seat.avatar { box-shadow: 0 0 0 2px var(--surface); }
+.around-seat.avatar { box-shadow: 0 0 0 2px var(--surface); }
 .around-seat.open { border: 1.5px dashed var(--muted); }
 .around-more { margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .around-text { display: contents; }

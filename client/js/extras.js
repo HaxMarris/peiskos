@@ -542,9 +542,10 @@ const dayNumber = () => {
 const todayKey = () => new Date().toDateString();
 
 function renderToday(s) {
-  const box = $('#hearth-today');
-  if (!s || isDm(s)) return box.classList.add('hidden');
-  const parts = [];
+  // Today's news sits above the rooms. The puzzle and the year are in the box under the events, so the rooms stay in view.
+  const box = $('#hearth-today'), more = $('#hearth-more');
+  if (!s || isDm(s)) { box.classList.add('hidden'); more.classList.add('hidden'); return; }
+  const parts = [], extra = [];
   const birthdays = (s.members ?? []).filter((m) => !m.deleted && isBirthdayToday(m.birthday));
   for (const m of birthdays.slice(0, 3)) {
     const mine = m.id === state.me.id;
@@ -563,22 +564,24 @@ function renderToday(s) {
       </div>`);
   }
   const puzzle = puzzleTodayHtml(s);
-  if (puzzle) parts.push(puzzle);
+  if (puzzle) extra.push(puzzle);
   const month = new Date().getMonth();
   if (month === 11 || month === 0) {
     const year = month === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1;
-    parts.push(`<button type="button" class="today-review" data-year="${year}">${escapeHtml(s.name)}: ${year} at the fire</button>`);
+    extra.push(`<button type="button" class="today-review" data-year="${year}">${escapeHtml(s.name)}: ${year} at the fire</button>`);
   }
   box.classList.toggle('hidden', !parts.length);
   box.innerHTML = parts.join('');
+  more.classList.toggle('hidden', !extra.length);
+  more.innerHTML = extra.join('');
   for (const b of box.querySelectorAll('[data-wish]')) b.onclick = () => wishHappyBirthday(s, Number(b.dataset.wish));
   box.querySelector('.today-hide')?.addEventListener('click', () => { store.set(`motdHidden:${s.id}`, todayKey()); renderToday(s); });
   box.querySelector('.today-photo')?.addEventListener('click', () => {
     const m = motd[dayNumber() % motd.length];
     window.open(state.serverUrl + m.picture, '_blank', 'noopener');
   });
-  box.querySelector('.today-puzzle')?.addEventListener('click', () => openPuzzle(s.id));
-  box.querySelector('.today-review')?.addEventListener('click', (e) => openRecap(s.id, Number(e.currentTarget.dataset.year)));
+  more.querySelector('.today-puzzle')?.addEventListener('click', () => openPuzzle(s.id));
+  more.querySelector('.today-review')?.addEventListener('click', (e) => openRecap(s.id, Number(e.currentTarget.dataset.year)));
 }
 
 /** Goes to the hearth's welcome room (or the first room you can write in) with a wish ready to send. */
