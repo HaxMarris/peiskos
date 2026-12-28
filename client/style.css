@@ -2696,7 +2696,7 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .fire-event-banner:focus-visible { outline: 3px solid #ffd27a; outline-offset: 3px; clip-path: none; }
 @media (max-width: 760px) { .fire-event-banner { max-width: 260px; scale: .8; } }
 /* A seat kept for someone who said they're going: a folded blanket and their name on a tag. */
-.seat.open.saved .seat-face { border-color: transparent; }
+.fire-ring .seat.open.saved .seat-face { outline: 0; background: none; }
 .seat.open.saved .seat-art { filter: none; }
 .saved-blanket { position: absolute; left: 50%; bottom: 18%; translate: -50% 0; rotate: -4deg; z-index: 2; width: 125%; height: 36%; border-radius: 6px;
   background: repeating-linear-gradient(90deg, #b8462a 0 8px, #d9a441 8px 11px, #b8462a 11px 19px, #3d5a4a 19px 22px); box-shadow: 0 3px 6px rgba(0, 0, 0, .4); }
