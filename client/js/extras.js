@@ -235,7 +235,8 @@ function decorateFire(s) {
   fireFlame(look);
   sparksLayer(look === 'sparks');
   // A backdrop someone chose for themselves wins over one put up for the whole hearth; either hides the sky.
-  const backdrop = hearth ? (BACKDROP_SCENES[s.myBackdrop] && s.myBackdrop) || (BACKDROP_SCENES[s.backdrop] && s.backdrop) || null : null;
+  // 'none' is choosing to see the sky instead.
+  const backdrop = !hearth || s.myBackdrop === 'none' ? null : (BACKDROP_SCENES[s.myBackdrop] && s.myBackdrop) || (BACKDROP_SCENES[s.backdrop] && s.backdrop) || null;
   backdropLayer(backdrop, hearth ? s.id : null);
   fireLogs(backdrop === 'lounge' ? 'money' : backdrop === 'ocean' ? 'vent' : look === 'birch' ? 'birch' : 'crossed');
   if (!backdrop) skyLayer(hearth ? s.skyLook || 'evening' : 'evening');
@@ -310,16 +311,18 @@ async function openFireDecor() {
     return `<button type="button" class="decor-pick premium" data-pet-buy="${p.id}" ${pets.chips >= p.price ? '' : 'disabled'}>
       <span class="decor-art">${pixelSvg(p.id)}</span><span>${escapeHtml(p.name)}</span><span class="small decor-price"><span class="chip-icon sm" aria-hidden="true"></span>${p.price.toLocaleString()}</span></button>`;
   };
-  // Backdrops: click one you own to see it behind this hearth's fires (again to put it away).
+  // Backdrops: click one you own to see it behind this hearth's fires (again to go back to the hearth's).
   const backdrop = (b) => {
     const owned = pets.myBackdrops.includes(b.id);
     const on = pets.backdrop === b.id;
     const art = `<span class="backdrop-art" data-bd-art="${b.id}"></span>`;
     if (owned) return `<button type="button" class="decor-pick backdrop-pick${on ? ' chosen' : ''}" data-bd="${b.id}" aria-pressed="${on}">
-      ${art}<span>${escapeHtml(b.name)}</span><span class="small muted">${on ? 'Showing for you' : pets.hearthBackdrop === b.id ? 'Up for everyone' : 'Yours'}</span></button>`;
+      ${art}<span>${escapeHtml(b.name)}</span><span class="small muted">${on ? 'Showing for you' : pets.hearthBackdrop === b.id ? 'Up for everyone' : b.price ? 'Yours' : 'Free'}</span></button>`;
     return `<button type="button" class="decor-pick backdrop-pick" data-bd-buy="${b.id}" ${pets.chips >= b.price ? '' : 'disabled'}>
       ${art}<span>${escapeHtml(b.name)}</span><span class="small decor-price"><span class="chip-icon sm" aria-hidden="true"></span>${b.price.toLocaleString()}</span></button>`;
   };
+  const noBackdrop = () => `<button type="button" class="decor-pick backdrop-pick${pets.backdrop === 'none' ? ' chosen' : ''}" data-bd="none" aria-pressed="${pets.backdrop === 'none'}">
+      <span class="backdrop-art sky" aria-hidden="true"></span><span>No background</span><span class="small muted">${pets.backdrop === 'none' ? 'Showing for you' : 'Just the sky'}</span></button>`;
   // Seats: click one you have to sit on it at this hearth's fires.
   const seatPick = (x) => {
     const owned = pets.mySeats.includes(x.id);
@@ -358,8 +361,8 @@ async function openFireDecor() {
       <p class="small muted">What you sit on at ${escapeHtml(hearth.name)}'s fires. Two are free; the rest are bought with its chips.</p>
       <div class="decor-grid" id="decor-seats">${pets.seats.map(seatPick).join('')}</div>
       <h3>Backgrounds</h3>
-      <p class="small muted">Scenes behind ${escapeHtml(hearth.name)}'s fires, bought with its chips. The one you pick shows for you.</p>
-      <div class="decor-grid backdrop-grid" id="decor-backdrops">${pets.backdrops.map(backdrop).join('')}</div>
+      <p class="small muted">Scenes behind ${escapeHtml(hearth.name)}'s fires. One is free; the rest are bought with its chips. The one you pick shows for you.</p>
+      <div class="decor-grid backdrop-grid" id="decor-backdrops">${noBackdrop()}${pets.backdrops.map(backdrop).join('')}</div>
       ${pets.canPutUp ? `<label class="admin-row bd-hearth-row small"><span>For everyone at ${escapeHtml(hearth.name)}'s fires:</span>
         <select id="decor-bd-hearth"><option value="">No background</option>${pets.backdrops.filter((b) => pets.myBackdrops.includes(b.id) || pets.hearthBackdrop === b.id).map((b) => `<option value="${b.id}" ${pets.hearthBackdrop === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}</select></label>` : ''}` : ''}
     ${fire ? `<h3>${escapeHtml(hearth.name)}'s fire</h3>
