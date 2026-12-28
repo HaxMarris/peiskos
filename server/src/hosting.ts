@@ -32,7 +32,8 @@ export interface HostingContext {
   /** The database itself, not the app's caching wrapper: SQLite's backup needs the real thing. */
   rawDb: Db;
   hosting?: HostingOptions;
-  registrationCode?: string;
+  /** Signing up needs a hearth invite or a signup link until the admin page says otherwise. */
+  inviteOnly?: boolean;
   uploadDir?: string;
   publicUrl?: string;
   route: (method: string, path: string, handler: Handler, auth?: boolean) => void;
@@ -44,7 +45,8 @@ export interface HostingContext {
   deleteAccount: (userId: number, deleteMessages: boolean) => void;
 }
 
-export type SignupMode = 'open' | 'code' | 'links';
+// 'links' is signing up with a hearth invite or a signup link. (There was once a registration code too.)
+export type SignupMode = 'open' | 'links';
 const SIGNUP_LINK_DAYS = [1, 7, 30];
 const MAX_ERRORS = 200;
 /** Of those, how many may come from people who weren't logged in. */
@@ -89,12 +91,13 @@ export function hosting(ctx: HostingContext) {
   const setSetting = (key: string, value: string) =>
     db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
 
-  /** Who can make an account: anyone, people with the registration code (or a link), or only people with a link. */
+  /** Who can make an account: anyone, or only people with a hearth invite or a signup link. */
   const signupMode = (): SignupMode => {
     const saved = setting('signup_mode');
-    if (saved === 'links' || saved === 'open') return saved;
-    if (saved === 'code' && ctx.registrationCode) return 'code';
-    return ctx.registrationCode ? 'code' : 'open';
+    if (saved === 'open') return 'open';
+    // A server that used the registration code keeps needing an invite or a link.
+    if (saved === 'links' || saved === 'code') return 'links';
+    return ctx.inviteOnly ? 'links' : 'open';
   };
 
   // ---- signup links
@@ -108,19 +111,19 @@ export function hosting(ctx: HostingContext) {
   const linkWorks = (l: ReturnType<typeof linkRow>) => !!l && (l.expiresAt === null || l.expiresAt > now()) && l.uses < l.maxUses;
 
   /**
-   * Checks a signup before the account is made. Returns the signup link used (to count it once
-   * the account exists), or null when the registration code (or nothing) let them in.
-   * Returns 'code' when the caller still has to check the registration code.
+   * Checks a signup that came without a working hearth invite, before the account is made. Returns
+   * the signup link used (to count it once the account exists), or null when nothing was needed.
    */
-  const checkSignup = (body: Json): string | null | 'code' => {
+  const checkSignup = (body: Json): string | null => {
     if (body.signupLink) {
       const l = linkRow(body.signupLink);
       if (!linkWorks(l)) throw new HttpError(403, 'That signup link has run out. Ask for a new one.');
       return l!.code;
     }
-    const mode = signupMode();
-    if (mode === 'links') throw new HttpError(403, 'Signing up here needs a signup link from whoever runs this Peiskos.');
-    return mode === 'code' ? 'code' : null;
+    // The very first account has nobody to invite it; it's whoever runs the server.
+    if (signupMode() === 'links' && firstUserId() !== null)
+      throw new HttpError(403, 'Signing up here needs an invite to a hearth, or a signup link from whoever runs this Peiskos.');
+    return null;
   };
   const useSignupLink = (code: string) => db.prepare('UPDATE signup_links SET uses = uses + 1 WHERE code = ?').run(code);
 
@@ -152,9 +155,9 @@ export function hosting(ctx: HostingContext) {
   }));
   route('PATCH', '/api/admin/settings', admin(({ body }) => {
     if (body.signupMode !== undefined) {
+      // Older admin pages may still offer the registration code; it means the same as links now.
       if (!['open', 'code', 'links'].includes(body.signupMode as string)) throw new HttpError(400, 'Pick who can sign up');
-      if (body.signupMode === 'code' && !ctx.registrationCode) throw new HttpError(400, 'Set REGISTRATION_CODE in .env first');
-      setSetting('signup_mode', body.signupMode as string);
+      setSetting('signup_mode', body.signupMode === 'open' ? 'open' : 'links');
     }
     return { signupMode: signupMode() };
   }));
@@ -401,8 +404,7 @@ export function hosting(ctx: HostingContext) {
     const unclaimed = adminNames().filter((n) => !setting(`admin_pin:${n}`) && !db.prepare('SELECT 1 FROM users WHERE username = ? AND deleted_at IS NULL').get(n));
     return [
       { ok: https, text: https ? 'Reached over https' : 'Not on https yet: passwords and messages cross the internet unprotected', key: 'https' },
-      { ok: mode !== 'open', text: mode === 'open' ? 'Anyone who finds this server can sign up' : mode === 'links' ? 'Signing up needs a signup link' : 'Signing up needs the registration code or a signup link', key: 'signup' },
-      { ok: mode !== 'code' || (ctx.registrationCode ?? '').length >= 10, text: mode === 'code' && (ctx.registrationCode ?? '').length < 10 ? 'The registration code is short and easy to guess' : 'Registration code is fine', key: 'code', hidden: mode !== 'code' },
+      { ok: mode !== 'open', text: mode === 'open' ? 'Anyone who finds this server can sign up' : 'Signing up needs a hearth invite or a signup link', key: 'signup' },
       { ok: !!h && h.backupKeep > 0, text: h && h.backupKeep > 0 ? `Daily backups, keeping ${h.backupKeep}` : 'Daily backups are off', key: 'backups' },
       { ok: !!h?.offsite && !off?.lastError, text: !h?.offsite ? 'Backups stay on this server only (set up off-site copies)' : off?.lastError && (off.lastErrorAt ?? 0) > (off.lastOk ?? 0) ? `Off-site copy failed: ${off.lastError}` : 'Backups are copied off-site', key: 'offsite' },
       { ok: !!ctx.hosting?.heartbeatUrl, text: ctx.hosting?.heartbeatUrl ? 'An uptime monitor hears from this server' : 'No uptime monitor (see Uptime alerts in the README)', key: 'uptime' },
@@ -416,7 +418,7 @@ export function hosting(ctx: HostingContext) {
         key: 'admins',
       },
       { ok: !!updater?.running, text: updater?.running ? 'Updates can be installed from here' : 'Updating needs SSH (the updater is off)', key: 'updater' },
-    ].filter((c) => !c.hidden);
+    ];
   };
 
   route('GET', '/api/admin', admin(async ({ secure }) => {
@@ -454,7 +456,7 @@ export function hosting(ctx: HostingContext) {
         total: disk ? disk.blocks * disk.bsize : null,
       },
       backups: await backupInfo(),
-      signup: { mode: signupMode(), codeSet: !!ctx.registrationCode, links: signupLinks() },
+      signup: { mode: signupMode(), links: signupLinks() },
       updater: updaterStatus(),
       errors: (db.prepare('SELECT COUNT(*) AS n FROM client_errors').get() as { n: number }).n,
       feedback: (db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE done_at IS NULL').get() as { n: number }).n,

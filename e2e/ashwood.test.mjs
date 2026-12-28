@@ -17,7 +17,8 @@ test('Ashwood: the host starts, a friend joins the same trail, moves and hits fo
 
   // The lobby: only the host starts; computer friends are the host's choice.
   await sees(guest.locator('#lobbyBox'), 'Waiting for Maya to start.');
-  await sees(host.locator('.crew'), /Maya.*Theo.*\(computer\)/);
+  // Theo lands before or after the computer friends, depending on whose page loads first.
+  await sees(host.locator('.crew'), /^(?=.*Maya)(?=.*Theo)(?=.*\(computer\))/);
   await host.locator('#fill').uncheck();
   await until(async () => !/computer/.test(await host.locator('.crew').innerText()), 'the computer friends to go');
   await host.locator('#go').click();

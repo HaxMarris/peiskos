@@ -12,6 +12,7 @@ go by.
 | File | What it plays |
 | --- | --- |
 | `chat.test.mjs` | A room (send, reply, edit, react, delete), an @mention showing the current name, a direct message, sitting at the fire and muting, and Fireside Angler opening |
+| `invite-signup.test.mjs` | Signing up from a hearth invite where new people need one: the invite card, no signup link asked for, landing in the hearth; a pasted invite link |
 | `call-invites.test.mjs` | Inviting people to a fire from the call: the picker, the ring, saying no, the card in the direct message, a friend outside the hearth getting in from the ring |
 | `fire.test.mjs` | The game picker and the fire's game bar: start, join, full, leave, the host ending it. A Melon Bomber match reaching a second player. |
 | `fire-reactions.test.mjs` | Seat reactions: an emoji floating up from your seat for everyone, poking the fire, the picker by keyboard |
@@ -41,6 +42,7 @@ go by.
 | `league.test.mjs` | The hearth league: last season's champion on a pennant at the fire, the standings it opens, turning the league off |
 | `puzzle.test.mjs` | Kindling, the daily puzzle: opened from the hearth's today box, solved, the day's post in the room, a friend playing from it on a phone |
 | `ashwood.test.mjs` | Ashwood: the lobby, a friend walking on the host's trail, a swing the host lands, a drop going into the right bag on the server |
+| `says-why.test.mjs` | Failures that say why: a mic never answered or lost mid-call, a blocked player or game page, a failed upload, a stopped live connection, a refused copy, a location that never comes |
 
 ## Running them
 

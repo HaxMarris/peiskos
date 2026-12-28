@@ -218,15 +218,17 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
     // Off screen (getting back in after a drop), a phone won't open the microphone. Stay in and
     // listen; healMic opens it once Peiskos is back on screen.
     const offScreen = () => phonePlatform && document.hidden;
-    if (!voice.serverMuted && !offScreen()) await startMic(voice).catch((err) => { if (!offScreen()) throw err; });
-    if (state.voice !== voice) return room.disconnect();
-    watchTalking(voice);
-    voice.micTimer = setInterval(() => (state.voice === voice ? healMic(voice) : clearInterval(voice.micTimer)), 4000);
-    if (voice.deafened) applyAllVolumes();
+    // Seated first, so friends see you while the browser is still deciding about your mic.
     state.ws?.send(JSON.stringify({ type: 'voice_join', channelId, ...voiceFlags() }));
     renderVoiceBar();
     renderChannels();
     syncHotkeys();
+    // A mic that won't open doesn't cost you your seat: you can still hear the fire.
+    if (!voice.serverMuted && !offScreen()) await openMic(voice);
+    if (state.voice !== voice) return room.disconnect();
+    watchTalking(voice);
+    voice.micTimer = setInterval(() => (state.voice === voice ? healMic(voice) : clearInterval(voice.micTimer)), 4000);
+    if (voice.deafened) applyAllVolumes();
     if (rejoin) { cancelRejoin(); playSound('back'); }
     else playSound('joined');
   } catch (err) {
@@ -266,6 +268,138 @@ async function startMic(voice) {
   if (voice.muted) await lp.setMicrophoneEnabled(false);
 }
 
+// Some browsers never answer at all when asked for the mic (something blocking their sound), so
+// nothing waits on it for longer than this.
+let micWait = 10_000;
+const micSilentText = "Your browser hasn't answered about your mic. Restart it, and check your antivirus.";
+
+/**
+ * Turns your mic on without waiting on the browser for good, and says so if it won't open. The
+ * browser is asked first, and LiveKit only gets to it once the answer is in: a mic that turns up
+ * after you've been told you're muted is shut again without ever being sent. While the browser's
+ * Allow question is still up nothing has failed, so this stops waiting and the mic comes when you
+ * answer.
+ */
+function openMic(voice) {
+  if (voice.micOpening) return voice.micOpening.waited;
+  const attempt = (voice.micOpening = { answered: false, givenUp: false, waited: null });
+  const wasMuted = voice.muted;
+  let timer, stopWaiting;
+  const waited = (attempt.waited = new Promise((resolve) => { stopWaiting = resolve; }));
+  // Only a slow one says it's waiting; most open at once.
+  const slow = setTimeout(() => { attempt.slow = true; if (state.voice === voice) renderVoiceBar(); }, 1500);
+  const done = () => {
+    clearTimeout(timer);
+    clearTimeout(slow);
+    if (voice.micOpening === attempt) voice.micOpening = null;
+    stopWaiting();
+    if (attempt.slow && state.voice === voice) renderVoiceBar();
+  };
+  const failed = (err) => {
+    if (attempt.givenUp) return;
+    attempt.givenUp = true;
+    // Off screen, a phone won't open the microphone; healMic does once Peiskos is back.
+    if (!(phonePlatform && document.hidden)) micFailed(voice, err);
+    done();
+  };
+  timer = setTimeout(async () => {
+    const permission = await micPermission();
+    if (voice.micOpening !== attempt) return; // it opened, or failed, while we asked
+    if (attempt.answered || permission !== 'prompt') return failed(new DOMException(micSilentText, 'MicSilent'));
+    if (state.voice === voice && !voice.muted) toast("Press Allow when your browser asks for your mic. Nobody hears you until then. If it isn't asking, restart it and check your antivirus.", { timeout: 15000 });
+    stopWaiting();
+  }, micWait);
+  (async () => {
+    const deviceId = await deviceIdFor('audioinput');
+    const probe = await navigator.mediaDevices.getUserMedia({ audio: { ...micConstraints(), ...(deviceId ? { deviceId } : {}) } });
+    attempt.answered = true;
+    try {
+      // Too late, gone, or muted while the browser was deciding.
+      if (attempt.givenUp || state.voice !== voice || (voice.muted && !wasMuted)) return;
+      await startMic(voice);
+      // Opening it took too long as well: shut it, unless you've since got it going.
+      if (attempt.givenUp && voice.muted) await closeMic(voice);
+    } finally {
+      probe.getTracks().forEach((t) => t.stop());
+    }
+  })().then(done, failed);
+  return waited;
+}
+
+async function closeMic(voice) {
+  const lp = voice.room?.localParticipant;
+  const track = lp?.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track;
+  if (track) await lp.unpublishTrack(track, true);
+}
+
+/** The mic for a recording. Says what it's waiting for, and gives up on a browser that never answers. */
+function recordingMic(audio) {
+  return new Promise((resolve, reject) => {
+    let over = false;
+    const timer = setTimeout(async () => {
+      const permission = await micPermission();
+      if (over) return;
+      if (permission === 'prompt') return toast('Press Allow when your browser asks for your mic.', { timeout: 15000 });
+      over = true;
+      reject(new DOMException(micSilentText, 'MicSilent'));
+    }, micWait);
+    navigator.mediaDevices.getUserMedia({ audio }).then((stream) => {
+      clearTimeout(timer);
+      if (over) return stream.getTracks().forEach((t) => t.stop());
+      over = true;
+      resolve(stream);
+    }, (err) => {
+      clearTimeout(timer);
+      over = true;
+      reject(err);
+    });
+  });
+}
+
+/**
+ * A mic that stopped mid-call and won't come back. A phone takes the mic for a while (a phone
+ * call, Siri) and gives it back, so there it says so and keeps trying. Anywhere else you're muted
+ * until you unmute, and the dead track is taken down so nothing can go out while you show as muted.
+ */
+function micStopped(voice, err) {
+  if (state.voice !== voice || voice.muted) return;
+  if (phonePlatform) {
+    if (voice.micLost) return;
+    voice.micLost = true;
+    toast("Your mic stopped, so nobody can hear you. It comes back when your phone lets Peiskos use it again.", { kind: 'error', timeout: 15000 });
+    renderVoiceBar();
+  } else {
+    closeMic(voice).catch(() => {});
+    micFailed(voice, err, 'Your mic stopped. Check it\'s plugged in and close anything else using it, then unmute.');
+  }
+  playSound('lost');
+}
+
+function micBack(voice) {
+  voice.micFails = 0;
+  if (!voice.micLost) return;
+  voice.micLost = false;
+  toast('Your mic is back.');
+  renderVoiceBar();
+}
+
+/** Your mic wouldn't open: you stay at the fire, muted, and are told why. Unmuting tries again. */
+function micFailed(voice, err, otherwise = "Your mic didn't open. Close anything else using it, then unmute.") {
+  if (state.voice !== voice) return;
+  console.warn("Couldn't open your mic:", err);
+  // Muted until you unmute yourself: not by a reconnect, a move or undeafening, or you could
+  // go live while thinking you're muted.
+  voice.muted = true;
+  voice.mutedBeforeDeafen = true;
+  state.mutedInVoice.add(state.me.id);
+  voiceChanged();
+  const why = err?.name === 'NotAllowedError' ? `${micBlockedText()} Then unmute.`
+    : err?.name === 'MicSilent' ? `${micSilentText} Then unmute.`
+    : err?.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then unmute.'
+    : otherwise;
+  toast(`You're muted. ${why}`, { kind: 'error', timeout: 15000 });
+}
+
 // With the screen off or another app in front, a phone can pause the call's sound (iPhones call it
 // an interruption, and do the same for a phone call or Siri). Start it again as soon as it lets us,
 // and when Peiskos is back on screen, also bring back a microphone the phone took away.
@@ -297,11 +431,12 @@ function micSource() {
  * Brings back a microphone the phone took away while you meant to be heard. An iPhone stops it
  * for a phone call or Siri, and can stop it while Peiskos is in the background. LiveKit then tries
  * to open it again, which the phone refuses while Peiskos is off screen, and mutes you instead
- * without saying so; or the mic stays silenced. Opening a microphone only works on screen, so
- * this runs when Peiskos comes back, and every few seconds while it's open.
+ * without saying so; or the mic stays silenced. A phone only opens a microphone on screen, so
+ * this runs when Peiskos comes back, and every few seconds while it's open. It also catches a mic
+ * unplugged or taken by another program on a computer, where it runs behind your game too.
  */
 function healMic(voice) {
-  if (state.voice !== voice || !voice.connected || voice.serverMuted || voice.muted || voice.healingMic || document.hidden) return;
+  if (state.voice !== voice || !voice.connected || voice.serverMuted || voice.muted || voice.healingMic || voice.micOpening || (phonePlatform && document.hidden)) return;
   if (Date.now() < (voice.micRetryAt ?? 0)) return; // the last try failed: no asking every few seconds
   const lp = voice.room?.localParticipant;
   if (!lp) return;
@@ -310,17 +445,25 @@ function healMic(voice) {
   // Silenced by the phone: give it a moment, since moving the sound to headphones does it briefly.
   voice.micSilenced = source?.muted ? (voice.micSilenced ?? 0) + 1 : 0;
   const lost = !pub?.track || !source || source.readyState === 'ended' || voice.micSilenced >= 2;
-  if (!lost && !pub.isMuted) return;
+  if (!lost && !pub.isMuted) return micBack(voice);
+  if (!pub?.track) return void openMic(voice); // never got the mic (joined while off screen)
+  const track = pub.track;
   voice.healingMic = (async () => {
-    if (!pub?.track) await startMic(voice); // never got the mic (joined while off screen)
-    else {
-      if (lost) await pub.track.restartTrack();
-      if (state.voice === voice && !voice.muted && pub.isMuted) await lp.setMicrophoneEnabled(true);
+    if (lost) {
+      const restarted = track.restartTrack();
+      // One that turns up after you've been told you're muted is shut again.
+      restarted.then(() => { if (lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track !== track) track.stop?.(); }, () => {});
+      await Promise.race([restarted, new Promise((_, reject) => setTimeout(reject, micWait, new DOMException(micSilentText, 'MicSilent')))]);
     }
+    if (state.voice === voice && !voice.muted && pub.isMuted) await lp.setMicrophoneEnabled(true);
     voice.micSilenced = 0;
+    micBack(voice);
   })().catch((err) => {
-    voice.micRetryAt = Date.now() + 30000;
     console.warn("Couldn't get the microphone back:", err);
+    // Once more soon, since moving to another device can fail the first time. Then say so.
+    voice.micFails = (voice.micFails ?? 0) + 1;
+    voice.micRetryAt = Date.now() + (voice.micFails < 2 ? 3000 : 30000);
+    if (voice.micFails >= 2) micStopped(voice, err);
   }).finally(() => { voice.healingMic = null; });
 }
 /** Sound the browser is holding back starts again with the next tap or key. */
@@ -497,10 +640,12 @@ function leaveVoice(quiet) {
 function setMicMuted(voice, muted) {
   if (voice.serverMuted) muted = true; // a moderator's mute wins
   voice.muted = muted;
+  voice.micLost = false;
+  voice.micFails = 0;
   const lp = voice.room.localParticipant;
   // No mic yet (joined muted while off screen): open it with the noise filter, not bare.
-  if (!muted && !lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track) startMic(voice).catch((err) => console.warn("Couldn't turn your mic on:", err));
-  else lp.setMicrophoneEnabled(!muted);
+  if (!muted && !lp.getTrackPublication(window.LivekitClient.Track.Source.Microphone)?.track) openMic(voice);
+  else lp.setMicrophoneEnabled(!muted)?.catch((err) => console.warn("Couldn't change your mic:", err)); // healMic says so
   if (muted) state.mutedInVoice.add(state.me.id);
   else state.mutedInVoice.delete(state.me.id);
 }
@@ -571,9 +716,11 @@ function renderVoiceBar() {
   // With push to talk, the status says how to talk, and when you are.
   const ptt = voicePrefs.mode === 'ptt' && !voice.muted && sealed && !status;
   const weak = sealed && !status && voice.weak.has(state.me.id);
+  const micTrouble = sealed && !status && !voice.muted && !voice.serverMuted
+    ? (voice.micLost ? 'Your mic stopped' : voice.micOpening?.slow ? 'Waiting for your mic…' : null) : null;
   $('#voice-status').textContent = status ?? (!sealed ? 'Securing voice…' : voice.serverMuted ? 'Muted by a moderator'
-    : weak ? 'Weak connection' : ptt ? (pttHeld ? 'Talking' : `Hold ${keyLabel(voicePrefs.keys.ptt)} to talk`) : 'Voice connected');
-  $('#voice-status').classList.toggle('ok', !status && sealed && !voice.serverMuted && !weak);
+    : micTrouble ? micTrouble : weak ? 'Weak connection' : ptt ? (pttHeld ? 'Talking' : `Hold ${keyLabel(voicePrefs.keys.ptt)} to talk`) : 'Voice connected');
+  $('#voice-status').classList.toggle('ok', !status && sealed && !voice.serverMuted && !weak && !micTrouble);
   $('#voice-status').title = weak ? 'Your connection to the voice server is weak, so you may cut in and out.' : '';
   $('#voice-status').classList.toggle('talking', ptt && pttHeld);
   $('#voice-lock').classList.toggle('hidden', !!status || !sealed);
@@ -698,7 +845,12 @@ function nameOf(userId, fallback = '?') {
 }
 
 function mediaError(err, what) {
-  if (err?.name === 'NotAllowedError') return `Peiskos needs permission to use your ${what}. Allow it in your system settings and try again.`;
+  if (err?.name === 'NotAllowedError') {
+    if (what === 'microphone') return micBlockedText();
+    if (what === 'screen') return "Peiskos isn't allowed to record your screen. Allow it in your system settings and try again.";
+    return deviceBlockedText(what, what);
+  }
+  if (err?.name === 'MicSilent') return micSilentText;
   if (err?.name === 'NotFoundError') return `No ${what} found.`;
   if (err?.name === 'NotReadableError') return `Your ${what} is busy. Close other apps using it and try again.`;
   return `Couldn't start your ${what}: ${err?.message || err}`;
@@ -819,6 +971,7 @@ async function toggleScreen(surface) {
     if (starting && audioContext && lp.isScreenShareEnabled) {
       await startAppAudio(voice, audioContext).catch((err) => {
         console.warn('Program audio:', err);
+        if (voice.appAudio?.context === audioContext) streamHasNoSound();
         if (voice.appAudio?.context === audioContext) stopAppAudio(voice);
       });
     }
@@ -853,6 +1006,7 @@ async function startAppAudio(voice, context) {
   voice.appAudio = { context, track: out.stream.getAudioTracks()[0] };
   const sharing = await window.burrowDesktop.appAudio.start();
   const lp = voice.room?.localParticipant;
+  if (!sharing && voice.appAudio?.context === context && lp?.isScreenShareEnabled) streamHasNoSound();
   if (!sharing || voice.appAudio?.context !== context || state.voice !== voice || !lp?.isScreenShareEnabled) {
     if (voice.appAudio?.context === context) stopAppAudio(voice);
     return;
@@ -863,6 +1017,8 @@ async function startAppAudio(voice, context) {
     audioPreset: { maxBitrate: 128_000 }, forceStereo: true, dtx: false, red: false,
   });
 }
+
+const streamHasNoSound = () => notice('Your stream is going out without sound. Stop sharing and try again.');
 
 function stopAppAudio(voice) {
   const a = voice?.appAudio;

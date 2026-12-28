@@ -71,10 +71,22 @@ public class VoiceCallPlugin extends Plugin {
             // service is already running then, and a plain start just redraws its notification.
             if (VoiceCallService.running) getContext().startService(intent);
             else ContextCompat.startForegroundService(getContext(), intent);
-            call.resolve();
+            JSObject result = new JSObject();
+            result.put("headsetMicOff", headsetMicOff());
+            call.resolve(result);
         } catch (Exception e) {
             call.reject("Couldn't keep the call going in the background", e);
         }
+    }
+
+    /** A headset with a mic is on, but without the Bluetooth permission the phone's own mic is used. */
+    private boolean headsetMicOff() {
+        if (Build.VERSION.SDK_INT < 31 || getPermissionState("bluetooth") == PermissionState.GRANTED) return false;
+        for (AudioDeviceInfo device : audio().getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int type = device.getType();
+            if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLE_HEADSET) return true;
+        }
+        return false;
     }
 
     @PluginMethod

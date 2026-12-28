@@ -547,11 +547,18 @@ const shareButtonHtml = (id) => (canShareLinks ? `<button type="button" class="b
 function shareButton(btn, s, link) {
   if (!btn) return;
   btn.onclick = () => navigator.share({ title: `Join ${s.name} on Peiskos`, text: `Join ${s.name} on Peiskos`, url: link })
-    .catch((err) => { if (err?.name !== 'AbortError') navigator.clipboard?.writeText(link).then(() => toast('Link copied')); });
+    .catch((err) => { if (err?.name !== 'AbortError') copied(link).then((ok) => ok && toast('Link copied')); });
 }
 function copyButton(btn, text) {
-  btn.onclick = () => { navigator.clipboard?.writeText(text).catch(() => {}); btn.textContent = 'Copied!'; setTimeout(() => (btn.textContent = 'Copy'), 1500); };
+  btn.onclick = async () => {
+    if (!(await copied(text))) return;
+    btn.textContent = 'Copied!';
+    setTimeout(() => (btn.textContent = 'Copy'), 1500);
+  };
 }
+/** Puts text on the clipboard, or says it couldn't. */
+const copied = (text) => Promise.resolve().then(() => navigator.clipboard.writeText(text))
+  .then(() => true, () => { notice("Couldn't copy. Select it and copy it yourself."); return false; });
 
 function openInvites(serverId) {
   const s = state.servers.get(serverId);
@@ -657,11 +664,15 @@ async function showAuthInvite() {
     const p = await invitePreview(state.pendingInvite);
     card.innerHTML = inviteCardHtml(p) + '<p class="muted small">Log in or make an account to join.</p>' + desktopAppLink(state.pendingInvite);
     fillInviteTile(card, p);
+    authInviteOk = state.pendingInvite;
   } catch (err) {
     card.innerHTML = `<p class="small">${escapeHtml(authErrorText(err).replace(/\.$/, ''))}. Ask for a new link.</p>`;
     state.pendingInvite = null;
+    authInviteOk = null;
   }
   card.classList.remove('hidden');
+  // A working invite lets them sign up without a signup link, so the form changes to say so.
+  if (authPhase.is('register')) renderAuthMode();
 }
 async function openPendingInvite() {
   const code = state.pendingInvite;
