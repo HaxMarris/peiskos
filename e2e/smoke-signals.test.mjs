@@ -84,6 +84,8 @@ test('Smoke Signals: three sketchbooks go round, nobody sees another page early,
   await guess(theo, 'mountain lunch');
   // Ines types but doesn't send: her clock sends it, and with everyone in, the page moves on (no jump on the host's clock).
   await ines.game().locator('#guess').fill('a guess from the clock');
+  // Each guess sends her the time left again. One landing mid-skip would set her clock back, so both have to be in first.
+  await until(async () => (await ines.game().locator('#waitline').textContent()) === '', 'Ines to be the last one guessing');
   await ines.wait(45.5);
 
   // The reveal, one page at a time; only the host turns them. The sketchbooks come in the order they went round.
