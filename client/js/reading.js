@@ -788,7 +788,7 @@ function openSafetyReport(m) {
 
 function bulkDeleteFrom(m) {
   modal(`<h2>Delete from here down</h2><p>Delete this message and every message after it in this room? Up to 100 at a time, and it can't be undone.</p>
-    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="bulk-del">Delete them</button></div>`);
+    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger sure" id="bulk-del">Delete them</button></div>`);
   $('#bulk-del').onclick = async () => {
     closeModal();
     try {

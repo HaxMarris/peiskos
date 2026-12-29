@@ -214,9 +214,8 @@ function openMemberMenu(s, m) {
       : `<div class="inline-form"><select id="member-timeout-for">${TIMEOUTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><button class="btn secondary" id="member-timeout">Time out</button></div>
         <p class="small muted">They can read, but not write, react with files or talk at a fire until it runs out.</p>`) : ''}
     ${removable && can(s, 'voice') ? `<button class="btn secondary" id="member-voice-mute">${m.voiceMuted ? 'Let them speak in voice' : 'Mute in voice for everyone'}</button>` : ''}
-    ${removable && can(s, 'remove') ? '<button class="btn secondary" id="member-remove">Remove from hearth</button>' : ''}
-    ${removable && can(s, 'ban') ? '<button class="btn danger" id="member-ban">Ban from hearth</button>' : ''}
-    ${removable && (can(s, 'remove') || can(s, 'ban')) ? `<p class="small muted">Removed people can come back with the invite code. Banned people can't, until they're unbanned in the hearth's settings.</p>` : ''}
+    ${removable && (can(s, 'remove') || can(s, 'ban')) ? `<p class="small muted">Removed people can come back with the invite code. Banned people can't, until they're unbanned in the hearth's settings.</p>
+      <div class="modal-row">${can(s, 'ban') ? '<button class="btn danger" id="member-ban">Ban from hearth</button>' : ''}${can(s, 'remove') ? '<button class="btn danger" id="member-remove">Remove from hearth</button>' : ''}</div>` : ''}
     <div class="error" id="modal-error"></div>`);
   const act = async (path, body) => {
     try { await api(`/api/servers/${s.id}/members/${m.id}/${path}`, { method: 'POST', body }); closeModal(); }
@@ -599,7 +598,7 @@ function openAccount(tab = store.get('accountTab') || 'profile') {
         <label>Password<input type="password" id="delete-password" autocomplete="current-password" required /></label>
         ${me.twoStep ? '<label>Code from your authenticator app<input id="delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>' : ''}
         <div class="error" id="delete-error"></div>
-        <div class="modal-row"><button type="submit" class="btn danger">Delete my account</button></div>
+        <div class="modal-row"><button type="submit" class="btn danger sure">Delete my account</button></div>
       </form>
     </section>`, 'account-modal side-tabs');
   const show = (id) => {

@@ -162,6 +162,13 @@ export async function sitDown(base, hearth, person, { phone = false } = {}) {
   return seat;
 }
 
+/** Mute, deafen or leave, with whichever button is on screen: the fire's own, or the sidebar's when you're looking at something else. */
+export async function pressVoice(seat, what) {
+  // The sidebar's goes once the call is connected, so the fire's comes first.
+  const fire = seat.page.locator(`#fire-${what}`);
+  await ((await fire.isVisible()) ? fire : seat.page.locator(`#voice-${what}`)).click();
+}
+
 /** Saves a picture of each window when the test failed, and closes them all when it ends. */
 export function closeWhenDone(t, seats) {
   t.after(async () => {

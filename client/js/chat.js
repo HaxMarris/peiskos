@@ -438,7 +438,7 @@ function confirmDelete(m) {
     return;
   }
   modal(`<h2>Delete message</h2><p>Are you sure you want to delete this message?</p>
-    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="confirm-del">Delete</button></div>`);
+    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger sure" id="confirm-del">Delete</button></div>`);
   $('#confirm-del').onclick = async () => {
     closeModal();
     await api(`/api/messages/${m.id}`, { method: 'DELETE' }).catch(alertError);

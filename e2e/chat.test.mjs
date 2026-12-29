@@ -3,7 +3,7 @@
 // Two friends, each in a window of their own, and the server between them.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, closeBrowser, closeWhenDone, makeHearth, noErrors, openApp, sees, sitDown, startServer, until } from './lib.mjs';
+import { call, closeBrowser, closeWhenDone, makeHearth, noErrors, openApp, pressVoice, sees, sitDown, startServer, until } from './lib.mjs';
 
 let server;
 before(async () => { server = await startServer(); });
@@ -167,7 +167,11 @@ test('the fire: sitting down, seeing who else is there, muting, and getting up',
   // Lena sits down at the fire from the room list; Sam, still in general, sees her there.
   await lena.page.locator('#fire-main .fire-card .room-name').click();
   await lena.page.waitForFunction((id) => state.voice?.channelId === id && state.voice.connected, hearth.fireId);
+  // The fire has its own buttons, so the sidebar's copy waits until she looks at a room.
+  await lena.page.locator('#voice-bar').waitFor({ state: 'hidden' });
+  await lena.page.locator('#stage-close').click();
   await sees(lena.page.locator('#voice-bar'), 'Voice connected');
+  await lena.page.locator('#campfire-chip').click();
   await sees(sam.page.locator('#fire-main .fire-card'), 'Lena');
 
   // Sam joins her: each sees the other's seat.
@@ -177,11 +181,11 @@ test('the fire: sitting down, seeing who else is there, muting, and getting up',
   await sees(lena.page.locator('.seat .seat-name'), 'Sam');
 
   // Lena mutes, and Sam sees it on her seat.
-  await lena.page.locator('#voice-mute').click();
+  await pressVoice(lena, 'mute');
   await sees(sam.page.locator('.seat', { hasText: 'Lena' }).locator('.seat-status'), 'Muted');
 
   // Lena gets up: she's gone from Sam's fire.
-  await lena.page.locator('#voice-leave').click();
+  await pressVoice(lena, 'leave');
   await lena.page.waitForFunction(() => !state.voice);
   await until(async () => (await sam.page.locator('.seat .seat-name', { hasText: 'Lena' }).count()) === 0, 'Lena to leave the fire');
   noErrors(seats);
