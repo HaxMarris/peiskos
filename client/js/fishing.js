@@ -29,7 +29,7 @@ function openFishing(join) {
     frame.title = 'Fireside Angler';
     frame.src = 'games/fishing/index.html';
     fishing.play = { frame, hearthId, rev: 0, saving: false, pending: null, join: typeof join === 'string' ? join : null };
-    coverFrame($('#fishing-frame'), frame, '🎣');
+    coverFrame($('#fishing-frame'), frame, paintedIcon('fishing'));
   } else if (typeof join === 'string') {
     fishing.play.frame.contentWindow?.postMessage({ kind: 'goTo', pond: join }, '*');
   }

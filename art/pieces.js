@@ -1,6 +1,6 @@
 // The things round the fire, each painted on its own with nothing behind it.
 const pieceSvg = (w, h, vb, inner, d = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${vb}"><defs>${d}</defs>${inner}</svg>`;
-async function piece({ w, h, vb, svg, sizes = [8, 4.6, 3], S = 2, ang = 0, len = 4, follow = .95, vary = 15, thr = 7, cover = 1.8, keep = .5, seed = 4242, lit = .5, snow = false }) {
+async function piece({ w, h, vb, svg, sizes = [8, 4.6, 3], S = 2, ang = 0, len = 4, follow = .95, vary = 15, thr = 7, cover = 1.8, keep = .5, seed = 4242, lit = .5, snow = false, crisp = 0 }) {
   // sizes are the brush in the piece's own units
   const K = painter({ W: w, H: h, g: h * .8, ry: 0, F: 676, L: 1, S, seed }), { c, R, N } = K, [vx, vy] = vb.split(' ').map(Number);
   if (!snow) svg = svg.replace(/<g class="fire-snow"[^]*?<\/g>|<path class="seat-snow"[^>]*>/g, ''); // snow only on the winter ones
@@ -12,6 +12,7 @@ async function piece({ w, h, vb, svg, sizes = [8, 4.6, 3], S = 2, ang = 0, len =
   const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(art); await im.decode();
   c.save(); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = keep; c.drawImage(im, 0, 0, w, h); c.restore();
   await K.lay(art, [1.9], { ang: () => ang, follow: 1, len: 3.2, vary: 12, thr: 22, cover: .3, curve: 0, under: false });
+  if (crisp) { c.save(); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = crisp; c.drawImage(im, 0, 0, w, h); c.restore(); } // small pictures need their spots and letters sharp
   // trimmed to its outline, with a little of the brush left showing past it
   const mk = document.createElement('canvas'); mk.width = c.canvas.width; mk.height = c.canvas.height; const x = mk.getContext('2d'); x.filter = `blur(${.7 * S}px)`; for (let i = 0; i < 3; i++) x.drawImage(im, 0, 0, mk.width, mk.height);
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-in'; c.drawImage(mk, 0, 0); c.restore();
@@ -170,3 +171,28 @@ for (const [time, L] of [['day', 1], ['night', 0]]) Object.assign(PICTURES, {
 for (const [time, L] of [['day', 1], ['dusk', .5], ['night', 0]]) PICTURES[`home-${time}`] = [.62, () => home(time, L)];
 Object.assign(PICTURES, { cinema: [.66, cinema], curtain: [.7, curtain] });
 for (const sea of [false, true]) for (const z of ['back', 'front']) PICTURES[`pit${sea ? '-sea' : ''}-${z}`] = [.86, () => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68, sea)[z], S: 2, ang: .15, len: 2.6, lit: .3 })];
+// The icons: painted at 200 pixels with a brush broad enough to show, then taken down to 132 (44 on a sharp phone screen).
+async function icon(name, size = 132) {
+  const big = await piece({ w: 108, h: 108, vb: '-4 -4 108 108', svg: ICON_ART[name], sizes: [9, 4.4, 2.2], S: 3, len: 3, ang: -.7, vary: 18, cover: 2, keep: .5, crisp: .6, lit: 0, seed: 7 + name.length * 31 });
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(big, 0, 0, size, size); return c;
+}
+for (const n of Object.keys(ICON_ART)) PICTURES[`icon/${n}`] = [.88, () => icon(n)];
+// The skies in "By the fire": the same hill and trees under each.
+async function skyIcon(name) {
+  const W = 120, H = 80, K = painter({ W, H, g: 70, ry: 0, F: 676, L: 0, S: 3, seed: 31 }), { stroke, R, N, c } = K;
+  const skies = { evening: ['#33406e', '#8a5578', '#e8824a', '#f7b85e'], stars: ['#131b3c', '#1d2a54', '#2b3d6c', '#3d5480'], moon: ['#1a2648', '#2a3b66', '#435a86', '#6a7f9f'], aurora: ['#0f1b36', '#14294a', '#1c3c58', '#2a5262'], meteors: ['#171a3e', '#2b2656', '#4a3564', '#7a4a66'] }, cols = skies[name].map(K.hex);
+  c.fillStyle = skies[name][1]; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 420; i++) { const y = R() * H, x = -10 + R() * (W + 20), t = Math.min(2.99, y / H * 3 + N() * .25), k = Math.max(0, Math.floor(t)), l = 6 + R() * 12; stroke([[x - l, y + N() * 2], [x, y + N() * 2], [x + l, y + N() * 2]], 3 + R() * 4, K.mix(cols[k], cols[k + 1], Math.max(0, t - k)), { a: .75, vary: 9 }); }
+  const spark = (x, y, r, col = [255, 240, 205]) => { for (const a of [0, 1.57]) stroke([[x - Math.cos(a) * r, y - Math.sin(a) * r], [x, y], [x + Math.cos(a) * r, y + Math.sin(a) * r]], r * .7, col, { a: .95, vary: 4 }); };
+  if (name === 'evening') { for (let i = 0; i < 26; i++) { const a = R() * 6.283, r = R() * 9; stroke([[78 + Math.cos(a) * r - 4, 54 + Math.sin(a) * r], [78 + Math.cos(a) * r + 4, 54 + Math.sin(a) * r]], 4, [255, 224, 140], { a: .8, vary: 6 }); } for (const [x, y, l] of [[30, 26, 20], [84, 18, 24], [48, 40, 16]]) for (let i = 0; i < 7; i++) stroke([[x - l + N() * 8, y + N() * 3], [x + l + N() * 8, y + N() * 3]], 3, [238, 142, 104], { a: .55, vary: 14 }); }
+  if (name !== 'evening') for (let i = 0; i < (name === 'stars' ? 34 : name === 'moon' ? 8 : 12); i++) spark(R() * W, R() * 50, .7 + R() * .8);
+  if (name === 'stars') for (const [x, y, r] of [[24, 18, 3.4], [60, 30, 2.6], [92, 14, 3.8], [100, 40, 2.4], [40, 44, 2.2]]) spark(x, y, r);
+  if (name === 'moon') { const g = c.createRadialGradient(62, 28, 8, 62, 28, 40); g.addColorStop(0, 'rgba(240,226,180,.5)'); g.addColorStop(1, 'rgba(240,226,180,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.drawImage(moon(3), 40, 6, 44, 44); }
+  if (name === 'aurora') for (const [off, col, h] of [[0, [92, 214, 150], 34], [16, [120, 232, 178], 24], [-14, [150, 110, 200], 26]]) for (let x = -4; x < W + 4; x += 1.6) { const y = 46 + off * .5 + Math.sin(x * .055 + off) * 9, u = h * (.6 + R() * .7); stroke([[x, y], [x + 1.500, y - u * .5], [x + 4, y - u]], 2.6, col, { a: .3 + R() * .22, vary: 16, dry: .7 }); }
+  if (name === 'meteors') for (const [x, y, l] of [[34, 40, 30], [78, 28, 26], [66, 54, 18]]) { for (let i = 0; i < 5; i++) stroke([[x + l * (.6 + R() * .5), y - l * (.42 + R() * .1)], [x + l * .5, y - l * .24], [x, y]], 1.2 + i * .5, [255, 216, 160], { a: .3, vary: 8 }); spark(x, y, 2.8, [255, 250, 226]); }
+  const dark = name === 'evening' ? [52, 40, 52] : [18, 28, 34];
+  for (let i = 0; i < 130; i++) { const x = R() * W, y = 66 + Math.sin(x * .045 + 1) * 4 + R() * 16; stroke([[x - 9, y + 1], [x, y], [x + 9, y + 1]], 4, dark, { a: .95, vary: 9 }); }
+  for (const [x, h] of [[12, 30], [24, 22], [102, 34], [112, 24], [90, 18]]) K.smallTree(x, 70, h, [dark, dark.map((v) => v + 10), dark.map((v) => v + 18)]);
+  K.finish(); const o = document.createElement('canvas'); o.width = 180; o.height = 120; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c.canvas, 0, 0, 180, 120); return o;
+}
+for (const n of ['evening', 'stars', 'moon', 'aurora', 'meteors']) PICTURES[`icon/sky-${n}`] = [.84, () => skyIcon(n)];

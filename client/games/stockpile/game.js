@@ -299,7 +299,11 @@ function renderTable(){
     head.appendChild(el('span', 'dot p' + (v.seats.indexOf(s) % 8)));
     head.appendChild(el('span', 'pname', s.name));
     if(s.stock === 1) head.appendChild(el('span', 'last-badge', 'LAST CARD'));
-    head.appendChild(el('span', 'opp-hand', '✋' + s.hand));
+    const hand = el('span', 'opp-hand', String(s.hand));
+    hand.setAttribute('role', 'img');
+    hand.setAttribute('aria-label', `${s.hand} in hand`);
+    hand.title = `${s.hand} in hand`;
+    head.appendChild(hand);
     box.appendChild(head);
     const row = el('div', 'opp-row');
     const stock = el('div', 'mini-col');

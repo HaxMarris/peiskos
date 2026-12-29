@@ -26,7 +26,7 @@ function scoreList(scores) {
   const ul = el('ul', 'scores');
   sorted(scores).forEach(([id, pts], i) => {
     const li = el('li', id === Peiskos.me.id ? 'me' : '');
-    li.append(el('span', '', `${view.phase === 'over' ? (['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`) + ' ' : ''}${nameOf(id)}`), el('b', '', String(pts)));
+    li.append(placeOf(i, id, view.phase === 'over'), el('b', '', String(pts)));
     ul.append(li);
   });
   return ul;

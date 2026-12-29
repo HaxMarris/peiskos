@@ -4,7 +4,8 @@
 // games/maker/, plays every made game the way the other fire games run: whoever starts it hosts.
 // Whoever made a game can change it; its maker, the host and moderators can remove it.
 
-const MADE_ICONS = { quiz: '❓', whosaid: '💬', wyr: '⚖️', hottake: '🌶️', board: '🗺️', code: '⌨️' };
+const madeIcon = (kind) => paintedIcon(MADE_KINDS_PAINTED.has(kind) ? kind : 'maker');
+const MADE_KINDS_PAINTED = new Set(['quiz', 'whosaid', 'wyr', 'hottake', 'board', 'code']);
 const MADE_KINDS = {
   quiz: {
     title: 'Quiz',
@@ -70,7 +71,7 @@ async function fillMadePicks(card, serverId) {
   }
   box.innerHTML = list.games.map((g) => `
     <button type="button" class="game-pick" data-made="${g.id}">
-      <span class="game-pick-icon" aria-hidden="true">${MADE_ICONS[g.kind] ?? '🧩'}</span>
+      <span class="game-pick-icon" aria-hidden="true">${madeIcon(g.kind)}</span>
       <span class="game-pick-text"><b>${escapeHtml(g.title)}</b><span class="small muted">${escapeHtml(madeMeta(g))}</span></span>
       <span class="btn">Start</span>
     </button>`).join('');
@@ -99,7 +100,7 @@ async function openMadeGames(serverId) {
   const otherHearths = [...state.servers.values()].filter((s) => s.kind === 'burrow' && s.id !== serverId);
   box.innerHTML = list.games.length ? list.games.map((g) => `
     <div class="made-row" data-id="${g.id}">
-      <span class="game-pick-icon" aria-hidden="true">${MADE_ICONS[g.kind] ?? '🧩'}</span>
+      <span class="game-pick-icon" aria-hidden="true">${madeIcon(g.kind)}</span>
       <span class="game-pick-text"><b>${escapeHtml(g.title)}</b><span class="small muted">${escapeHtml(madeMeta(g))}</span></span>
       <span class="made-actions">
         ${g.mine ? '<button type="button" class="btn secondary" data-act="edit">Edit</button>' : ''}
@@ -164,7 +165,7 @@ function openMadeEditor(serverId, game = null) {
     <form id="made-form" class="made-form">
       <label>Name<input id="made-title" maxlength="40" required value="${escapeHtml(game?.title ?? '')}" placeholder="Our quiz night" /></label>
       ${game ? '' : `<fieldset class="made-kinds"><legend>Kind of game</legend>${Object.entries(MADE_KINDS).map(([k, f]) => `
-        <label class="made-kind"><input type="radio" name="made-kind" value="${k}"${k === kind ? ' checked' : ''} /><span aria-hidden="true">${MADE_ICONS[k]}</span> ${f.title}</label>`).join('')}</fieldset>`}
+        <label class="made-kind"><input type="radio" name="made-kind" value="${k}"${k === kind ? ' checked' : ''} /><span class="made-kind-icon" aria-hidden="true">${madeIcon(k)}</span> ${f.title}</label>`).join('')}</fieldset>`}
       <p class="small muted" id="made-how"></p>
       <div id="made-board" class="made-board hidden"></div>
       <div id="made-code" class="made-code hidden">

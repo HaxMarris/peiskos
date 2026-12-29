@@ -5,6 +5,8 @@
 'use strict';
 
 const artUrl = (name) => `art/${name}.webp`;
+/** A small painting used as an icon (art/icons.js). It's as big as the text round it, and says nothing to screen readers: name the thing beside it. */
+const paintedIcon = (name) => `<img class="painted-icon" src="${artUrl(`icon/${name}`)}" alt="" draggable="false">`;
 
 /**
  * The two shapes the scenes are painted in (SHAPES in art/pieces.js): w by h, the fire at height g with the

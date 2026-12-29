@@ -24,7 +24,7 @@
   #feed b { color: var(--strong); }
   #guessForm { display: flex; gap: 6px; }
   #guessForm input { flex: 1; min-width: 0; }
-  .scores li.drawing b::before { content: '✏️ '; }
+  .scores li.drawing b::before { content: ''; display: inline-block; width: 20px; height: 20px; margin: -3px 4px -3px 0; vertical-align: middle; background: url('../../art/icon/sketchguess.webp') center / contain no-repeat; }
   .scores li.got { background: rgba(143, 191, 122, .18); }
   .tools { grid-column: 1; }
   .tools.off { visibility: hidden; }

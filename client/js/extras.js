@@ -194,9 +194,9 @@ function pixelSvg(id) {
   });
   return `<svg class="pixel-art" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
 }
-const FIRE_LOOK_ART = { classic: '🪵', birch: '🤍', sparks: '✨', blue: '💙' };
-// The sky above a hearth's fires, matching SKY_LOOKS on the server.
-const SKY_ART = { evening: '🌆', stars: '✨', moon: '🌕', aurora: '🌌', meteors: '🌠' };
+// The pictures of each fire look and sky (FIRE_LOOKS and SKY_LOOKS on the server).
+const FIRE_LOOK_ART = new Set(['classic', 'birch', 'sparks', 'blue']);
+const SKY_ART = new Set(['evening', 'stars', 'moon', 'aurora', 'meteors']);
 
 /** What someone has by their seat: a premium pet they have out in this fire's hearth, or what they picked. */
 function fireItemOf(userId) {
@@ -301,7 +301,7 @@ async function openFireDecor() {
     const open = mine.hours >= it.hours;
     const on = !petOut && mine.item === it.id;
     return `<button type="button" class="decor-pick${on ? ' chosen' : ''}" data-item="${it.id}" ${open ? '' : 'disabled'} aria-pressed="${on}">
-      <span class="decor-art">${open ? pixelSvg(it.id) || '?' : '🔒'}</span><span>${escapeHtml(it.name)}</span><span class="small muted">${open ? (on ? 'By your seat' : 'Unlocked') : `At ${it.hours} hours`}</span></button>`;
+      <span class="decor-art">${open ? pixelSvg(it.id) || '?' : paintedIcon('lock')}</span><span>${escapeHtml(it.name)}</span><span class="small muted">${open ? (on ? 'By your seat' : 'Unlocked') : `At ${it.hours} hours`}</span></button>`;
   };
   const pet = (p) => {
     const owned = pets.myPets.includes(p.id);
@@ -336,12 +336,12 @@ async function openFireDecor() {
   const look = (l) => {
     const open = fire.hours >= l.hours;
     return `<button type="button" class="decor-pick${fire.look === l.id ? ' chosen' : ''}" data-look="${l.id}" ${open && fire.canChange ? '' : 'disabled'} aria-pressed="${fire.look === l.id}">
-      <span class="decor-art">${open ? FIRE_LOOK_ART[l.id] ?? '🔥' : '🔒'}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.look === l.id ? 'Burning now' : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
+      <span class="decor-art">${paintedIcon(!open ? 'lock' : `fire-${FIRE_LOOK_ART.has(l.id) ? l.id : 'classic'}`)}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.look === l.id ? 'Burning now' : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
   };
   const sky = (l) => {
     const open = fire.hours >= l.hours;
     return `<button type="button" class="decor-pick${fire.sky === l.id ? ' chosen' : ''}" data-sky="${l.id}" ${open && fire.canChange ? '' : 'disabled'} aria-pressed="${fire.sky === l.id}">
-      <span class="decor-art">${open ? SKY_ART[l.id] ?? '✨' : '🔒'}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.sky === l.id ? 'Overhead now' : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
+      <span class="decor-art${open ? ' sky-art' : ''}">${paintedIcon(!open ? 'lock' : `sky-${SKY_ART.has(l.id) ? l.id : 'stars'}`)}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.sky === l.id ? 'Overhead now' : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
   };
   const canToast = mine.hours >= mine.marshmallowHours;
   modal(`<h2>By the fire</h2>
@@ -352,7 +352,7 @@ async function openFireDecor() {
     </div>
     ${state.voice && fireServer() && !isDm(fireServer()) ? `<div class="admin-row"><button type="button" class="btn secondary" id="decor-recap">Show ${recapYear()} at the fire</button>
       <span class="small muted">Everyone here swipes through ${escapeHtml(fireServer().name)}'s year with you.</span></div>` : ''}
-    <div class="admin-row"><button type="button" class="btn secondary" id="decor-toast" ${canToast && state.voice ? '' : 'disabled'}>🍡 Toast a marshmallow</button>
+    <div class="admin-row"><button type="button" class="btn secondary" id="decor-toast" ${canToast && state.voice ? '' : 'disabled'}>${paintedIcon('marshmallow')} Toast a marshmallow</button>
       <span class="small muted">${canToast ? (state.voice ? 'Or click the fire.' : 'Sit down at a fire first.') : `Marshmallows unlock after ${mine.marshmallowHours} hours at the fire.`}</span></div>
     ${pets ? `<h3>Premium pets</h3>
       <p class="small muted">Bought with chips from ${escapeHtml(hearth.name)}'s casino (you have <b>${pets.chips.toLocaleString()}</b> there). They're yours in ${escapeHtml(hearth.name)} only, and sit by your seat at its fires.</p>
@@ -529,7 +529,7 @@ function birthdayField(b) {
       <label>Birthday<select id="profile-bday-month"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}" ${month === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <label><span class="sr-only">Day</span><select id="profile-bday-day"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option ${day === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
     </div>
-    <span class="small muted">Only the month and day. People in your hearths see a 🎂 by your name that day.</span>`;
+    <span class="small muted">Only the month and day. People in your hearths see a cake by your name that day.</span>`;
 }
 function readBirthday() {
   const m = $('#profile-bday-month').value, d = $('#profile-bday-day').value;
@@ -552,7 +552,7 @@ function renderToday(s) {
   const birthdays = (s.members ?? []).filter((m) => !m.deleted && isBirthdayToday(m.birthday));
   for (const m of birthdays.slice(0, 3)) {
     const mine = m.id === state.me.id;
-    parts.push(`<div class="today-birthday"><span class="today-cake" aria-hidden="true">🎂</span><span>${mine ? 'It\'s <b>your</b> birthday today' : `It's <b>${escapeHtml(nameOfPerson(m))}</b>'s birthday today`}</span>
+    parts.push(`<div class="today-birthday"><span class="today-cake" aria-hidden="true">${paintedIcon('cake')}</span><span>${mine ? 'It\'s <b>your</b> birthday today' : `It's <b>${escapeHtml(nameOfPerson(m))}</b>'s birthday today`}</span>
       ${mine ? '' : `<button type="button" class="btn secondary tiny-btn" data-wish="${m.id}">Wish them well</button>`}</div>`);
   }
   if (birthdays.length > 3) parts.push(`<div class="small muted">and ${birthdays.length - 3} more birthdays today</div>`);
