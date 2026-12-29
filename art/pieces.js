@@ -77,6 +77,48 @@ async function login(shape, L, S) {
 }
 // the view above a hearth's rooms, and the longer one where a room begins
 const view = (shape, L, S) => sceneFjord(painter({ ...shape, L, S }));
+// the strip behind Home's greeting: the cabin, painted wide and cut so it stands right of the words
+async function home(time, L) {
+  const W = 1040, H = 240, S = 1.4, big = await sceneCabin(painter({ W: 1640, H, g: 214, ry: 26, F: 760, L, S })), k = document.createElement('canvas');
+  k.width = W * S; k.height = H * S;
+  const x = k.getContext('2d'); x.drawImage(big, -120 * S, 0);
+  if (time === 'dusk') for (const [mode, stops] of [['soft-light', [[0, 'rgba(120,70,150,.7)'], [.45, 'rgba(255,120,70,.95)'], [.72, 'rgba(255,170,90,.9)'], [1, 'rgba(120,60,60,.6)']]], ['screen', [[0, 'rgba(60,20,70,.25)'], [.5, 'rgba(210,90,50,.4)'], [.7, 'rgba(150,70,30,.2)'], [.8, 'rgba(0,0,0,0)']]]]) {
+    const g = x.createLinearGradient(0, 0, 0, k.height); for (const [at, col] of stops) g.addColorStop(at, col);
+    x.globalCompositeOperation = mode; x.fillStyle = g; x.fillRect(0, 0, k.width, k.height);
+  }
+  return k;
+}
+// the movie room: a plank wall with a lamp on each side, and the floor in front of the screen
+async function cinema() {
+  const W = 1180, H = 700, K = painter({ W, H, g: 600, ry: 0, F: 790, L: 0, S: 1.1, seed: 312 }), { c, stroke, R, N } = K, floor = 545, lamps = [[196, 215], [W - 196, 215]];
+  // how much of a lamp's light reaches a spot
+  const lit = (x, y) => lamps.reduce((t, [lx, ly]) => t + Math.exp(-(((x - lx) / 190) ** 2 + ((y - ly - 30) / 230) ** 2)), 0);
+  const tone = (base, x, y) => { const l = Math.min(1, lit(x, y)); return [base[0] + l * 92, base[1] + l * 48, base[2] + l * 16]; };
+  c.fillStyle = '#1c100c'; c.fillRect(0, 0, W, H);
+  for (let p = 0; p < W; p += 46) { // planks, each its own brown
+    const b = [40 + N() * 7, 23 + N() * 4, 17 + N() * 3];
+    for (let i = 0; i < 170; i++) { const x = p + 3 + R() * 40, y = -30 + R() * (floor + 20), l = 26 + R() * 70, pts = [0, .33, .66, 1].map((t) => [x + N() * 1.2, Math.min(floor, y + l * t)]); stroke(pts, 5 + R() * 9, tone(b, x, y + l / 2), { a: .8, vary: 7 }); }
+    for (let y = 0; y < floor; y += 60) stroke([[p, y], [p + N(), y + 32], [p, Math.min(floor, y + 64)]], 2.4, [13, 7, 6], { a: .85, vary: 3 });
+  }
+  for (let i = 0; i < 900; i++) { const y = floor + (R() ** 1.3) * (H - floor), t = (y - floor) / (H - floor), x = R() * W, l = 20 + t * 60 + R() * 30, mid = Math.exp(-(((x - W / 2) / 420) ** 2)); stroke([[x - l, y], [x, y + N()], [x + l, y]], 3 + t * 8, [44 + mid * 40 + N() * 6, 26 + mid * 22, 19 + mid * 12], { a: .75, vary: 8 }); }
+  for (let y = floor + 6, h = 12; y < H; y += h, h *= 1.35) for (let x = 0; x < W; x += 70) stroke([[x, y], [x + 40, y + N()], [x + 80, y]], 2, [18, 10, 8], { a: .7, vary: 3 });
+  for (let x = 0; x < W; x += 60) { stroke([[x, floor - 9], [x + 35, floor - 9 + N()], [x + 70, floor - 9]], 13, tone([54, 31, 22], x, floor - 120), { a: .95, vary: 7 }); stroke([[x, floor], [x + 70, floor]], 3, [12, 7, 6], { a: .9 }); }
+  for (const [x, y] of lamps) {
+    const g = c.createRadialGradient(x, y, 4, x, y, 170); g.addColorStop(0, 'rgba(255,196,107,.5)'); g.addColorStop(.35, 'rgba(255,160,80,.16)'); g.addColorStop(1, 'rgba(255,150,70,0)'); c.fillStyle = g; c.fillRect(x - 170, y - 170, 340, 340);
+    for (let i = 0; i < 5; i++) stroke([[x - 2 + i, y + 24], [x - 2 + i, y + 50]], 3, [150 + i * 12, 112 + i * 8, 58], { a: .95 }); // the brass arm
+    for (let i = 0; i < 46; i++) { const px = x + N() * 17, w = 1 - Math.abs(px - x) / 26; stroke([[px, y - 24], [px + (px - x) * .18, y], [px + (px - x) * .34, y + 25]], 5, [255, 186 + w * 46, 100 + w * 80], { a: .8, vary: 8 }); }
+    for (const dy of [-25, 26]) stroke([[x - 20, y + dy], [x, y + dy + 1.5], [x + 20, y + dy]], 3.5, [176, 134, 70], { a: .95 });
+  }
+  return K.finish();
+}
+// one of its curtains, hanging in folds. The right one is this turned around.
+function curtain() {
+  const W = 120, H = 700, K = painter({ W, H, g: 700, ry: 0, F: 676, L: 0, S: 1.2, seed: 61 }), { c, stroke, R, N } = K;
+  c.fillStyle = '#3d0b14'; c.fillRect(0, 0, W, H);
+  const fold = (x, y) => { const t = Math.sin((x + Math.sin(y / 190) * 4) / W * Math.PI * 9); return t * .5 + .5; };
+  for (let i = 0; i < 1900; i++) { const x = R() * W, y = -20 + R() * H, l = 40 + R() * 90, f = fold(x, y) ** 1.4, d = 1 - .4 * Math.max(0, (y - 420) / 280), v = N() * .06; stroke([[x, y], [x + N(), y + l / 2], [x + N() * 1.5, y + l]], 3 + R() * 4, [(52 + 126 * (f + v)) * d, (10 + 34 * (f + v)) * d, (18 + 38 * (f + v)) * d], { a: .8, vary: 7 }); }
+  return K.finish();
+}
 // the Campfire's card: the stones on the grass, with the fire burning or just its logs
 async function campfireCard(lit, L, S) {
   const W = 360, H = 112, K = painter({ W, H, g: 74, ry: 0, F: 676, L, S, seed: 246 }), { c, stroke, R, N } = K, x = W / 2, y = 78, w = 104;
@@ -122,7 +164,9 @@ Object.assign(PICTURES, {
   'login-tall-day': [.78, () => login({ W: 390, H: 232, g: 196, ry: 34, F: 390, fire: 78 }, 1, 2)], 'login-tall-night': [.78, () => login({ W: 390, H: 232, g: 196, ry: 34, F: 390, fire: 78 }, 0, 2)],
 });
 for (const [time, L] of [['day', 1], ['night', 0]]) Object.assign(PICTURES, {
-  [`hearth-${time}`]: [.72, () => view({ W: 340, H: 124, g: 118, ry: 12, F: 300 }, L, 1.7)], [`room-${time}`]: [.66, () => view({ W: 760, H: 230, g: 226, ry: 26, F: 560 }, L, 1.4)],
+  [`hearth-${time}`]: [.72, () => view({ W: 340, H: 124, g: 118, ry: 12, F: 300 }, L, 1.7)], [`room-${time}`]: [.66, () => scenePines(painter({ W: 760, H: 230, g: 206, ry: 26, F: 560, L, S: 1.4 }))],
   [`campfire-lit-${time}`]: [.8, () => campfireCard(true, L, 2)], [`campfire-out-${time}`]: [.8, () => campfireCard(false, L, 2)],
 });
+for (const [time, L] of [['day', 1], ['dusk', .5], ['night', 0]]) PICTURES[`home-${time}`] = [.62, () => home(time, L)];
+Object.assign(PICTURES, { cinema: [.66, cinema], curtain: [.7, curtain] });
 for (const sea of [false, true]) for (const z of ['back', 'front']) PICTURES[`pit${sea ? '-sea' : ''}-${z}`] = [.86, () => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68, sea)[z], S: 2, ang: .15, len: 2.6, lit: .3 })];

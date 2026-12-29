@@ -834,6 +834,13 @@ function wireFirstWeek(view) {
   if (hide) hide.onclick = () => { store.set('firstWeekHidden', '1'); renderHome(); };
 }
 
+// Home: the cabin behind the greeting, by the light outside where you are.
+const HOME_VIEWS = ['fjord', 'blossom', 'pines', 'dunes', 'cabin', 'ocean', 'volcano', 'space'];
+function homeLight() {
+  const { light } = daylight();
+  return light > 0.75 ? 'day' : light > 0.1 ? 'dusk' : 'night';
+}
+
 function renderHome() {
   const hearths = state.serverOrder.map((id) => state.servers.get(id)).filter(Boolean);
   const section = (title, items) => (items.length ? `<section class="home-section"><h3>${escapeHtml(title)}</h3><ul>${items.join('')}</ul></section>` : '');
@@ -884,7 +891,7 @@ function renderHome() {
     const mentions = [...s.channels, ...(s.threads ?? [])].reduce((n, c) => n + (c.mentions || 0), 0);
     const lit = s.channels.some((c) => c.kind === 'voice' && c.voiceUsers?.length);
     const badge = mentions ? `<span class="home-badge">${mentions > 99 ? '99+' : mentions}</span>` : serverUnread(s) ? '<span class="home-dot" aria-label="New messages"></span>' : '';
-    return `<li><button type="button" class="home-hearth" data-hearth="${s.id}"><span data-tile="${s.id}"></span>
+    return `<li><button type="button" class="home-hearth" data-hearth="${s.id}"><span class="home-hearth-view" data-view="${s.id}" aria-hidden="true"></span><span data-tile="${s.id}"></span>
       <span class="home-hearth-text"><b>${escapeHtml(s.name)}</b><span class="small muted">${online} online${lit ? ' · fire lit' : ''}</span></span>${badge}</button></li>`;
   });
 
@@ -904,14 +911,21 @@ function renderHome() {
   const hour = new Date().getHours();
   const greeting = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const view = $('#home-view');
-  view.innerHTML = `<header class="home-head"><div><h2>${greeting}, ${escapeHtml(state.me.displayName || state.me.username)}</h2>
-      <p class="muted home-date">${escapeHtml(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
+  view.innerHTML = `<header class="home-head" style="--home-view: url('${artUrl(`home-${homeLight()}`)}')"><div><h2>${greeting}, ${escapeHtml(state.me.displayName || state.me.username)}</h2>
+      <p class="home-date">${escapeHtml(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
       ${unread.length || forYou.length ? '<button type="button" class="btn secondary tiny-btn" id="home-read-all">Mark everything as read</button>' : ''}</header>
     ${cards.length ? `<section class="home-section"><h3>Your hearths</h3><ul class="home-hearths">${cards.join('')}</ul></section>` : ''}
     <div class="home-cols${side ? '' : ' single'}">
       <div class="home-col">${main || emptyNote('Nothing new', 'No unread messages, mentions or fires right now.', 'home-quiet')}</div>
       ${side ? `<div class="home-col">${side}</div>` : ''}
     </div>`;
+  // Each hearth's own picture, or one of the painted places: a different one for each until they run out.
+  const order = hearths.map((h) => h.id).sort((a, b) => a - b);
+  view.querySelectorAll('[data-view]').forEach((el) => {
+    const h = state.servers.get(Number(el.dataset.view));
+    const painted = `url("${artUrl(`fire/${HOME_VIEWS[order.indexOf(h?.id) % HOME_VIEWS.length]}-thumb`)}")`;
+    el.style.backgroundImage = h?.banner ? `url("${state.serverUrl}${h.banner}"), ${painted}` : painted;
+  });
   view.querySelectorAll('[data-tile]').forEach((el) => { const h = state.servers.get(Number(el.dataset.tile)); if (h) el.replaceWith(burrowTile(h)); });
   view.querySelectorAll('[data-av]').forEach((el) => {
     const f = (state.friends?.friends ?? []).find((x) => x.id === Number(el.dataset.av));
