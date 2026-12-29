@@ -22,6 +22,7 @@ import { trivia } from './trivia.ts';
 import { fileURLToPath } from 'node:url';
 import { looksBlank, withoutBidi } from './text.ts';
 import { CHANNEL_COLS, CLEAR_RESETS, PERMS, avatarUrl, parsePerms, type Perm } from './common.ts';
+import { hearthScene } from './casino-items.ts';
 import { EMOJI, MAX_ALT_LENGTH, MAX_ATTACHMENTS, MAX_FOLDERS, MAX_MESSAGE_LENGTH, MAX_REACTIONS, SESSION_IDLE_MS } from './limits.ts';
 import { firesInLiveKit } from './fires.ts';
 import { moderation } from './moderation.ts';
@@ -419,6 +420,8 @@ export function createApp(opts: AppOptions): Server {
          FROM servers WHERE id = ?`,
       )
       .get(viewerId, serverId) as Json;
+    // Settled here so older desktop and phone apps get the free scene too.
+    server.backdrop = hearthScene(server.backdrop as string | null, server.skyLook as string);
     // A conversation with no pair key is a group DM, which can have a name.
     if (server.kind === 'dm') {
       delete server.inviteCode;

@@ -416,7 +416,7 @@ async function sendMessage(channelId, body, onFail) {
 }
 
 /** What an empty list says: a short title and how to fill it. */
-const emptyNote = (title, text) => `<div class="empty-note"><b>${escapeHtml(title)}</b><span>${escapeHtml(text)}</span></div>`;
+const emptyNote = (title, text = '', kind = '') => `<div class="empty-note${kind ? ` ${kind}` : ''}"><b>${escapeHtml(title)}</b>${text ? `<span>${escapeHtml(text)}</span>` : ''}</div>`;
 
 // ---- small pop-up menus and notes
 
@@ -452,6 +452,7 @@ function closeMenu() {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 messagesEl.addEventListener('scroll', closeMenu);
 
+/** Returns the notice, so what put it up can take it down once it's no longer true. */
 function toast(text, { action, onAction, timeout = 5000, kind = '' } = {}) {
   const t = document.createElement('div');
   t.className = 'toast' + (kind ? ' ' + kind : '');
@@ -475,6 +476,7 @@ function toast(text, { action, onAction, timeout = 5000, kind = '' } = {}) {
   placeLayer('#toasts');
   $('#toasts').append(t);
   if (timeout) setTimeout(() => t.remove(), timeout);
+  return t;
 }
 
 /** Where a message is, in words: "Peiskos › #room" or "Direct message with Sam". */
@@ -724,7 +726,7 @@ function showReminder(ev) {
 }
 
 async function openSaved() {
-  modal(`<h2>Saved messages</h2><p class="muted small">Save a message from its ⋯ menu.</p>
+  modal(`<h2>Saved messages</h2>
     <div id="saved-list" class="card-list">${placeholder('cards', 3)}</div>`);
   try {
     const items = await api('/api/me/saved');
@@ -786,7 +788,7 @@ function openSafetyReport(m) {
 
 function bulkDeleteFrom(m) {
   modal(`<h2>Delete from here down</h2><p>Delete this message and every message after it in this room? Up to 100 at a time, and it can't be undone.</p>
-    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="bulk-del">Delete them</button></div>`);
+    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger sure" id="bulk-del">Delete them</button></div>`);
   $('#bulk-del').onclick = async () => {
     closeModal();
     try {
@@ -803,7 +805,7 @@ async function openReports(serverId) {
     const reports = await api(`/api/servers/${serverId}/reports`);
     const list = $('#report-list');
     if (!list) return;
-    if (!reports.length) return (list.innerHTML = '<p class="muted">No reports.</p>');
+    if (!reports.length) return (list.innerHTML = emptyNote('No reports'));
     list.replaceChildren(...reports.map((r) => {
       const who = r.reporter ? `Reported by ${r.reporter}` : 'Caught by the word filter';
       const note = `${who}${r.reporter && r.reason ? `: ${r.reason}` : r.reason && !r.reporter ? ` (${r.reason.replace(/^Word filter: /, '')})` : ''}`
@@ -864,7 +866,7 @@ async function openAudit(serverId) {
       if (!$('#audit-list')) return;
       if (first) list.innerHTML = '';
       first = false;
-      if (!entries.length && !before) list.innerHTML = '<p class="muted">Nothing yet.</p>';
+      if (!entries.length && !before) list.innerHTML = emptyNote('Nothing yet', 'Changes to rooms, roles, members and settings show up here.');
       for (const e of entries) {
         const row = document.createElement('div');
         row.className = 'audit-row';
@@ -911,7 +913,7 @@ function openScheduledList() {
   const render = () => {
     const list = $('#sched-list');
     if (!list) return;
-    if (!state.scheduled.length) return (list.innerHTML = '<p class="muted">Nothing waiting to send. Type a message and pick Send later from the + menu.</p>');
+    if (!state.scheduled.length) return (list.innerHTML = emptyNote('Nothing waiting to send', 'Type a message and pick Send later from the + menu.'));
     list.replaceChildren(...state.scheduled.map((item) => {
       const el = document.createElement('div');
       el.className = 'msg-card';

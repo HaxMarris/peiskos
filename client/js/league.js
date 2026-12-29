@@ -59,7 +59,7 @@ async function openLeague(serverId) {
     </div>
     ${L.standings.length ? `<ol class="leaders league-standings">${L.standings.map(row).join('')}</ol>
       <p class="league-key small muted">${LEAGUE_SOURCES.map(([k, label]) => `<span><i class="league-part ${k}"></i>${label}</span>`).join('')}</p>`
-      : `<p class="muted">No points yet this season. Finish a game at the fire, enter the fishing derby or win at the casino.</p>`}
+      : emptyNote('No points yet this season', 'Finish a game at the fire, enter the fishing derby or win at the casino.')}
     <details class="league-rules"><summary>How points work</summary>
       <ul class="small">
         <li>Games at the fire: ${L.rules.games[0]} for first, ${L.rules.games[1]} for second, ${L.rules.games[2]} for everyone else who played. A game nobody wins is ${L.rules.games[2]} each. Up to ${L.rules.cap.games} a day.</li>

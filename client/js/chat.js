@@ -23,6 +23,7 @@ function historyStart() {
   } else start.innerHTML = isDm(server)
     ? `<h2>This is the beginning of ${server.group ? escapeHtml(dmTitle(server)) : `your conversation with ${escapeHtml(nameOfPerson(partner(server)))}`}</h2>`
     : `<h2>This is the beginning of ${escapeHtml(ch.name)}</h2>${ch.topic ? `<div class="muted">${escapeHtml(ch.topic)}</div>` : can(server, 'rooms') ? '<button type="button" class="link-btn" data-add-topic>Add a topic</button>' : ''}`;
+  if (!isDm(server) && !where.thread) start.classList.add('with-view');
   // Nobody else here yet: the next step is getting friends in.
   if (!isDm(server) && !where.thread && (server.members?.length ?? 0) < 2) {
     start.insertAdjacentHTML('beforeend', '<div class="history-start-actions"><button type="button" class="btn" data-invite>Invite friends</button><span class="muted small">It\'s just you here so far.</span></div>');
@@ -437,7 +438,7 @@ function confirmDelete(m) {
     return;
   }
   modal(`<h2>Delete message</h2><p>Are you sure you want to delete this message?</p>
-    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="confirm-del">Delete</button></div>`);
+    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger sure" id="confirm-del">Delete</button></div>`);
   $('#confirm-del').onclick = async () => {
     closeModal();
     await api(`/api/messages/${m.id}`, { method: 'DELETE' }).catch(alertError);
@@ -718,6 +719,7 @@ function modal(html, kind = '') {
   const closing = onModalClose;
   onModalClose = null;
   closing?.();
+  const wasOpen = !$('#modal').classList.contains('hidden');
   // A person's card or another sheet leaves any settings page behind.
   if (/\bsheet\b/.test(kind)) settingsFrame = null;
   if (settingsFrame) {
@@ -735,14 +737,25 @@ function modal(html, kind = '') {
   $('#modal-card').querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeModal));
   if (settingsFrame) { wireSettingsFrame(); addSettingsSearch(); }
   // Screen readers name the dialog by its heading.
-  $('#modal').setAttribute('aria-label', $('#modal-card').querySelector('h2')?.textContent.trim() || 'Dialog');
+  const name = $('#modal-card').querySelector('h2')?.textContent.trim() || 'Dialog';
+  $('#modal').setAttribute('aria-label', name);
+  // The card is one element for every dialog, so it keeps the last one's scroll. A new dialog
+  // starts at the top; one redrawn after a press (buying a pet, say) stays where it was.
+  const key = `${name}|${kind}|${settingsFrame?.active ?? ''}`;
+  if (!wasOpen || key !== modalKey) $('#modal-card').scrollTop = 0;
+  modalKey = key;
   // Focus moves into the dialog: its first field you can see (a hidden picture upload doesn't
-  // count), or else its close button, so keyboards and screen readers start inside it.
+  // count), or else its close button, so keyboards and screen readers start inside it. A field
+  // further down than the dialog shows is left alone, so the dialog doesn't open part way down.
   const scope = settingsFrame ? $('#modal-card .settings-pane') : $('#modal-card');
   const field = [...scope.querySelectorAll('input, select, textarea')].find((el) => el.type !== 'file' && !el.disabled && el.getClientRects().length);
-  (field ?? $('#modal-card .modal-x'))?.focus();
+  const card = $('#modal-card').getBoundingClientRect();
+  const at = field?.getBoundingClientRect();
+  const inView = at && at.top >= card.top && at.bottom <= card.bottom;
+  (inView ? field : $('#modal-card .modal-x'))?.focus({ preventScroll: true });
 }
 let modalOpener = null;
+let modalKey = '';
 function resetSheet() {
   $('#modal').classList.remove('sheet-closing');
   $('#modal').style.removeProperty('--sheet-drag');

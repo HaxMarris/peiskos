@@ -9,7 +9,7 @@ import { inTransaction, type Db } from './db.ts';
 import { HttpError, allowance, type Json } from './http.ts';
 import { PokerTable, MAX_SEATS, shuffledDeck, type Action, type Card } from './poker.ts';
 import {
-  BACKDROPS, CASES, PETS, SEATS, RARITY_ODDS, SLOT_BETS, SLOT_LINES, SLOT_PAYS, SLOT_STRIPS, SLOT_TWO_CHERRIES, STATTRAK_CHANCE, STATTRAK_VALUE, WEARS,
+  BACKDROPS, hearthScene, CASES, PETS, SEATS, RARITY_ODDS, SLOT_BETS, SLOT_LINES, SLOT_PAYS, SLOT_STRIPS, SLOT_TWO_CHERRIES, STATTRAK_CHANCE, STATTRAK_VALUE, WEARS,
   linePays, type Rarity, type Roll, type Skin,
 } from './casino-items.ts';
 import { casinoTables } from './casino-tables.ts';
@@ -502,12 +502,20 @@ export function casino(ctx: CasinoContext) {
   // ---- backdrops: bought with chips. You see yours behind this hearth's fires, and someone who can edit
   // the hearth can put one they own up for everyone (yours still shows for you).
   const ownsBackdrop = (userId: number, h: number, id: string) =>
-    !!db.prepare('SELECT 1 FROM casino_backdrops WHERE user_id = ? AND server_id = ? AND backdrop_id = ?').get(userId, h, id);
+    BACKDROPS.some((b) => b.id === id && b.price === 0) || !!db.prepare('SELECT 1 FROM casino_backdrops WHERE user_id = ? AND server_id = ? AND backdrop_id = ?').get(userId, h, id);
+  const putUp = (h: number) => {
+    const row = db.prepare('SELECT backdrop, sky_look AS sky FROM servers WHERE id = ?').get(h) as { backdrop: string | null; sky: string | null };
+    return hearthScene(row.backdrop, row.sky);
+  };
   const backdropsView = (userId: number, h: number) => ({
     backdrops: BACKDROPS,
-    myBackdrops: (db.prepare('SELECT backdrop_id AS id FROM casino_backdrops WHERE user_id = ? AND server_id = ?').all(userId, h) as { id: string }[]).map((r) => r.id),
+    // The free ones, then what they bought (some bought Fjord night before it was free).
+    myBackdrops: [...new Set([
+      ...BACKDROPS.filter((b) => b.price === 0).map((b) => b.id),
+      ...(db.prepare('SELECT backdrop_id AS id FROM casino_backdrops WHERE user_id = ? AND server_id = ?').all(userId, h) as { id: string }[]).map((r) => r.id),
+    ])],
     backdrop: (db.prepare('SELECT backdrop FROM casino_wallets WHERE user_id = ? AND server_id = ?').get(userId, h) as { backdrop: string | null } | undefined)?.backdrop ?? null,
-    hearthBackdrop: (db.prepare('SELECT backdrop FROM servers WHERE id = ?').get(h) as { backdrop: string | null }).backdrop,
+    hearthBackdrop: putUp(h),
     canPutUp: ctx.can(h, userId, 'burrow'),
   });
   const backdropChanged = (userId: number, h: number, backdrop: string | null) => ctx.sendTo([userId], { type: 'casino_backdrop', serverId: h, backdrop });
@@ -526,14 +534,17 @@ export function casino(ctx: CasinoContext) {
     return { wallet: walletView(user.id, h), ...backdropsView(user.id, h) };
   });
 
-  /** Which of your backdrops you see here, or none. With { hearth: true }, what everyone sees instead. */
+  /**
+   * Which of your backdrops you see here: 'none' for no scene, null to see the hearth's. With { hearth: true },
+   * what everyone sees instead, where null is no scene too (older apps send that for "No background").
+   */
   route('PUT', '/api/servers/:id/casino/backdrop', ({ user, params, body }) => {
     const h = hearth(params[0], user.id);
     const id = typeof body.backdrop === 'string' ? body.backdrop : null;
-    if (id !== null && !ownsBackdrop(user.id, h, id)) throw new HttpError(400, "That backdrop isn't yours");
+    if (id !== null && id !== 'none' && !ownsBackdrop(user.id, h, id)) throw new HttpError(400, "That backdrop isn't yours");
     if (body.hearth === true) {
       if (!ctx.can(h, user.id, 'burrow')) throw new HttpError(403, 'Only people who can edit the hearth can put one up for everyone');
-      db.prepare('UPDATE servers SET backdrop = ? WHERE id = ?').run(id, h);
+      db.prepare('UPDATE servers SET backdrop = ? WHERE id = ?').run(id ?? 'none', h);
       ctx.sendServerUpdate(h);
     } else {
       wallet(user.id, h);

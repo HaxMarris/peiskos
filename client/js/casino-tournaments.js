@@ -130,7 +130,7 @@ function renderTourneys() {
   box.innerHTML = `
     <section class="tr-list">
       <h3>Coming up</h3>
-      ${live.length ? `<ol class="tr-cards">${live.map(tourCard).join('')}</ol>` : '<p class="muted">No tournaments yet. Set one up below.</p>'}
+      ${live.length ? `<ol class="tr-cards">${live.map(tourCard).join('')}</ol>` : emptyNote('No tournaments yet', 'Set one up and anyone in the hearth can join.')}
       ${done.length ? `<h3>Last day</h3><ol class="tr-cards">${done.map(tourCard).join('')}</ol>` : ''}
     </section>
     <form class="tr-form" id="tr-form">

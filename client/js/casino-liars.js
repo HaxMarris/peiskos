@@ -80,7 +80,7 @@ function renderLiars() {
           <div class="ld-faces" role="radiogroup" aria-label="Face">${[2, 3, 4, 5, 6].map((f) => `<button type="button" role="radio" aria-checked="${f === liars.face}" aria-label="${faceName(f, 2)}" data-ld-face="${f}">${dieHtml(f)}</button>`).join('')}</div>
         </div>
         <div class="ld-moves"><button type="button" class="btn" data-ld="bid"${raisesBid(g.bid, liars) ? '' : ' disabled'}>Bid ${liars.qty} ${faceName(liars.face, liars.qty)}</button>
-          ${g.bid ? '<button type="button" class="btn danger" data-ld="call">Liar!</button>' : ''}</div>`
+          ${g.bid ? '<button type="button" class="btn danger sure" data-ld="call">Liar!</button>' : ''}</div>`
       : g.phase === 'lobby'
         ? inIt
           ? `<div class="ld-moves">${g.host === me ? `<button type="button" class="btn" data-ld="start"${g.seats.length < 2 ? ' disabled' : ''}>Start</button>` : '<span class="small muted">Waiting for the start</span>'}
