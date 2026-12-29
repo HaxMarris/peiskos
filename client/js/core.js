@@ -14,6 +14,7 @@ for (const [name, fn] of Object.entries({
 
 // A game popped out into its own window (game-popout.js) takes its part of the page along, so
 // lookups find it there too, and page-wide listeners added with onDocs hear that window as well.
+let gatheredNote = null; // the "friends are at the fire" notice, while it's up
 let gamePop = null; // { kind, win, doc, ... } while one is out
 const $ = (sel) => document.querySelector(sel) ?? gamePop?.doc.querySelector(sel) ?? null;
 const docListeners = [];
@@ -330,6 +331,9 @@ async function renderAuthMode() {
       if (registering && !signupLink && !invited) linksOnly = !!config.signupLinksOnly;
     } catch {}
   }
+  // The form may have changed while that was loading (an invite opens Create your account): the
+  // newer call sets the rows.
+  if (registering !== authPhase.is('register')) return;
   // Where signing up needs an invite, one can be pasted (the apps aren't opened by every link).
   $('#reg-code-row').classList.toggle('hidden', !linksOnly);
   if (registering && (signupLink || invited)) $('#auth-subtitle').textContent = "You've been invited. Pick a username your friends will see.";
@@ -1217,7 +1221,8 @@ function handleEvent(ev) {
     case 'fire_gathered':
       // Friends sat down at a fire you're not at.
       if (state.voice || hushed()) break;
-      toast(ev.text, { action: 'Join', onAction: () => joinVoice(ev.channelId), timeout: 15000 });
+      gatheredNote?.remove();
+      gatheredNote = toast(ev.text, { action: 'Join', onAction: () => joinVoice(ev.channelId), timeout: 15000 });
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted')
         new Notification(ev.text).onclick = () => { window.focus(); selectServer(ev.serverId); };
       break;

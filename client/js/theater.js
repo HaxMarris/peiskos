@@ -174,7 +174,7 @@ function renderTheaterSeats() {
   const s = theaterHearth();
   const ch = s?.channels.find((c) => c.id === state.voice?.channelId);
   const ids = ch?.voiceUsers ?? [];
-  $('#theater-seats').replaceChildren(...ids.slice(0, 16).map((id) => {
+  const people = ids.slice(0, 16).map((id) => {
     const seat = document.createElement('span');
     seat.className = 'theater-seat';
     const av = document.createElement('span');
@@ -184,7 +184,15 @@ function renderTheaterSeats() {
     seat.title = nameOf(id);
     seat.append(av);
     return seat;
-  }));
+  });
+  // The rest of the front row, empty.
+  const open = Array.from({ length: Math.max(0, 8 - people.length) }, () => {
+    const seat = document.createElement('span');
+    seat.className = 'theater-seat open';
+    seat.setAttribute('aria-hidden', 'true');
+    return seat;
+  });
+  $('#theater-seats').replaceChildren(...people, ...open);
 }
 
 function renderTheaterPanel() {

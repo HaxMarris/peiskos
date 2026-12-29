@@ -36,6 +36,8 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
   if (!state.voiceEnabled) return notice("Fires aren't set up on this server yet. Tell whoever runs it.");
   if (!rejoin) cancelRejoin();
   leaveVoice(true);
+  // At a fire already: the note about friends gathering would sit over its buttons.
+  gatheredNote?.remove();
   const voice = { channelId, room: null, muted: muted || deafened, deafened, mutedBeforeDeafen: muted, weak: new Set() };
   state.voice = voice;
   voicePhase.to(rejoin ? 'rejoining' : 'connecting');
@@ -700,6 +702,7 @@ function renderVoiceBar() {
   renderVoicePlaces();
   syncPhoneCall();
   if (!voice) {
+    $('#voice-bar').classList.remove('calm');
     // Between tries at getting back into voice after the connection dropped.
     if (voicePhase.is('rejoining')) {
       $('#voice-status').textContent = 'Reconnecting…';
@@ -721,6 +724,8 @@ function renderVoiceBar() {
   $('#voice-status').textContent = status ?? (!sealed ? 'Securing voice…' : voice.serverMuted ? 'Muted by a moderator'
     : micTrouble ? micTrouble : weak ? 'Weak connection' : ptt ? (pttHeld ? 'Talking' : `Hold ${keyLabel(voicePrefs.keys.ptt)} to talk`) : 'Voice connected');
   $('#voice-status').classList.toggle('ok', !status && sealed && !voice.serverMuted && !weak && !micTrouble);
+  // Nothing here the fire doesn't show: hidden while you're looking at it (style.css).
+  $('#voice-bar').classList.toggle('calm', !status && sealed && !voice.serverMuted && !weak && !micTrouble && !ptt);
   $('#voice-status').title = weak ? 'Your connection to the voice server is weak, so you may cut in and out.' : '';
   $('#voice-status').classList.toggle('talking', ptt && pttHeld);
   $('#voice-lock').classList.toggle('hidden', !!status || !sealed);

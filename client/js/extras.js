@@ -235,7 +235,8 @@ function decorateFire(s) {
   fireFlame(look);
   sparksLayer(look === 'sparks');
   // A backdrop someone chose for themselves wins over one put up for the whole hearth; either hides the sky.
-  const backdrop = hearth ? (BACKDROP_SCENES[s.myBackdrop] && s.myBackdrop) || (BACKDROP_SCENES[s.backdrop] && s.backdrop) || null : null;
+  // 'none' is choosing to see the sky instead.
+  const backdrop = !hearth || s.myBackdrop === 'none' ? null : (BACKDROP_SCENES[s.myBackdrop] && s.myBackdrop) || (BACKDROP_SCENES[s.backdrop] && s.backdrop) || null;
   backdropLayer(backdrop, hearth ? s.id : null);
   fireLogs(backdrop === 'lounge' ? 'money' : backdrop === 'ocean' ? 'vent' : look === 'birch' ? 'birch' : 'crossed');
   if (!backdrop) skyLayer(hearth ? s.skyLook || 'evening' : 'evening');
@@ -310,16 +311,18 @@ async function openFireDecor() {
     return `<button type="button" class="decor-pick premium" data-pet-buy="${p.id}" ${pets.chips >= p.price ? '' : 'disabled'}>
       <span class="decor-art">${pixelSvg(p.id)}</span><span>${escapeHtml(p.name)}</span><span class="small decor-price"><span class="chip-icon sm" aria-hidden="true"></span>${p.price.toLocaleString()}</span></button>`;
   };
-  // Backdrops: click one you own to see it behind this hearth's fires (again to put it away).
+  // Backdrops: click one you own to see it behind this hearth's fires (again to go back to the hearth's).
   const backdrop = (b) => {
     const owned = pets.myBackdrops.includes(b.id);
     const on = pets.backdrop === b.id;
     const art = `<span class="backdrop-art" data-bd-art="${b.id}"></span>`;
     if (owned) return `<button type="button" class="decor-pick backdrop-pick${on ? ' chosen' : ''}" data-bd="${b.id}" aria-pressed="${on}">
-      ${art}<span>${escapeHtml(b.name)}</span><span class="small muted">${on ? 'Showing for you' : pets.hearthBackdrop === b.id ? 'Up for everyone' : 'Yours'}</span></button>`;
+      ${art}<span>${escapeHtml(b.name)}</span><span class="small muted">${on ? 'Showing for you' : pets.hearthBackdrop === b.id ? 'Up for everyone' : b.price ? 'Yours' : 'Free'}</span></button>`;
     return `<button type="button" class="decor-pick backdrop-pick" data-bd-buy="${b.id}" ${pets.chips >= b.price ? '' : 'disabled'}>
       ${art}<span>${escapeHtml(b.name)}</span><span class="small decor-price"><span class="chip-icon sm" aria-hidden="true"></span>${b.price.toLocaleString()}</span></button>`;
   };
+  const noBackdrop = () => `<button type="button" class="decor-pick backdrop-pick${pets.backdrop === 'none' ? ' chosen' : ''}" data-bd="none" aria-pressed="${pets.backdrop === 'none'}">
+      <span class="backdrop-art sky" aria-hidden="true"></span><span>No background</span><span class="small muted">${pets.backdrop === 'none' ? 'Showing for you' : 'Just the sky'}</span></button>`;
   // Seats: click one you have to sit on it at this hearth's fires.
   const seatPick = (x) => {
     const owned = pets.mySeats.includes(x.id);
@@ -358,8 +361,8 @@ async function openFireDecor() {
       <p class="small muted">What you sit on at ${escapeHtml(hearth.name)}'s fires. Two are free; the rest are bought with its chips.</p>
       <div class="decor-grid" id="decor-seats">${pets.seats.map(seatPick).join('')}</div>
       <h3>Backgrounds</h3>
-      <p class="small muted">Scenes behind ${escapeHtml(hearth.name)}'s fires, bought with its chips. The one you pick shows for you.</p>
-      <div class="decor-grid backdrop-grid" id="decor-backdrops">${pets.backdrops.map(backdrop).join('')}</div>
+      <p class="small muted">Scenes behind ${escapeHtml(hearth.name)}'s fires. One is free; the rest are bought with its chips. The one you pick shows for you.</p>
+      <div class="decor-grid backdrop-grid" id="decor-backdrops">${noBackdrop()}${pets.backdrops.map(backdrop).join('')}</div>
       ${pets.canPutUp ? `<label class="admin-row bd-hearth-row small"><span>For everyone at ${escapeHtml(hearth.name)}'s fires:</span>
         <select id="decor-bd-hearth"><option value="">No background</option>${pets.backdrops.filter((b) => pets.myBackdrops.includes(b.id) || pets.hearthBackdrop === b.id).map((b) => `<option value="${b.id}" ${pets.hearthBackdrop === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}</select></label>` : ''}` : ''}
     ${fire ? `<h3>${escapeHtml(hearth.name)}'s fire</h3>
@@ -542,9 +545,10 @@ const dayNumber = () => {
 const todayKey = () => new Date().toDateString();
 
 function renderToday(s) {
-  const box = $('#hearth-today');
-  if (!s || isDm(s)) return box.classList.add('hidden');
-  const parts = [];
+  // Today's news sits above the rooms. The puzzle and the year are in the box under the events, so the rooms stay in view.
+  const box = $('#hearth-today'), more = $('#hearth-more');
+  if (!s || isDm(s)) { box.classList.add('hidden'); more.classList.add('hidden'); return; }
+  const parts = [], extra = [];
   const birthdays = (s.members ?? []).filter((m) => !m.deleted && isBirthdayToday(m.birthday));
   for (const m of birthdays.slice(0, 3)) {
     const mine = m.id === state.me.id;
@@ -563,22 +567,24 @@ function renderToday(s) {
       </div>`);
   }
   const puzzle = puzzleTodayHtml(s);
-  if (puzzle) parts.push(puzzle);
+  if (puzzle) extra.push(puzzle);
   const month = new Date().getMonth();
   if (month === 11 || month === 0) {
     const year = month === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1;
-    parts.push(`<button type="button" class="today-review" data-year="${year}">${escapeHtml(s.name)}: ${year} at the fire</button>`);
+    extra.push(`<button type="button" class="today-review" data-year="${year}">${escapeHtml(s.name)}: ${year} at the fire</button>`);
   }
   box.classList.toggle('hidden', !parts.length);
   box.innerHTML = parts.join('');
+  more.classList.toggle('hidden', !extra.length);
+  more.innerHTML = extra.join('');
   for (const b of box.querySelectorAll('[data-wish]')) b.onclick = () => wishHappyBirthday(s, Number(b.dataset.wish));
   box.querySelector('.today-hide')?.addEventListener('click', () => { store.set(`motdHidden:${s.id}`, todayKey()); renderToday(s); });
   box.querySelector('.today-photo')?.addEventListener('click', () => {
     const m = motd[dayNumber() % motd.length];
     window.open(state.serverUrl + m.picture, '_blank', 'noopener');
   });
-  box.querySelector('.today-puzzle')?.addEventListener('click', () => openPuzzle(s.id));
-  box.querySelector('.today-review')?.addEventListener('click', (e) => openRecap(s.id, Number(e.currentTarget.dataset.year)));
+  more.querySelector('.today-puzzle')?.addEventListener('click', () => openPuzzle(s.id));
+  more.querySelector('.today-review')?.addEventListener('click', (e) => openRecap(s.id, Number(e.currentTarget.dataset.year)));
 }
 
 /** Goes to the hearth's welcome room (or the first room you can write in) with a wish ready to send. */
@@ -605,7 +611,7 @@ function openMotd(serverId) {
         <span class="motd-text">${m.text ? escapeHtml(m.text) : '<span class="muted">Just the photo</span>'}${i === dayNumber() % list.length ? ' <span class="small muted">· today</span>' : ''}</span>
         <button type="button" class="btn secondary tiny-btn" data-edit="${m.id}">Edit</button>
         <button type="button" class="icon-btn" data-delete="${m.id}" title="Delete" aria-label="Delete">✕</button>
-      </li>`).join('') || '<li class="small muted">None yet. One shows at the top of the hearth each day, taking turns.</li>'}</ul>
+      </li>`).join('') || `<li>${emptyNote('No messages yet', 'One shows at the top of the hearth each day, taking turns.')}</li>`}</ul>
     <form id="motd-new">
       <input id="motd-text" maxlength="200" placeholder="Write a message of the day" />
       <div class="admin-row">
@@ -831,6 +837,13 @@ function wireFirstWeek(view) {
   if (hide) hide.onclick = () => { store.set('firstWeekHidden', '1'); renderHome(); };
 }
 
+// Home: the cabin behind the greeting, by the light outside where you are.
+const HOME_VIEWS = ['fjord', 'blossom', 'pines', 'dunes', 'cabin', 'ocean', 'volcano', 'space'];
+function homeLight() {
+  const { light } = daylight();
+  return light > 0.75 ? 'day' : light > 0.1 ? 'dusk' : 'night';
+}
+
 function renderHome() {
   const hearths = state.serverOrder.map((id) => state.servers.get(id)).filter(Boolean);
   const section = (title, items) => (items.length ? `<section class="home-section"><h3>${escapeHtml(title)}</h3><ul>${items.join('')}</ul></section>` : '');
@@ -881,7 +894,7 @@ function renderHome() {
     const mentions = [...s.channels, ...(s.threads ?? [])].reduce((n, c) => n + (c.mentions || 0), 0);
     const lit = s.channels.some((c) => c.kind === 'voice' && c.voiceUsers?.length);
     const badge = mentions ? `<span class="home-badge">${mentions > 99 ? '99+' : mentions}</span>` : serverUnread(s) ? '<span class="home-dot" aria-label="New messages"></span>' : '';
-    return `<li><button type="button" class="home-hearth" data-hearth="${s.id}"><span data-tile="${s.id}"></span>
+    return `<li><button type="button" class="home-hearth" data-hearth="${s.id}"><span class="home-hearth-view" data-view="${s.id}" aria-hidden="true"></span><span data-tile="${s.id}"></span>
       <span class="home-hearth-text"><b>${escapeHtml(s.name)}</b><span class="small muted">${online} online${lit ? ' · fire lit' : ''}</span></span>${badge}</button></li>`;
   });
 
@@ -895,20 +908,27 @@ function renderHome() {
     section('Today', today),
     section('Coming up', comingUp.slice(0, 6)),
     friends.length ? section('Friends online', friends)
-      : `<section class="home-section"><h3>Friends online</h3><div class="empty-note home-quiet"><span>${(state.friends?.friends ?? []).length ? 'None of your friends are online right now.' : 'Add friends to see when they\'re around.'}</span>
+      : `<section class="home-section"><h3>Friends online</h3><div class="empty-note home-quiet"><b>${(state.friends?.friends ?? []).length ? 'No friends online' : 'No friends yet'}</b>
         <button type="button" class="btn secondary tiny-btn" id="home-friends">Friends</button></div></section>`,
   ].join('');
   const hour = new Date().getHours();
   const greeting = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const view = $('#home-view');
-  view.innerHTML = `<header class="home-head"><div><h2>${greeting}, ${escapeHtml(state.me.displayName || state.me.username)}</h2>
-      <p class="muted home-date">${escapeHtml(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
+  view.innerHTML = `<header class="home-head" style="--home-view: url('${artUrl(`home-${homeLight()}`)}')"><div><h2>${greeting}, ${escapeHtml(state.me.displayName || state.me.username)}</h2>
+      <p class="home-date">${escapeHtml(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
       ${unread.length || forYou.length ? '<button type="button" class="btn secondary tiny-btn" id="home-read-all">Mark everything as read</button>' : ''}</header>
     ${cards.length ? `<section class="home-section"><h3>Your hearths</h3><ul class="home-hearths">${cards.join('')}</ul></section>` : ''}
     <div class="home-cols${side ? '' : ' single'}">
-      <div class="home-col">${main || '<div class="empty-note home-quiet"><b>Nothing new</b><span>No unread messages, mentions or fires right now.</span></div>'}</div>
+      <div class="home-col">${main || emptyNote('Nothing new', 'No unread messages, mentions or fires right now.', 'home-quiet')}</div>
       ${side ? `<div class="home-col">${side}</div>` : ''}
     </div>`;
+  // Each hearth's own picture, or one of the painted places: a different one for each until they run out.
+  const order = hearths.map((h) => h.id).sort((a, b) => a - b);
+  view.querySelectorAll('[data-view]').forEach((el) => {
+    const h = state.servers.get(Number(el.dataset.view));
+    const painted = `url("${artUrl(`fire/${HOME_VIEWS[order.indexOf(h?.id) % HOME_VIEWS.length]}-thumb`)}")`;
+    el.style.backgroundImage = h?.banner ? `url("${state.serverUrl}${h.banner}"), ${painted}` : painted;
+  });
   view.querySelectorAll('[data-tile]').forEach((el) => { const h = state.servers.get(Number(el.dataset.tile)); if (h) el.replaceWith(burrowTile(h)); });
   view.querySelectorAll('[data-av]').forEach((el) => {
     const f = (state.friends?.friends ?? []).find((x) => x.id === Number(el.dataset.av));

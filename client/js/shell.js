@@ -63,21 +63,40 @@ function initials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => firstChar(w).toUpperCase()).join('') || '?';
 }
 
-// Forest palette for avatars and burrow tiles: spruce, moss, lingonberry, cloudberry,
-// fjord, bark, lichen, heather. Each is dark enough for a white initial to read (4.5:1).
-const FOREST = ['#2f5440', '#4f7a4b', '#a8423c', '#9a6510', '#3f6878', '#7a5a40', '#6b7a3a', '#7b5a7e'];
-function colorFor(name) {
+// Forest palette for avatars and burrow tiles: spruce, moss, lingonberry, cloudberry, fjord, bark,
+// lichen, heather, then clay, deep water, raspberry, pine, dusk, rust bark, slate and clover.
+// Each is dark enough for a white initial to read (4.5:1).
+const FOREST = ['#2f5440', '#4f7a4b', '#a8423c', '#9a6510', '#3f6878', '#7a5a40', '#6b7a3a', '#7b5a7e',
+  '#b0501f', '#2f5f8f', '#8e3b5e', '#1f7470', '#55528f', '#5c3a34', '#4a5560', '#9c4a74'];
+const hashOf = (name) => {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return FOREST[h % FOREST.length];
+  return h;
+};
+const colorFor = (name) => FOREST[hashOf(name) % FOREST.length];
+
+// A person keeps one color everywhere. In a hearth, whoever joined Peiskos first gets the color
+// from their name, and someone who would get the same one takes the next that's free there.
+const personColors = new Map(); // username -> index in FOREST
+function colorHearth(server) {
+  const names = [...(server.members ?? [])].sort((a, b) => a.id - b.id).map((m) => m.username);
+  const used = new Set(names.map((n) => personColors.get(n)));
+  for (const name of names) {
+    if (personColors.has(name)) continue;
+    let i = hashOf(name) % FOREST.length;
+    for (let step = 0; step < FOREST.length && used.has(i); step++) i = (i + 1) % FOREST.length;
+    personColors.set(name, i);
+    used.add(i);
+  }
 }
+const personColor = (name) => (personColors.has(name) ? FOREST[personColors.get(name)] : colorFor(name));
 
 // Shows the person's picture when they have one, otherwise their first letter on a forest color.
 // The color always comes from the username, so a person looks the same in chat and in the members
 // list even when the name shown is their display name or a nickname. Pass `userId` when `name` may
 // not be the username.
 function setAvatar(el, name, picture, userId = null) {
-  el.style.backgroundColor = colorFor((userId != null && usernameOf(userId)) || name);
+  el.style.backgroundColor = personColor((userId != null && usernameOf(userId)) || name);
   el.style.backgroundImage = picture ? `url("${state.serverUrl}${picture}")` : '';
   el.classList.toggle('has-picture', !!picture);
   el.textContent = picture ? '' : name[0].toUpperCase();
@@ -97,6 +116,7 @@ function avatarOf(userId, fallback = null) {
   return state.avatars.has(userId) ? state.avatars.get(userId) : fallback;
 }
 function rememberAvatars(server) {
+  colorHearth(server);
   for (const m of server.members) state.avatars.set(m.id, m.avatar ?? null);
 }
 
@@ -668,7 +688,7 @@ function renderFriendsPanel() {
   if (friendsTab === 'online' || friendsTab === 'all') {
     const list = sorted(friendsTab === 'online' ? online : f.friends);
     for (const p of list) row(p, presenceLine(p) || `@${escapeHtml(p.username)} · ${STATUS_LABELS[statusOf(p)]}`, [btn('Message', () => openDm(p.id))]);
-    if (!list.length) rows.push(Object.assign(document.createElement('li'), { className: 'hint', textContent: friendsTab === 'online' ? 'None of your friends are online right now.' : 'No friends yet. Add someone by their username above, or from their card in a hearth.' }));
+    if (!list.length) rows.push(Object.assign(document.createElement('li'), { innerHTML: friendsTab === 'online' && f.friends.length ? emptyNote('No friends online') : emptyNote('No friends yet', 'Add someone by their username above, or from their card in a hearth.') }));
   } else if (friendsTab === 'requests') {
     if (f.incoming.length) heading('Asking to be your friend');
     for (const p of f.incoming) row(p, `@${escapeHtml(p.username)}`, [btn('Accept', () => friendAction(p.id, 'accept'), ''), btn('Decline', () => friendAction(p.id, 'remove'))]);

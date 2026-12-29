@@ -528,18 +528,18 @@ test('locks, trade ups, the upgrader and pets', async () => {
 
   // Backgrounds: bought the same way and shown for you; someone who can edit the hearth can put one up for everyone.
   db.prepare('UPDATE casino_wallets SET chips = 100000 WHERE user_id = ? AND server_id = ?').run(max.user.id, home.id);
-  const bd = (await call(`${C}/backdrops/fjord`, { body: {}, token: t })).data;
-  assert.deepEqual([bd.wallet.chips, bd.myBackdrops, bd.backdrop, bd.canPutUp], [75_000, ['fjord'], 'fjord', true]);
-  assert.equal((await call(`${C}/backdrops/fjord`, { body: {}, token: t })).status, 400);
+  const bd = (await call(`${C}/backdrops/pines`, { body: {}, token: t })).data;
+  assert.deepEqual([bd.wallet.chips, bd.myBackdrops, bd.backdrop, bd.canPutUp], [75_000, ['fjord', 'pines'], 'pines', true]);
+  assert.equal((await call(`${C}/backdrops/pines`, { body: {}, token: t })).status, 400);
   assert.equal((await call(`${C}/backdrops/nope`, { body: {}, token: t })).status, 404);
   const mine = (await call('/api/servers', { token: t })).data.find((x: any) => x.id === home.id);
-  assert.deepEqual([mine.myBackdrop, mine.backdrop], ['fjord', null]);
+  assert.deepEqual([mine.myBackdrop, mine.backdrop], ['pines', 'fjord']);
   assert.equal((await call(`${C}/backdrop`, { method: 'PUT', body: { backdrop: 'space' }, token: t })).status, 400); // not bought
   const sam = await reg('samt');
   await call('/api/join', { body: { inviteCode: home.inviteCode }, token: sam.token });
-  assert.equal((await call(`${C}/backdrop`, { method: 'PUT', body: { backdrop: 'fjord', hearth: true }, token: t })).data.hearthBackdrop, 'fjord');
+  assert.equal((await call(`${C}/backdrop`, { method: 'PUT', body: { backdrop: 'pines', hearth: true }, token: t })).data.hearthBackdrop, 'pines');
   const seen = (await call('/api/servers', { token: sam.token })).data.find((x: any) => x.id === home.id);
-  assert.deepEqual([seen.backdrop, seen.myBackdrop], ['fjord', null]);
+  assert.deepEqual([seen.backdrop, seen.myBackdrop], ['pines', null]);
   // Members who can't edit the hearth can't put one up, even one they own.
   db.prepare('UPDATE casino_wallets SET chips = 100000 WHERE user_id = ? AND server_id = ?').run(sam.user.id, home.id);
   await call(`/api/servers/${home.id}/casino`, { token: sam.token });

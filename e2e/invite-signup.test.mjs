@@ -39,7 +39,8 @@ test("a friend's invite link signs a new person up and puts them in the hearth",
   const { page } = ana;
 
   await sees(page.locator('#invite-card'), /Maya invited you to Cabin/);
-  await page.click('#auth-toggle');
+  // A browser that has never logged in opens on Create your account.
+  await sees(page.locator('#auth-title'), 'Create your account');
   await sees(page.locator('#auth-subtitle'), "You've been invited");
   assert.equal(await page.locator('#reg-code-row').isVisible(), false);
   await signUp(page, `ana_${hearth.id}`);
@@ -50,6 +51,20 @@ test("a friend's invite link signs a new person up and puts them in the hearth",
   assert.equal(await page.locator('#invite-join').count(), 0);
   const mine = await call(server.base, '/api/servers', { token: await page.evaluate(() => state.token) });
   assert.deepEqual(mine.map((s) => s.id), [hearth.id]);
+  noErrors(seats);
+});
+
+test('an invite link opens on the login form where someone has logged in before', async (t) => {
+  const { code } = await call(server.base, `/api/servers/${hearth.id}/invites`, { body: {}, token: hearth.people[0].token });
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await signedOut('Maya', `${server.base}/`);
+  seats.push(maya);
+  const { page } = maya;
+  await page.evaluate(() => localStorage.setItem('serverUrl', location.origin)); // what logging in leaves behind
+  await page.goto(`${server.base}/invite/${code}`);
+  await sees(page.locator('#invite-card'), /Maya invited you to Cabin/);
+  await sees(page.locator('#auth-title'), 'Welcome back');
   noErrors(seats);
 });
 

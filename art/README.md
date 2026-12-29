@@ -14,7 +14,8 @@ node art/paint.mjs fire/fjord seat- # only the pictures whose names start with t
 - `scenes.js`: the nine backgrounds. Each is painted by day and by night, wide and tall.
 - `drawings.js`: line drawings of the logs, stones, seats and card table.
 - `icons.js`: line drawings of the small icons (`client/art/icon`) used for games, "By the fire" and signs.
-- `pieces.js`: paints those drawings, the flame, the moon and the login picture, and lists every file.
+- `pieces.js`: paints those drawings, the flame, the moon, the login picture, Home's view and the movie room,
+  and lists every file.
 
 The place where the fire stands in each background is in `SHAPES` (`pieces.js`) and `BACKDROP_SHAPES`
 (`client/js/backdrops.js`). Keep the two the same.

@@ -2,7 +2,7 @@
 // player or game page, a failed upload, a live connection that's stopped, and the rest.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, closeBrowser, closeWhenDone, fireWith, makeHearth, noErrors, openApp, sees, startServer, until } from './lib.mjs';
+import { call, closeBrowser, closeWhenDone, fireWith, makeHearth, noErrors, openApp, pressVoice, sees, startServer, until } from './lib.mjs';
 
 let server;
 before(async () => { server = await startServer(); });
@@ -13,7 +13,7 @@ const toasts = (seat) => seat.page.locator('.toast');
 test('friends see you at the fire while the browser is still asking about your mic', async (t) => {
   const { hearth, seats } = await fireWith(t, server.base, ['Maya', 'Theo']);
   const [maya, theo] = seats;
-  await maya.page.click('#voice-leave');
+  await pressVoice(maya, 'leave');
   await maya.page.evaluate((id) => {
     navigator.permissions.query = async () => ({ state: 'prompt' });
     navigator.mediaDevices.getUserMedia = () => new Promise(() => {});

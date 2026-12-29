@@ -191,7 +191,7 @@ function openCapsuleList(serverId, { channelId, fireId } = {}) {
     const s = state.servers.get(serverId);
     if (!list || !s) return;
     const items = (s.capsules ?? []).filter((c) => (channelId == null || c.channelId === channelId) && (fireId == null || c.fireId === fireId));
-    if (!items.length) return (list.innerHTML = '<p class="muted">Nothing sealed here. Seal one from the + menu in a room.</p>');
+    if (!items.length) return (list.innerHTML = emptyNote('No time capsules here', 'Seal one from the + menu in a room.'));
     list.replaceChildren(...items.map((c) => {
       const el = document.createElement('div');
       el.className = 'capsule-row' + (capsuleReady(c) ? ' ready' : '');
