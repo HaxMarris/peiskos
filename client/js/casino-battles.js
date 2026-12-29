@@ -69,7 +69,7 @@ function renderBattles() {
       <button type="button" class="btn" data-battle-new>Create battle</button>
     </div>
     ${battles.list.length ? `<div class="battle-list">${battles.list.map(battleCard).join('')}</div>`
-      : '<p class="empty-inv muted">No battles at this fire yet. Start one, and anyone at the fire can join.</p>'}`;
+      : emptyNote('No battles at this fire yet', 'Start one, and anyone at the fire can join.')}`;
   drawAvatars(main);
 }
 const drawAvatars = (root) =>

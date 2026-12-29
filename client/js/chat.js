@@ -23,6 +23,7 @@ function historyStart() {
   } else start.innerHTML = isDm(server)
     ? `<h2>This is the beginning of ${server.group ? escapeHtml(dmTitle(server)) : `your conversation with ${escapeHtml(nameOfPerson(partner(server)))}`}</h2>`
     : `<h2>This is the beginning of ${escapeHtml(ch.name)}</h2>${ch.topic ? `<div class="muted">${escapeHtml(ch.topic)}</div>` : can(server, 'rooms') ? '<button type="button" class="link-btn" data-add-topic>Add a topic</button>' : ''}`;
+  if (!isDm(server) && !where.thread) start.classList.add('with-view');
   // Nobody else here yet: the next step is getting friends in.
   if (!isDm(server) && !where.thread && (server.members?.length ?? 0) < 2) {
     start.insertAdjacentHTML('beforeend', '<div class="history-start-actions"><button type="button" class="btn" data-invite>Invite friends</button><span class="muted small">It\'s just you here so far.</span></div>');
@@ -437,7 +438,7 @@ function confirmDelete(m) {
     return;
   }
   modal(`<h2>Delete message</h2><p>Are you sure you want to delete this message?</p>
-    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="confirm-del">Delete</button></div>`);
+    <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger sure" id="confirm-del">Delete</button></div>`);
   $('#confirm-del').onclick = async () => {
     closeModal();
     await api(`/api/messages/${m.id}`, { method: 'DELETE' }).catch(alertError);
