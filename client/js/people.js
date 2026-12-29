@@ -452,7 +452,8 @@ function renderDmList() {
     if (n) side.insertAdjacentHTML('beforeend', `<span class="ping-count">${n > 99 ? '99+' : n}</span>`);
     li.dataset.key = `dm-${id}`;
     rowMain(li, text, { role: 'link', current: id === state.serverId, label: rowLabel(dmTitle(s), !s.group && STATUS_LABELS[statusOf(partner(s))], n && `${n} unread`, li.classList.contains('muted-room') && 'muted') });
-    li.onclick = () => { store.set('lastDm', id); showView('chat'); selectServer(id); };
+    // selectServer puts a phone back on the list, so the chat is shown after it.
+    li.onclick = () => { store.set('lastDm', id); selectServer(id); showView('chat'); };
     const close = iconButton('', `Close conversation with ${dmTitle(s)}`, (e) => { e.stopPropagation(); closeDm(s); });
     close.classList.add('room-gear', 'dm-close');
     close.innerHTML = CLOSE_ICON;
