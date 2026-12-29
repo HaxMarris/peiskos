@@ -471,9 +471,9 @@ export const SEATS = [
   { id: 'royal', name: 'Royal cushion', price: 1_000_000 },
 ];
 
-/** Backdrops: whole scenes behind the fire, bought with chips (drawn in client/js/backdrops.js). */
+/** Backdrops: whole scenes behind the fire, bought with chips (drawn in client/js/backdrops.js). The free one is everyone's. */
 export const BACKDROPS = [
-  { id: 'fjord', name: 'Fjord night', price: 25_000 },
+  { id: 'fjord', name: 'Fjord night', price: 0 },
   { id: 'pines', name: 'Snowy pines', price: 25_000 },
   { id: 'cabin', name: 'Cabin in the woods', price: 50_000 },
   { id: 'dunes', name: 'Desert dunes', price: 50_000 },
@@ -483,6 +483,15 @@ export const BACKDROPS = [
   { id: 'space', name: 'Outer space', price: 200_000 },
   { id: 'lounge', name: 'Casino lounge', price: 250_000 },
 ];
+
+/**
+ * What a hearth's fires have behind them. With nothing put up it's the free scene, unless the hearth picked
+ * a sky of its own, which a scene would hide. 'none' is someone having taken the scene down.
+ */
+export function hearthScene(stored: string | null, skyLook: string | null): string | null {
+  if (stored === 'none') return null;
+  return stored ?? (!skyLook || skyLook === 'evening' ? 'fjord' : null);
+}
 
 /** One skin out of a case, before it goes to anyone. */
 export type Roll = { skinId: string; float: number; stattrak: boolean; value: number };
