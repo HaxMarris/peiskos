@@ -106,23 +106,41 @@ function paintWorld() {
     if (v === TR) tree(g, X, Y, y < 16, hash(x, y, 2), x >= 2 && inEl(x, y, 12, 28, 9, 8));
   }
 }
+// The same two trees as the hearth map (hlBuildWorld in client/js/hearthland.js): a round leafy one
+// and a three-tier pine, both outlined. Ashwood adds birches, mossy greens and snow at Frostfall.
 function tree(g, x, y, snow, r, mossy) {
-  px(g, 'rgba(0,0,0,.25)', x - 8, y - 1, 16, 3);
+  const X = x - 8, Y = y - 14, ol = '#163a22';
   const pine = snow || r < .45;
+  const birch = !pine && r < .7;
+  px(g, 'rgba(0,0,0,.22)', X + 1, Y + 13, 14, 3);
   if (pine) {
-    px(g, '#4a2f1c', x - 1, y - 5, 3, 5);
-    const d = snow ? '#2c4d3a' : '#24492b', l = snow ? '#3d6650' : '#2f5a34';
-    for (let i = 0; i < 4; i++) { const w = 14 - i * 3, yy = y - 6 - i * 5; px(g, d, x - w / 2, yy - 4, w, 5); px(g, l, x - w / 2 + 1, yy - 5, w - 3, 2); if (snow) px(g, '#eef5f8', x - w / 2 + 1, yy - 5, w - 4, 1); }
-    px(g, d, x - 1, y - 28, 2, 3); if (snow) px(g, '#f6fbfd', x - 1, y - 28, 2, 1);
-  } else if (r < .7) {
-    px(g, '#e8e2d6', x - 1, y - 8, 3, 8); px(g, '#2a2520', x, y - 6, 1, 1); px(g, '#2a2520', x - 1, y - 3, 1, 1);
-    const c = mossy ? '#5f8a3c' : '#6f9a45';
-    px(g, shade(c, .8), x - 7, y - 20, 14, 12); px(g, c, x - 6, y - 21, 11, 10); px(g, shade(c, 1.2), x - 4, y - 20, 5, 3);
-  } else {
-    px(g, '#5a3a22', x - 1, y - 7, 3, 7);
-    const c = mossy ? '#3a6a34' : '#3f7a3e';
-    px(g, shade(c, .75), x - 8, y - 19, 16, 12); px(g, c, x - 7, y - 21, 13, 12); px(g, shade(c, 1.25), x - 5, y - 20, 5, 3); px(g, shade(c, .75), x - 3, y - 23, 7, 3);
+    px(g, '#4b2f1c', X + 7, Y + 10, 3, 5); px(g, '#6a4429', X + 7, Y + 10, 1, 5);
+    const tiers = [[Y - 6, 4, 3], [Y - 2, 6, 4], [Y + 3, 8, 5]];
+    const wide = (half, hgt, i) => Math.round(1 + ((half - 1) * i) / (hgt + 1));
+    for (const [ty, half, hgt] of tiers) for (let i = 0; i <= hgt + 1; i++) { const hw = wide(half, hgt, i); px(g, ol, X + 8 - hw - 1, ty + i, hw * 2 + 2, 1); }
+    for (const [ty, half, hgt] of tiers) for (let i = 0; i <= hgt; i++) {
+      const hw = wide(half, hgt, i), yy = ty + i;
+      px(g, '#2a5e37', X + 8 - hw, yy, hw * 2, 1); px(g, '#3b7a48', X + 8 - hw, yy, Math.max(1, hw - 1), 1); px(g, '#1f4a2c', X + 8 + hw - 2, yy, 2, 1);
+    }
+    // Snow caps, a little bluer than the ground, with the outline closed over the top so they read against it.
+    if (snow) { px(g, ol, X + 7, Y - 7, 2, 1); for (const [ty, half, hgt] of tiers) {
+      for (let i = 0; i <= 1; i++) { const hw = wide(half, hgt, i); px(g, '#c3d8ea', X + 8 - hw, ty + i, hw * 2 - i, 1); }
+      px(g, '#c3d8ea', X + 8 - half, ty + hgt, 2, 1); px(g, '#c3d8ea', X + 7 + half - 2, ty + hgt, 2, 1);
+    } }
+    return;
   }
+  if (birch) { px(g, '#e8e2d6', X + 7, Y + 5, 3, 10); px(g, '#2a2520', X + 8, Y + 9, 1, 1); px(g, '#2a2520', X + 7, Y + 12, 1, 1); }
+  else { px(g, '#4b2f1c', X + 7, Y + 10, 3, 5); px(g, '#6a4429', X + 7, Y + 10, 1, 5); }
+  // light, middle, shade and the glint on top
+  const [lit, mid, dim, glint] = birch ? (mossy ? ['#7ba84e', '#5f8a3c', '#466b2e', '#93bd62'] : ['#8fb85a', '#6f9a45', '#527835', '#a6cb70'])
+    : mossy ? ['#468044', '#306b32', '#214e27', '#54904f'] : ['#4f9450', '#357a3a', '#265c2e', '#5fa75c'];
+  const cx = X + 8, cy = Y + (birch ? 0 : 3);
+  for (let dy = -8; dy <= 7; dy++) for (let dx = -8; dx <= 8; dx++) {
+    const d = Math.hypot(dx, dy * 1.1);
+    if (d > 7.8) continue;
+    px(g, d > 6.9 ? ol : dx + dy < -4 ? lit : dx + dy > 5 ? dim : mid, cx + dx, cy + dy);
+  }
+  px(g, glint, cx - 3, cy - 4, 2, 1); px(g, glint, cx - 1, cy - 5, 2, 1);
 }
 paintWorld();
 
