@@ -681,6 +681,9 @@ async function showAuthInvite() {
     authInviteOk = null;
   }
   card.classList.remove('hidden');
+  // Someone who has never logged in here most likely has no account yet, so their invite opens on
+  // Create your account. Not once they've started typing.
+  if (authInviteOk && authPhase.is('login') && !store.get('serverUrl') && !$('#username').value && !$('#password').value) authPhase.to('register');
   // A working invite lets them sign up without a signup link, so the form changes to say so.
   if (authPhase.is('register')) renderAuthMode();
 }
