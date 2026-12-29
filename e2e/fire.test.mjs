@@ -2,7 +2,7 @@
 // match of Melon Bomber getting from the host's browser to a friend's.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, closeBrowser, fireWith, joinGame, leaveGame, noErrors, sees, startGame, startServer, until } from './lib.mjs';
+import { call, closeBrowser, fireWith, joinGame, leaveGame, noErrors, pressVoice, sees, startGame, startServer, until } from './lib.mjs';
 
 let server;
 before(async () => { server = await startServer(); });
@@ -70,12 +70,12 @@ test("a game at the fire: the picker, the fire's game bar, a full game, and how 
   assert.doesNotMatch(await maya.game().locator('#lobbyPlayerList').innerText(), /Ines/);
 
   // Theo gets up from the fire: out of the game too.
-  await theo.page.click('#voice-leave');
+  await pressVoice(theo, 'leave');
   await sees(bar(omar), '2 of 4 playing');
   assert.equal(await playing(theo), 0);
 
   // The host leaves the fire, and the game is over for everyone still in it.
-  await maya.page.click('#voice-leave');
+  await pressVoice(maya, 'leave');
   await sees(omar.toast(), 'Maya ended the game.');
   await until(async () => (await playing(omar)) === 0, "Omar's game closing");
   for (const s of [omar, noor]) await until(async () => !(await bar(s).isVisible()), 'the game bar going away');
@@ -134,7 +134,7 @@ test("a mic that won't open: you keep your seat, muted, and unmuting tries again
 
   for (const [name, why] of Object.entries(fails)) {
     // Sitting down.
-    await maya.page.click('#voice-leave');
+    await pressVoice(maya, 'leave');
     await clearToasts();
     await maya.page.evaluate(([name, id]) => { window.micFails = name; return joinVoice(id); }, [name, hearth.fireId]);
     await sees(maya.toast(), `You're muted. ${why}`);
@@ -144,7 +144,7 @@ test("a mic that won't open: you keep your seat, muted, and unmuting tries again
     // Unmuting with it still failing asks again and stays muted.
     await clearToasts();
     const asked = await maya.page.evaluate(() => window.micAsked);
-    await maya.page.click('#voice-mute');
+    await pressVoice(maya, 'mute');
     await sees(maya.toast(), `You're muted. ${why}`);
     assert.ok(await maya.page.evaluate(() => window.micAsked) > asked, `${name}: asked for the mic again`);
     assert.equal(await muted(), true, `${name}: muted after unmuting`);
@@ -152,7 +152,7 @@ test("a mic that won't open: you keep your seat, muted, and unmuting tries again
 
     // Once it works, unmuting opens it.
     await maya.page.evaluate(() => { window.micFails = null; });
-    await maya.page.click('#voice-mute');
+    await pressVoice(maya, 'mute');
     await theoSeesMuted(false);
     assert.equal(await muted(), false, `${name}: unmuted once the mic works`);
   }
@@ -178,8 +178,8 @@ test('muted by a mic that failed: you stay muted through a move, a dropped call 
   const asked = () => maya.page.evaluate(() => window.micAsked ?? 0);
   const move = (channelId) => call(server.base, '/api/voice/move', { body: { userId: maya.id, channelId }, token: maya.token });
 
-  await maya.page.click('#voice-mute');
-  await maya.page.click('#voice-mute');
+  await pressVoice(maya, 'mute');
+  await pressVoice(maya, 'mute');
   await at(hearth.fireId, true);
   // The mic is free again, but nobody has pressed unmute.
   await maya.page.evaluate(() => { window.micFails = null; document.querySelectorAll('.toast').forEach((el) => el.remove()); });
@@ -199,14 +199,14 @@ test('muted by a mic that failed: you stay muted through a move, a dropped call 
   await at(other, true);
 
   // Deafened, moved to where the mic fails, then undeafened once it works.
-  await maya.page.click('#voice-mute');
+  await pressVoice(maya, 'mute');
   await at(other, false);
-  await maya.page.click('#voice-deafen');
+  await pressVoice(maya, 'deafen');
   await maya.page.evaluate(() => { window.micFails = 'NotReadableError'; });
   await move(hearth.fireId);
   await at(hearth.fireId, true);
   await maya.page.evaluate(() => { window.micFails = null; });
-  await maya.page.click('#voice-deafen');
+  await pressVoice(maya, 'deafen');
   await until(() => maya.page.evaluate(() => state.voice.deafened === false), 'undeafening');
   assert.equal(await maya.page.evaluate(() => state.voice.muted), true);
   noErrors(seats);
@@ -266,7 +266,7 @@ test('a browser that never answers about the mic: you sit down muted, and a late
   const [maya, theo] = seats;
   const theySeeMuted = () => theo.page.evaluate(([id, fire]) => !!roomById(fire)?.c.voiceMuted?.includes(id), [maya.id, hearth.fireId]);
   const silent = /You're muted\. Your browser hasn't answered about your mic\./;
-  await maya.page.click('#voice-leave');
+  await pressVoice(maya, 'leave');
   await slowMic(maya.page, 'granted');
   await maya.page.evaluate((id) => joinVoice(id), hearth.fireId);
   await sees(maya.toast(), silent);
@@ -279,9 +279,9 @@ test('a browser that never answers about the mic: you sit down muted, and a late
   assert.equal(await theySeeMuted(), true);
 
   // Unmute, give up again, then both of the old answers arrive.
-  await maya.page.click('#voice-mute');
+  await pressVoice(maya, 'mute');
   await until(async () => (await micState(maya.page)).muted, 'giving up again');
-  await maya.page.click('#voice-mute');
+  await pressVoice(maya, 'mute');
   await maya.page.evaluate(() => window.answer(1)); // the given-up one, while the next is waiting
   await settle();
   assert.equal((await micState(maya.page)).sent, 0);
@@ -301,7 +301,7 @@ test("slow to press Allow: you're not told the mic failed, and it opens when you
   const { hearth, seats } = await fireWith(t, server.base, ['Maya']);
   const [maya] = seats;
   const join = async () => {
-    await maya.page.click('#voice-leave');
+    await pressVoice(maya, 'leave');
     await maya.page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
     await slowMic(maya.page, 'prompt');
     await maya.page.evaluate((id) => joinVoice(id), hearth.fireId);
@@ -317,7 +317,7 @@ test("slow to press Allow: you're not told the mic failed, and it opens when you
 
   // Muted while the question was up: allowing it then doesn't open the mic.
   await join();
-  await maya.page.click('#voice-mute');
+  await pressVoice(maya, 'mute');
   await maya.page.evaluate(() => window.answer(0));
   await settle();
   assert.deepEqual(await micState(maya.page), { muted: true, sent: 0, open: [false] });

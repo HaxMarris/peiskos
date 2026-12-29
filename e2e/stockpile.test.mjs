@@ -85,7 +85,7 @@ test('Stockpile: a whole round by the rules, then a three-player round that peop
   assert.equal(await maya.game().locator('#btnStart').isDisabled(), true);
   await joinGame(theo);
   await sees(theo.game().locator('#lobbyStatus'), 'Waiting for the host to deal…');
-  await sees(maya.game().locator('#lobbyPlayers'), /Maya\s*HOST\s*Theo/);
+  await sees(maya.game().locator('#lobbyPlayers'), /Maya\s*host\s*Theo/);
   assert.equal(await theo.game().locator('#btnStart').isVisible(), false);
   assert.equal(await theo.game().locator('#stockRow').isVisible(), false, 'only the host sets the stockpile size');
   await maya.game().locator('#stockSelect').selectOption('5');
@@ -134,7 +134,7 @@ test('Stockpile: a whole round by the rules, then a three-player round that peop
 
   // Back to the lobby, and a second round with all three.
   await maya.game().locator('#btnAgain').click();
-  await sees(ines.game().locator('#lobbyPlayers'), /Maya\s*HOST\s*Theo\s*Ines\s*YOU/);
+  await sees(ines.game().locator('#lobbyPlayers'), /Maya\s*host\s*Theo\s*Ines\s*you/);
   await maya.game().locator('#btnStart').click();
   await sees(ines.game().locator('#turnBanner'), /turn/i);
   assert.equal((await table(ines)).others.length, 2);

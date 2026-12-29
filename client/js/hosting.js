@@ -181,7 +181,7 @@ function confirmDeleteAccount(u) {
       <label class="check"><input type="radio" name="admin-delete-messages" value="keep" checked /> Keep their messages, shown as from "Deleted user"</label>
       <label class="check"><input type="radio" name="admin-delete-messages" value="delete" /> Delete their messages and files too</label>
       <div class="error" id="admin-delete-error"></div>
-      <div class="modal-row"><button type="button" class="btn secondary" id="admin-delete-cancel">Cancel</button><button type="submit" class="btn danger">Delete account</button></div>
+      <div class="modal-row"><button type="button" class="btn secondary" id="admin-delete-cancel">Cancel</button><button type="submit" class="btn danger sure">Delete account</button></div>
     </form>`);
   $('#admin-delete-cancel').onclick = () => openAdmin('people');
   $('#admin-delete-form').onsubmit = async (e) => {
