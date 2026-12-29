@@ -187,7 +187,7 @@ async function openInbox() {
     const page = await api(`/api/mentions${before ? `?before=${before}` : ''}`);
     if (!$('#inbox-list')) return;
     if (!before) list.replaceChildren();
-    if (!page.messages.length && !before) list.innerHTML = '<p class="muted">Nothing yet. When someone mentions you, it shows up here.</p>';
+    if (!page.messages.length && !before) list.innerHTML = emptyNote('No mentions yet', 'When someone mentions you, it shows up here.');
     for (const m of page.messages) {
       const card = messageCard(m, m.place, {
         note: m.unread ? 'Unread' : '',
@@ -682,7 +682,7 @@ function openBoard(anchor) {
   pop.id = 'volume-pop';
   const sounds = s.sounds ?? [];
   pop.innerHTML = `<div class="volume-head"><b>Soundboard</b><span class="small muted">${escapeHtml(s.name)}</span></div>
-    ${sounds.length ? '<div class="board-grid"></div>' : `<p class="small muted">No sounds yet.${can(s, 'emoji') ? '' : ' Someone who manages emoji can add some.'}</p>`}
+    ${sounds.length ? '<div class="board-grid"></div>' : emptyNote('No sounds yet', can(s, 'emoji') ? '' : 'Someone who manages emoji can add some.')}
     <label class="small">Your soundboard volume <span id="board-vol-val">${Math.round(voicePrefs.soundboardVolume * 100)}%</span>
       <input type="range" id="board-vol" min="0" max="100" step="5" value="${Math.round(voicePrefs.soundboardVolume * 100)}" /></label>
     ${can(s, 'emoji') && state.maxUploadBytes ? '<button type="button" class="link-btn" id="board-manage">Add or change sounds</button>' : ''}`;
@@ -729,12 +729,13 @@ function openSounds(serverId) {
         <input class="sound-name" maxlength="32" value="${escapeHtml(x.name)}" aria-label="Name" />
         <button type="button" class="btn secondary" data-act="save">Save</button>
         <button type="button" class="btn danger" data-act="delete">Delete</button>
-      </li>`).join('')}</ul>` : '<p class="muted small">None yet.</p>'}
+      </li>`).join('')}</ul>` : emptyNote('No sounds yet')}
     <h3>Add a sound</h3>
     <form id="sound-form" class="sound-add">
-      <input type="file" id="sound-file" accept="audio/*" required />
+      <input type="file" id="sound-file" accept="audio/*" hidden />
+      <div class="sound-pick"><button type="button" class="btn secondary" id="sound-pick">Choose a sound</button><span class="small muted" id="sound-picked" aria-live="polite"></span></div>
       <div class="sound-add-row"><input id="sound-new-emoji" maxlength="16" placeholder="🔊" aria-label="Emoji" /><input id="sound-new-name" maxlength="32" placeholder="Name" required /></div>
-      <div class="error" id="modal-error"></div>
+      <div class="error" id="modal-error" role="alert"></div>
       <div class="modal-row"><button type="button" class="btn secondary" data-close>Done</button><button type="submit" class="btn">Add</button></div>
     </form>`);
   const done = (updated) => { handleEvent({ type: 'server_updated', server: updated }); openSounds(serverId); };
@@ -750,8 +751,10 @@ function openSounds(serverId) {
       try { done(await api(`/api/sounds/${id}`, { method: 'DELETE' })); } catch (err) { alertError(err); }
     };
   }
+  $('#sound-pick').onclick = () => $('#sound-file').click();
   $('#sound-file').onchange = () => {
     const f = $('#sound-file').files[0];
+    $('#sound-picked').textContent = f?.name ?? '';
     if (f && !$('#sound-new-name').value) $('#sound-new-name').value = f.name.replace(/\.[^.]+$/, '').slice(0, 32);
   };
   $('#sound-form').onsubmit = async (e) => {

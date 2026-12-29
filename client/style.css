@@ -412,6 +412,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 }
 label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 label.check input { width: auto; }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--accent); }
 .report-reasons { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 12px; }
 .report-reasons label.check { align-items: flex-start; font-weight: 400; }
 .report-reasons label.check input { margin-top: 3px; }
@@ -1044,7 +1045,8 @@ button.seat-face { cursor: pointer; }
 
 /* ---- chat and messages: unread, jumping, pins, threads, polls, previews, emoji, voice messages */
 
-.messages-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+/* Its own layer, so the bars floating over the messages stay under the fire when that's open. */
+.messages-wrap { isolation: isolate; flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .unread-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; max-width: calc(100% - 24px); background: var(--accent); color: var(--accent-ink); border-radius: var(--radius-pill); box-shadow: var(--shadow); overflow: hidden; }
 .unread-bar.hidden { display: none; }
 .unread-bar button { border: 0; background: none; color: inherit; font-weight: 800; font-size: 13px; padding: 8px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1401,6 +1403,8 @@ img.emoji { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 .sound-manage .sound-emoji { width: 52px; text-align: center; }
 .sound-manage .sound-name { flex: 1; min-width: 0; }
 .sound-add { display: flex; flex-direction: column; gap: 8px; }
+.sound-pick { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sound-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sound-add-row { display: flex; gap: 8px; }
 .sound-add-row input:first-child { width: 64px; flex: none; text-align: center; }
 .sound-add-row input:last-child { flex: 1; min-width: 0; }
@@ -1842,8 +1846,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .friend-text .small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friend-list .btn { padding: 7px 12px; font-size: 13px; }
 .friend-list .friend-heading { padding: 10px 8px 2px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.friend-list .friend-heading:hover, .friend-list .hint:hover { background: none; }
-.friend-list .hint { color: var(--muted); font-size: 14px; padding: 18px 8px; }
+.friend-list .friend-heading:hover { background: none; }
 /* A message from someone you blocked, folded away. */
 .blocked-line { padding: 3px 18px; }
 .blocked-line button { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; }
@@ -1938,6 +1941,20 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .admin-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 6px; }
 .admin-table td { padding: 6px; border-top: 1px solid var(--line); vertical-align: middle; }
 .admin-table td:last-child { text-align: right; white-space: nowrap; }
+/* Four columns don't fit a phone: each person is a block, with their buttons underneath. */
+@media (max-width: 760px) {
+  .admin-people, .admin-people tbody { display: block; }
+  .admin-people thead { display: none; }
+  .admin-people tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .admin-people td { padding: 0; border: 0; }
+  .admin-people td:first-child { overflow-wrap: anywhere; }
+  .admin-people td:nth-child(2) { text-align: right; }
+  .admin-people td:nth-child(3) { grid-column: 1 / -1; color: var(--muted); }
+  .admin-people td:nth-child(3) br { display: none; }
+  .admin-people td:nth-child(3) .muted::before { content: "· "; }
+  .admin-people td:last-child { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; text-align: left; }
+  .admin-people td:last-child:empty { display: none; }
+}
 .tiny-btn { padding: 4px 10px; font-size: 13px; }
 .signup-links li, .backup-list li, .bot-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface-2); }
 .signup-links li.used { opacity: .6; }
@@ -2553,7 +2570,10 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 
 .empty-note { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 12px; text-align: center; }
 .empty-note b { color: var(--text-strong); font-size: 15px; }
-.empty-note span { color: var(--muted); font-size: 13px; max-width: 320px; }
+.empty-note span { color: var(--muted); font-size: 13px; max-width: 320px; text-wrap: balance; }
+/* In a list the rows have their own layout; the note takes the whole row. */
+li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block; padding: 0; border: 0; background: none; }
+.modal-card h3 + .empty-note, li > .empty-note { padding-block: 14px; }
 
 /* The copy of a pop-up or menu that fades away as it closes. */
 .leaving { pointer-events: none !important; }
@@ -2980,10 +3000,9 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 .lantern-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .lantern-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .lantern-code { font-size: 17px; letter-spacing: .08em; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lantern-add { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.modal-card .lantern-add { display: flex; flex-flow: row wrap; align-items: flex-end; gap: 10px; }
 .lantern-add label { flex: 1 1 200px; }
 .lantern-list .lantern-steps li { display: list-item; padding: 0; background: none; border-radius: 0; }
-.lantern-list input[type="radio"], .lantern-list input[type="checkbox"] { accent-color: var(--accent); }
 .lantern-list .btn.secondary { background: var(--surface); }
 
 /* ---- the movie theater at the fire (theater.js): always a dark house, whatever the theme, with

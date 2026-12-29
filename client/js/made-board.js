@@ -118,7 +118,7 @@ function madeBoardEditor(box, board = exampleBoard()) {
         : r.k === 'every' ? `Every second, ${menu(i, 'd', m.d, r.d, `Rule ${n}: what happens`)} ${menu(i, 'a', m.a, r.a, `Rule ${n}: to which piece`)}`
           : `When a player has <input type="number" min="1" max="99" value="${r.n}" data-i="${i}" data-f="n" aria-label="Rule ${n}: points" /> points they ${menu(i, 'd', m.d, r.d, `Rule ${n}: then`)}`;
       return `<div class="mb-rule">${body}<button type="button" class="icon-btn" data-del="${i}" aria-label="Remove rule ${n}" title="Remove rule">×</button></div>`;
-    }).join('') || '<p class="small muted">No rules yet. Without one, players just walk around.</p>';
+    }).join('') || emptyNote('No rules yet', 'Without one, players just walk around.');
   };
   rulesBox.addEventListener('change', (e) => {
     const t = e.target;

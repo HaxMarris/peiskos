@@ -608,7 +608,7 @@ function openMotd(serverId) {
         <span class="motd-text">${m.text ? escapeHtml(m.text) : '<span class="muted">Just the photo</span>'}${i === dayNumber() % list.length ? ' <span class="small muted">· today</span>' : ''}</span>
         <button type="button" class="btn secondary tiny-btn" data-edit="${m.id}">Edit</button>
         <button type="button" class="icon-btn" data-delete="${m.id}" title="Delete" aria-label="Delete">✕</button>
-      </li>`).join('') || '<li class="small muted">None yet. One shows at the top of the hearth each day, taking turns.</li>'}</ul>
+      </li>`).join('') || `<li>${emptyNote('No messages yet', 'One shows at the top of the hearth each day, taking turns.')}</li>`}</ul>
     <form id="motd-new">
       <input id="motd-text" maxlength="200" placeholder="Write a message of the day" />
       <div class="admin-row">
@@ -898,7 +898,7 @@ function renderHome() {
     section('Today', today),
     section('Coming up', comingUp.slice(0, 6)),
     friends.length ? section('Friends online', friends)
-      : `<section class="home-section"><h3>Friends online</h3><div class="empty-note home-quiet"><span>${(state.friends?.friends ?? []).length ? 'None of your friends are online right now.' : 'Add friends to see when they\'re around.'}</span>
+      : `<section class="home-section"><h3>Friends online</h3><div class="empty-note home-quiet"><b>${(state.friends?.friends ?? []).length ? 'No friends online' : 'No friends yet'}</b>
         <button type="button" class="btn secondary tiny-btn" id="home-friends">Friends</button></div></section>`,
   ].join('');
   const hour = new Date().getHours();
@@ -909,7 +909,7 @@ function renderHome() {
       ${unread.length || forYou.length ? '<button type="button" class="btn secondary tiny-btn" id="home-read-all">Mark everything as read</button>' : ''}</header>
     ${cards.length ? `<section class="home-section"><h3>Your hearths</h3><ul class="home-hearths">${cards.join('')}</ul></section>` : ''}
     <div class="home-cols${side ? '' : ' single'}">
-      <div class="home-col">${main || '<div class="empty-note home-quiet"><b>Nothing new</b><span>No unread messages, mentions or fires right now.</span></div>'}</div>
+      <div class="home-col">${main || emptyNote('Nothing new', 'No unread messages, mentions or fires right now.', 'home-quiet')}</div>
       ${side ? `<div class="home-col">${side}</div>` : ''}
     </div>`;
   view.querySelectorAll('[data-tile]').forEach((el) => { const h = state.servers.get(Number(el.dataset.tile)); if (h) el.replaceWith(burrowTile(h)); });

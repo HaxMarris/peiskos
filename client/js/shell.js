@@ -668,7 +668,7 @@ function renderFriendsPanel() {
   if (friendsTab === 'online' || friendsTab === 'all') {
     const list = sorted(friendsTab === 'online' ? online : f.friends);
     for (const p of list) row(p, presenceLine(p) || `@${escapeHtml(p.username)} · ${STATUS_LABELS[statusOf(p)]}`, [btn('Message', () => openDm(p.id))]);
-    if (!list.length) rows.push(Object.assign(document.createElement('li'), { className: 'hint', textContent: friendsTab === 'online' ? 'None of your friends are online right now.' : 'No friends yet. Add someone by their username above, or from their card in a hearth.' }));
+    if (!list.length) rows.push(Object.assign(document.createElement('li'), { innerHTML: friendsTab === 'online' && f.friends.length ? emptyNote('No friends online') : emptyNote('No friends yet', 'Add someone by their username above, or from their card in a hearth.') }));
   } else if (friendsTab === 'requests') {
     if (f.incoming.length) heading('Asking to be your friend');
     for (const p of f.incoming) row(p, `@${escapeHtml(p.username)}`, [btn('Accept', () => friendAction(p.id, 'accept'), ''), btn('Decline', () => friendAction(p.id, 'remove'))]);
