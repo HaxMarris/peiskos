@@ -36,6 +36,8 @@ async function joinVoice(channelId, { muted = false, deafened = false, rejoin = 
   if (!state.voiceEnabled) return notice("Fires aren't set up on this server yet. Tell whoever runs it.");
   if (!rejoin) cancelRejoin();
   leaveVoice(true);
+  // At a fire already: the note about friends gathering would sit over its buttons.
+  gatheredNote?.remove();
   const voice = { channelId, room: null, muted: muted || deafened, deafened, mutedBeforeDeafen: muted, weak: new Set() };
   state.voice = voice;
   voicePhase.to(rejoin ? 'rejoining' : 'connecting');

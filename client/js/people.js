@@ -235,7 +235,7 @@ async function renderBans(s, page = false) {
   const bans = await api(`/api/servers/${s.id}/bans`).catch(() => []);
   const el = $('#ban-list');
   if (!el) return;
-  if (!bans.length) return (el.innerHTML = page ? '<p class="muted">Nobody is banned. Ban someone from their card in the member list.</p>' : '');
+  if (!bans.length) return (el.innerHTML = page ? emptyNote('Nobody is banned', 'Ban someone from their card in the member list.') : '');
   el.innerHTML = `${page ? '' : '<h3>Banned</h3>'}<ul class="ban-list">${bans
     .map((b) => `<li><span>${escapeHtml(b.username)}</span><button class="btn secondary" data-unban="${b.id}">Unban</button></li>`)
     .join('')}</ul>`;
@@ -264,7 +264,7 @@ function openRoles(serverId) {
         <button class="btn secondary" data-edit="${r.id}">Edit</button>` : ''}
       </li>`;
     }).join('')}</ul>
-    ${s.roles.length ? '' : '<p class="muted">No roles yet.</p>'}
+    ${s.roles.length ? '' : emptyNote('No roles yet')}
     <div class="error" id="modal-error"></div>
     <div class="modal-row"><button class="btn" id="role-new">New role</button></div>`);
   const refresh = (updated) => { state.servers.set(updated.id, updated); openRoles(serverId); };

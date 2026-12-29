@@ -243,9 +243,9 @@ function openEmojiManager(serverId) {
     </form>
     <div class="error" id="modal-error"></div>
     <h3>Emoji · ${list('emoji').length} of 50</h3>
-    ${list('emoji').length ? `<ul class="emoji-manage">${rows('emoji')}</ul>` : '<p class="muted small">None yet.</p>'}
+    ${list('emoji').length ? `<ul class="emoji-manage">${rows('emoji')}</ul>` : emptyNote('No emoji yet')}
     <h3>Stickers · ${list('sticker').length} of 20</h3>
-    ${list('sticker').length ? `<ul class="emoji-manage">${rows('sticker')}</ul>` : '<p class="muted small">None yet.</p>'}`);
+    ${list('sticker').length ? `<ul class="emoji-manage">${rows('sticker')}</ul>` : emptyNote('No stickers yet')}`);
   const fail = (err) => { $('#modal-error').textContent = err.message; };
   const done = (updated) => { state.servers.set(updated.id, updated); openEmojiManager(serverId); };
   $('#emoji-name').oninput = (e) => (e.target.value = e.target.value.replace(/[^\w]/g, ''));
@@ -294,7 +294,7 @@ function openStickers() {
   const channelId = state.channelId;
   const groups = stickerGroups();
   modal(`<h2>Stickers</h2>
-    ${groups.length ? '' : `<p class="muted">No stickers yet. People who can manage emoji add them in a hearth's settings.</p>`}
+    ${groups.length ? '' : emptyNote('No stickers yet', "People who can manage emoji add them in a hearth's settings.")}
     <div id="sticker-groups"></div>`);
   $('#sticker-groups').replaceChildren(...groups.flatMap((s) => {
     const h = document.createElement('h4');

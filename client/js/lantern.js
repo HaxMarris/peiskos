@@ -119,7 +119,7 @@ function renderLanterns() {
   const box = $('#lantern-box');
   if (!box) return;
   const list = lanternData.lanterns;
-  box.innerHTML = `${list.length ? `<ul class="plain-list lantern-list">${list.map(lanternRow).join('')}</ul>` : '<p class="small muted">No lanterns yet.</p>'}
+  box.innerHTML = `${list.length ? `<ul class="plain-list lantern-list">${list.map(lanternRow).join('')}</ul>` : emptyNote('No lanterns yet')}
     <form id="lantern-add" class="lantern-add">
       <label>Name<input id="lantern-new-name" maxlength="32" placeholder="e.g. Bookshelf" /></label>
       <button type="submit" class="btn">Add a lantern</button>

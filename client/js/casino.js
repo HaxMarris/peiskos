@@ -1269,7 +1269,7 @@ function renderInventory() {
   for (const id of invPicked) if (!casino.inventory.some((i) => i.id === id)) invPicked.delete(id);
   if (!casino.inventory.length) {
     invPicking = false;
-    $('#cases-main').innerHTML = '<p class="muted empty-inv">Nothing here yet. What you open from cases lands here, and you can sell it back for chips.</p>';
+    $('#cases-main').innerHTML = emptyNote('Nothing here yet', 'What you open from cases lands here, and you can sell it back for chips.');
     return;
   }
   const items = shownItems();

@@ -107,7 +107,7 @@ async function openMadeGames(serverId) {
         ${otherHearths.length ? '<button type="button" class="btn secondary" data-act="share">Copy to a hearth</button>' : ''}
         ${g.canRemove ? '<button type="button" class="btn danger" data-act="remove">Remove</button>' : ''}
       </span>
-    </div>`).join('') : `<p class="small muted">No made games here yet. A hearth can keep up to ${list.max}.</p>`;
+    </div>`).join('') : emptyNote('No made games here yet', `A hearth can keep up to ${list.max}.`);
   box.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => {
     const id = Number(b.closest('[data-id]').dataset.id);
     const g = list.games.find((x) => x.id === id);

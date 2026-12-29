@@ -148,11 +148,11 @@ function adminPeople(pane) {
   const rows = adminData.users.map((u) => `<tr data-id="${u.id}">
       <td><b>${escapeHtml(u.displayName || u.username)}</b>${u.bot ? ' <span class="bot-tag">BOT</span>' : ''}${u.admin ? ' <span class="small muted">admin</span>' : ''}<br><span class="small muted">@${escapeHtml(u.username)}${u.twoStep ? ' · two-step' : ''}</span></td>
       <td class="small">${u.online ? '<b>Online</b>' : ago(u.lastSeen)}<br><span class="muted">joined ${dateText(u.createdAt)}</span></td>
-      <td class="small">${u.messages.toLocaleString()} msgs<br><span class="muted">${formatSize(u.storage)}</span></td>
+      <td class="small">${u.messages.toLocaleString()} msgs <br><span class="muted">${formatSize(u.storage)}</span></td>
       <td>${u.bot ? '' : `<button type="button" class="btn secondary tiny-btn" data-act="reset">Reset link</button>${u.id === state.me.id ? '' : ' <button type="button" class="btn secondary tiny-btn" data-act="out">Log out</button> <button type="button" class="btn danger tiny-btn" data-act="delete">Delete</button>'}`}</td>
     </tr>`);
   pane.innerHTML = `<p class="small muted">Everyone with an account here. A reset link lets someone who's locked out choose a new password (it works once, for 30 minutes). Log out signs them out on every device. Delete removes their account for good, and hearths they host go to whoever has been in them longest.</p>
-    <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Who</th><th>Last seen</th><th>Sent</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+    <div class="admin-table-wrap"><table class="admin-table admin-people"><thead><tr><th>Who</th><th>Last seen</th><th>Sent</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   for (const b of pane.querySelectorAll('button[data-act]')) {
     const id = Number(b.closest('tr').dataset.id);
     const u = adminData.users.find((x) => x.id === id);
@@ -161,7 +161,7 @@ function adminPeople(pane) {
         if (b.dataset.act === 'reset') {
           const r = await api(`/api/admin/users/${id}/reset-link`, { method: 'POST' });
           await copyText(r.url);
-          toast(`Reset link for ${r.username} copied. Send it to them; it works once, for the next hour.`, { timeout: 8000 });
+          toast(`Reset link for ${r.username} copied. Send it to them; it works once, for 30 minutes.`, { timeout: 8000 });
         } else if (b.dataset.act === 'delete') {
           confirmDeleteAccount(u);
         } else if ((await askConfirm(`Log ${u.username} out on all their devices?`, { ok: 'Log out' }))) {
@@ -214,7 +214,7 @@ function adminSignups(pane) {
       <select id="signup-days"><option value="7">for a week</option><option value="1">for a day</option><option value="30">for a month</option><option value="">forever</option></select>
       <button type="submit" class="btn">Make a link</button>
     </form>
-    <ul class="signup-links">${s.links.map(linkRow).join('') || '<li class="small muted">No links yet.</li>'}</ul>`;
+    <ul class="signup-links">${s.links.map(linkRow).join('') || `<li>${emptyNote('No links yet')}</li>`}</ul>`;
   for (const r of pane.querySelectorAll('[name="signup-mode"]')) r.onchange = async () => {
     try { s.mode = (await api('/api/admin/settings', { method: 'PATCH', body: { signupMode: r.value } })).signupMode; } catch (err) { alertError(err); adminSignups(pane); }
   };
@@ -278,7 +278,7 @@ async function adminReports(pane) {
     <p class="small muted">For child sexual abuse material: report it to the <a href="https://report.cybertip.org/" target="_blank" rel="noopener">NCMEC CyberTipline</a> (download the files first, the report can include them) before deleting the message, then delete the account under People.</p>
     <div id="admin-report-list" class="card-list"></div>`;
   const list = $('#admin-report-list');
-  if (!reports.length) return (list.innerHTML = '<p class="muted">No reports.</p>');
+  if (!reports.length) return (list.innerHTML = emptyNote('No reports'));
   list.replaceChildren(...reports.map((r) => {
     const status = r.resolvedAt ? ` · ${r.outcome === 'deleted' ? 'deleted' : 'dismissed'} by ${r.resolvedBy ?? 'someone'}` : r.gone ? ' · the message has since been deleted' : '';
     const note = `${r.label} · reported by ${r.reporter ?? 'a deleted account'} · ${r.place}${r.reason ? `\n"${r.reason}"` : ''}${status}`;
@@ -336,7 +336,7 @@ async function adminFeedback(pane) {
         <details class="small muted"><summary>App</summary>${escapeHtml(f.app || 'Not given')}</details>
         <div class="admin-row"><button type="button" class="btn secondary" data-act="done">${f.doneAt ? 'Not done' : 'Mark done'}</button>
           <button type="button" class="link-btn danger-link" data-act="delete">Delete</button></div>
-      </li>`).join('')}</ul>` : '<p>No feedback yet.</p>'}`;
+      </li>`).join('')}</ul>` : emptyNote('No feedback yet')}`;
   };
   draw();
   pane.onclick = async (e) => {
@@ -481,7 +481,7 @@ async function openBots(serverId) {
       }));
       return li;
     }));
-    if (!data.webhooks.length) $('#webhook-list').innerHTML = '<li class="small muted">None yet.</li>';
+    if (!data.webhooks.length) $('#webhook-list').innerHTML = `<li>${emptyNote('No webhooks yet')}</li>`;
     $('#bot-list').replaceChildren(...data.bots.map((b) => {
       const li = document.createElement('li');
       li.innerHTML = `<span><span><b>${escapeHtml(b.name)}</b><span class="bot-tag">BOT</span></span><span class="small muted">@${escapeHtml(b.username)} · last used ${ago(b.lastUsed)}</span></span>`;
@@ -500,7 +500,7 @@ async function openBots(serverId) {
       );
       return li;
     }));
-    if (!data.bots.length) $('#bot-list').innerHTML = '<li class="small muted">None yet.</li>';
+    if (!data.bots.length) $('#bot-list').innerHTML = `<li>${emptyNote('No bots yet')}</li>`;
   };
   $('#webhook-new').onsubmit = async (e) => {
     e.preventDefault();
