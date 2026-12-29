@@ -75,6 +75,24 @@ async function login(shape, L, S) {
     c.drawImage(moonlight(2), mx - 30 * U, T - shape.H * .085 + 2, 60 * U, shape.H * .1); c.drawImage(moon(2), mx - 17 * U, my - 17 * U, 34 * U, 34 * U); }
   return cv;
 }
+// the view above a hearth's rooms, and the longer one where a room begins
+const view = (shape, L, S) => sceneFjord(painter({ ...shape, L, S }));
+// the Campfire's card: the stones on the grass, with the fire burning or just its logs
+async function campfireCard(lit, L, S) {
+  const W = 360, H = 112, K = painter({ W, H, g: 74, ry: 0, F: 676, L, S, seed: 246 }), { c, stroke, R, N } = K, x = W / 2, y = 78, w = 104;
+  const grass = L ? [[112, 128, 58], [132, 142, 66], [92, 112, 50], [150, 152, 76]] : [[24, 40, 38], [30, 48, 42], [20, 32, 36], [36, 54, 46]];
+  c.fillStyle = L ? '#70803a' : '#182826'; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) { const px = R() * W, py = R() * H, l = 6 + R() * 12, t = (R() - .5) * .7; stroke([[px - l, py - t * l], [px, py + N() * 2], [px + l, py + t * l]], 2.5 + R() * 4, grass[Math.floor(R() * 4)], { a: .5, vary: 9, dry: .4 }); }
+  for (let i = 0; i < 46; i++) { const tx = R() * W, ty = 8 + R() * (H - 8); if (Math.abs(tx - x) < 66 && ty > 36) continue; for (let j = 0; j < 7; j++) { const px = tx + N() * 7; stroke([[px, ty + N() * 2], [px + N() * 2.5, ty - 4 - R() * 6]], .8 + R() * .7, grass[Math.floor(R() * 4)].map((v) => v + (L ? (j % 2 ? 26 : -22) : 10)), { a: .7, vary: 8 }); } }
+  if (lit) { c.save(); c.globalAlpha = L ? .55 : 1; c.drawImage(firelight(1.5), x - 170, y - 76, 340, 160); c.restore(); }
+  const put = (im, dx, dy, ww, hh) => c.drawImage(im, x + dx * w, y + dy * w, ww * w, hh * w), pit = (z) => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68)[z], S: 2, ang: .15, len: 2.6, lit: .3 });
+  put(await pit('back'), -.6, -.245, 1.2, .55);
+  put(await piece({ w: 200, h: 90, vb: '0 140 200 90', svg: FIRE_ART.LOGS.crossed().back, S: 2.4, lit: 0 }), -.39, -.32, .78, .351);
+  if (lit) put(await flame(.12, 2, FLAME), -.3, -.66, .6, .75);
+  put(await pit('front'), -.6, -.245, 1.2, .55);
+  if (!L && !lit) { c.save(); c.globalCompositeOperation = 'multiply'; c.fillStyle = '#a9b4d2'; c.fillRect(0, 0, W, H); c.restore(); }
+  return c.canvas;
+}
 const FLAME = ['#e2501d', '#f28a35', '#ffc768', '#ffe29a', '#fff8e0'], FLAME_BLUE = ['#2b5fd9', '#4f9cf5', '#a9dcff', '#d6efff', '#fbfeff'];
 
 // Every picture there is to paint, by file name: [quality, how].
@@ -102,5 +120,9 @@ Object.assign(PICTURES, {
   firelight: [.7, () => firelight(1)], snow: [.8, () => snowfield(1.5)], moon: [.86, () => moon(3)], moonlight: [.8, () => moonlight(2)],
   'login-wide-day': [.8, () => login({ W: 672, H: 800, g: 600, ry: 88, F: 640, fire: 170 }, 1, 1.5)], 'login-wide-night': [.8, () => login({ W: 672, H: 800, g: 600, ry: 88, F: 640, fire: 170 }, 0, 1.5)],
   'login-tall-day': [.78, () => login({ W: 390, H: 232, g: 196, ry: 34, F: 390, fire: 78 }, 1, 2)], 'login-tall-night': [.78, () => login({ W: 390, H: 232, g: 196, ry: 34, F: 390, fire: 78 }, 0, 2)],
+});
+for (const [time, L] of [['day', 1], ['night', 0]]) Object.assign(PICTURES, {
+  [`hearth-${time}`]: [.72, () => view({ W: 340, H: 124, g: 118, ry: 12, F: 300 }, L, 1.7)], [`room-${time}`]: [.66, () => view({ W: 760, H: 230, g: 226, ry: 26, F: 560 }, L, 1.4)],
+  [`campfire-lit-${time}`]: [.8, () => campfireCard(true, L, 2)], [`campfire-out-${time}`]: [.8, () => campfireCard(false, L, 2)],
 });
 for (const sea of [false, true]) for (const z of ['back', 'front']) PICTURES[`pit${sea ? '-sea' : ''}-${z}`] = [.86, () => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68, sea)[z], S: 2, ang: .15, len: 2.6, lit: .3 })];
