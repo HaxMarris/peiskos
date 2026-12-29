@@ -253,7 +253,7 @@ async function openTapes(channelId) {
     <ul class="tape-list" id="tape-list"></ul>`, 'tapes-modal');
   const list = $('#tape-list');
   const withClips = data.tapes.filter((t) => t.clips.length || t.state === 'taping');
-  if (!withClips.length) list.innerHTML = '<li class="small muted">No clips yet. Turn them on with the Clips button at the fire.</li>';
+  if (!withClips.length) list.innerHTML = `<li>${emptyNote('No clips yet', 'Turn them on with the Clips button at the fire.')}</li>`;
   for (const t of withClips) list.append(tapeItem(t, data.transcripts, channelId));
 }
 

@@ -6,6 +6,7 @@
 <!-- The desktop app opens this from its own files, with no security headers; in a browser the server's apply too. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Stockpile</title>
+<link rel="stylesheet" href="../shared/game.css">
 <link rel="stylesheet" href="game.css">
 </head>
 <body>
@@ -14,13 +15,13 @@
 
   <!-- ============ WAITING FOR PEISKOS ============ -->
   <div class="panel" id="loadingScreen">
-    <h1 class="logo">Stock<span>pile</span></h1>
+    <h1>Stockpile</h1>
     <div class="status-line">Getting the game ready…</div>
   </div>
 
   <!-- ============ LOBBY ============ -->
   <div class="panel hidden" id="lobbyScreen">
-    <h1 class="logo">Stock<span>pile</span></h1>
+    <h1>Stockpile</h1>
     <div class="tagline">Two to eight players from the fire</div>
     <div class="player-list" id="lobbyPlayers"></div>
     <div class="setting-row" id="stockRow">
@@ -48,7 +49,7 @@
     </details>
     <button class="btn hidden" id="btnStart">Deal the cards</button>
     <div class="status-line" id="lobbyStatus">Waiting for the host to deal…</div>
-    <button class="small-link" id="btnLeaveLobby">Leave game</button>
+    <button class="link" id="btnLeaveLobby">Leave game</button>
   </div>
 
   <!-- ============ TABLE ============ -->
@@ -56,7 +57,7 @@
     <div id="topBar">
       <div id="turnBanner"></div>
       <div id="logLine" aria-live="polite"></div>
-      <button id="btnQuit" class="small-btn" title="Leave this game">Quit</button>
+      <button id="btnQuit" class="btn secondary small" title="Leave this game">Quit</button>
     </div>
     <div id="arena">
     <div id="oppLeft" class="opp-side"></div>
@@ -79,17 +80,17 @@
       </div>
       <div id="hand"></div>
       <div id="hint"></div>
-      <button class="btn small hidden" id="btnPass">End turn (no cards to discard)</button>
+      <button class="btn hidden" id="btnPass">End turn (no cards to discard)</button>
     </div>
     </div>
     <div id="peek" class="hidden" role="dialog" aria-label="Cards in this pile"></div>
     <div id="overlay" class="hidden">
       <div class="panel">
-        <h1 class="logo" id="overTitle"></h1>
+        <h1 id="overTitle"></h1>
         <div class="tagline" id="overSub"></div>
         <button class="btn hidden" id="btnAgain">Back to the lobby</button>
         <div class="status-line" id="overStatus"></div>
-        <button class="small-link" id="btnLeaveOver">Leave game</button>
+        <button class="link" id="btnLeaveOver">Leave game</button>
       </div>
     </div>
   </div>

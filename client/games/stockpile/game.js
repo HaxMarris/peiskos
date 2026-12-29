@@ -261,9 +261,9 @@ function renderLobby(){
     const row = el('div', 'player-row');
     row.appendChild(el('span', 'dot p' + (i % 8)));
     row.appendChild(el('span', 'pname', p.name));
-    if(p.id === hostUid) row.appendChild(el('span', 'tag-host', 'HOST'));
-    else if(p.id === me.id) row.appendChild(el('span', 'tag-you', 'YOU'));
-    if(i >= MAX_PLAYERS) row.appendChild(el('span', 'tag-you', 'WAITING'));
+    if(p.id === hostUid) row.appendChild(el('span', 'tag-host', 'host'));
+    else if(p.id === me.id) row.appendChild(el('span', 'tag-you', 'you'));
+    if(i >= MAX_PLAYERS) row.appendChild(el('span', 'tag-you', 'waiting'));
     list.appendChild(row);
   });
   $('stockRow').classList.toggle('hidden', !isHost);
