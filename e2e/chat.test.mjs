@@ -155,6 +155,28 @@ test('a direct message: it opens from the hearth, and the other person gets it l
   noErrors(seats);
 });
 
+test('a direct message on a phone: tapping the conversation in the list opens it', async (t) => {
+  const hearth = await makeHearth(server.base, ['Rosa', 'Finn']);
+  const seats = [];
+  closeWhenDone(t, seats);
+  const [rosa, finn] = [await openApp(server.base, hearth.people[0]), await openApp(server.base, hearth.people[1], { phone: true })];
+  seats.push(rosa, finn);
+  await rosa.page.evaluate((id) => openDm(id), finn.id);
+  await rosa.page.waitForFunction(() => isDm(state.servers.get(state.serverId)));
+  await say(rosa, 'Can you read this on your phone?');
+
+  await finn.page.locator('#tab-messages').tap();
+  const row = finn.page.locator('#channel-list li.dm', { hasText: 'Rosa' });
+  await row.tap();
+  await composer(finn).waitFor({ state: 'visible' });
+  await sees(line(finn, 'Can you read this on your phone?'), 'on your phone');
+  // And again after going back, now that it's the conversation already open.
+  await finn.page.locator('#chat-back').tap();
+  await row.tap();
+  await composer(finn).waitFor({ state: 'visible' });
+  noErrors(seats);
+});
+
 test('the fire: sitting down, seeing who else is there, muting, and getting up', async (t) => {
   const hearth = await makeHearth(server.base, ['Lena', 'Sam']);
   const seats = [];
