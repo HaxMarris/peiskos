@@ -25,7 +25,7 @@ export interface HostingOptions {
 }
 
 type Json = Record<string, unknown>;
-type Handler = (ctx: { user: { id: number; username: string }; params: string[]; body: Json; url: URL; ip: string; host: string; secure: boolean }) => unknown;
+type Handler = (ctx: { user: { id: number; username: string }; params: string[]; body: Json; url: URL; ip: string; origin: string; secure: boolean }) => unknown;
 
 export interface HostingContext {
   db: Db;
@@ -369,13 +369,12 @@ export function hosting(ctx: HostingContext) {
 
   // ---- people
 
-  route('POST', '/api/admin/users/:id/reset-link', admin(({ params, host, secure }) => {
+  route('POST', '/api/admin/users/:id/reset-link', admin(({ params, origin }) => {
     const u = db.prepare('SELECT id, username FROM users WHERE id = ? AND deleted_at IS NULL AND bot = 0').get(Number(params[0])) as { id: number; username: string } | undefined;
     if (!u) throw new HttpError(404, 'Nobody by that name');
     const token = randomBytes(24).toString('base64url');
     db.prepare('UPDATE users SET reset_link = ?, reset_link_expires = ? WHERE id = ?').run(createHash('sha256').update(token).digest('hex'), now() + RESET_LINK_MS, u.id);
-    const base = (ctx.publicUrl || `${secure ? 'https' : 'http'}://${host}`).replace(/\/$/, '');
-    return { url: `${base}/?reset=${token}`, username: u.username };
+    return { url: `${origin}/?reset=${token}`, username: u.username };
   }));
   route('POST', '/api/admin/users/:id/sign-out', admin(({ params, user }) => {
     const id = Number(params[0]);

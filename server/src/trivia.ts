@@ -169,5 +169,5 @@ export function trivia(ctx: TriviaContext) {
     return { words: wordsOf(serverId) };
   });
 
-  return { packs, questionCount: () => all.length, byId };
+  return { packs, byId };
 }

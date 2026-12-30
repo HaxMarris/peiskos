@@ -14,26 +14,16 @@ function trailName(to) {
   return s && !isDm(s) ? s.name : 'Trail';
 }
 
-// Hooks for what lies down a trail. Ashwood (client/games/ashwood) starts at the fire the walkers
-// are in, like any game there.
-const hlTrails = {
-  wilds: {
-    ready: () => typeof FIRE_GAMES !== 'undefined' && !!FIRE_GAMES.ashwood,
-    enter(trail, walkerIds) { askForGame('ashwood'); },
-  },
-};
-
 function trailContext() {
   const me = { x: hl.me.x / HL_T, y: hl.me.y / HL_T };
   const tr = trailsHere().find((t) => Math.hypot(me.x - (t.x + 0.5), me.y - (t.y + 0.9)) < 1.5);
   if (!tr) return null;
+  // Ashwood (client/games/ashwood) starts at the fire you're at, like any game there.
   if (tr.to === 'wilds') {
     const head = '<b>Trail into the wilds</b>';
-    if (!hlTrails.wilds.ready()) return { key: 'trail-wilds-x', html: `${head} · This version of Peiskos doesn't have Ashwood yet.` };
     const fire = state.voice && state.servers.get(hl.serverId)?.channels.find((c) => c.id === state.voice.channelId);
     if (!fire) return { key: 'trail-wilds-nofire', html: `${head} · Ashwood is played from a fire. Join one first, and everyone at it can come along.` };
-    const walkers = [...hl.walkers.keys()].filter((id) => (fire.voiceUsers ?? []).includes(id));
-    return { key: `trail-wilds-${fire.id}`, html: `${head} · Play Ashwood with everyone at <b>${escapeHtml(fire.name)}</b>.`, label: 'Head out', run: () => hlTrails.wilds.enter(tr, [state.me.id, ...walkers]) };
+    return { key: `trail-wilds-${fire.id}`, html: `${head} · Play Ashwood with everyone at <b>${escapeHtml(fire.name)}</b>.`, label: 'Head out', run: () => askForGame('ashwood') };
   }
   const s = state.servers.get(tr.to);
   if (!s || isDm(s)) return { key: `trail-${tr.to}-x`, html: "<b>A trail</b> · It leads to a hearth you're not in." };

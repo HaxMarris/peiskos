@@ -9,7 +9,6 @@ const WRITE_SECONDS = 45;
 const GRACE = 1500; // after the clock: strokes and guesses still on their way are counted
 const PROMPT_MAX = 40;
 const GUESS_MAX = 60;
-const BATCH = 12000; // a drawing goes out in pieces this size (Peiskos takes 16 KB a message)
 const MAX_STROKES = 1500;
 const MAX_POINTS = 30000;
 

@@ -9,7 +9,7 @@ import { caller } from './helpers.ts';
 const db = openDb(':memory:');
 const app = createApp({ db, publicDir: '/nonexistent' });
 let base = '';
-const checkClock = () => (app as unknown as { checkClock: () => void }).checkClock();
+const checkClock = () => app.checkClock();
 
 before(async () => {
   await new Promise<void>((r) => app.listen(0, r));

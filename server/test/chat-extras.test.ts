@@ -15,7 +15,7 @@ const uploadDir = mkdtempSync(join(tmpdir(), 'burrow-extras-'));
 const db = openDb(':memory:');
 const app = createApp({ db, publicDir: '/nonexistent', uploadDir, linkPreviews: { allowPrivate: true } });
 let base = '';
-const checkClock = () => (app as unknown as { checkClock: () => void }).checkClock();
+const checkClock = () => app.checkClock();
 
 // A stand-in website for link previews.
 let site: Server;

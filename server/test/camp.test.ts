@@ -12,7 +12,7 @@ const app = createApp({ db, publicDir: '/nonexistent' });
 let base = '';
 listening(app, (url) => (base = url));
 const call = caller(() => base);
-const checkCamp = (id: number) => (app as unknown as { checkCamp: (id: number) => any }).checkCamp(id);
+const checkCamp = (id: number) => app.checkCamp(id) as any;
 
 let n = 0;
 const person = async (name: string) => (await call('/api/register', { body: { username: `${name}${++n}`, password: 'password1' } })).data;

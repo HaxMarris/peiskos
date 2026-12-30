@@ -68,9 +68,6 @@ function dlMix(a, b, t) {
   const ch = (s) => Math.round(((pa >> s) & 255) + (((pb >> s) & 255) - ((pa >> s) & 255)) * t);
   return `#${((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)}`;
 }
-/** A color for this time of day: the night one, the day one, and the dusk one blended in at sunrise and sunset (pinker at dawn, so the two can be told apart). */
-const dlTone = (sky, night, day, dusk = null, duskAmount = 0.65) => (dusk ? dlMix(dlMix(night, day, sky.light), sky.sun.x < 0.5 ? dlMix(dusk, '#ff9ec0', 0.35) : dusk, sky.warm * duskAmount) : dlMix(night, day, sky.light));
-
 /** The sunlit part of a round body (a moon, a planet) in a phase, as an SVG path; '' when none of it is lit. */
 function dlLitPath(cx, cy, r, phase) {
   phase = ((phase % 1) + 1) % 1;
@@ -83,16 +80,4 @@ function dlLitPath(cx, cy, r, phase) {
   const outer = waxing ? 1 : 0;
   const back = waxing ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
   return `M${cx} ${cy - r}A${r} ${r} 0 0 ${outer} ${cx} ${cy + r}A${rx.toFixed(2)} ${r} 0 0 ${back} ${cx} ${cy - r}Z`;
-}
-/**
- * The moon as SVG at cx,cy with radius r, in its phase: the dark part faint, the lit part `color`.
- * Waxing is lit on the right in the north and on the left in the south.
- */
-function dlMoonSvg(cx, cy, r, phase, { color = '#f4eedc', dark = '#f4eedc', darkOpacity = 0.12, south = false, craters = true } = {}) {
-  const d = dlLitPath(cx, cy, r, phase);
-  const flip = south ? ` transform="translate(${2 * cx} 0) scale(-1 1)"` : '';
-  const spots = craters ? [[-0.32, -0.22, 0.2], [0.18, 0.28, 0.24], [0.3, -0.36, 0.12], [-0.12, 0.42, 0.1], [-0.45, 0.18, 0.13]]
-    .map(([x, y, s]) => `<circle cx="${(cx + x * r).toFixed(1)}" cy="${(cy + y * r).toFixed(1)}" r="${(s * r).toFixed(1)}" fill="#000" opacity=".09"/>`).join('') : '';
-  const id = `dlm${Math.round(cx)}x${Math.round(cy)}`;
-  return `<g${flip}><circle cx="${cx}" cy="${cy}" r="${r}" fill="${dark}" opacity="${darkOpacity}"/>${d ? `<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="${color}"/><g clip-path="url(#${id})">${spots}</g>` : ''}</g>`;
 }

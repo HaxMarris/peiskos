@@ -42,9 +42,7 @@ function draw() {
   if (v.phase === 'over') {
     panel.append(el('h1', '', 'Final scores'));
     if (v.kind === 'board') panel.append(el('p', 'note', v.winner != null ? `${isMe(v.winner) ? 'You win' : `${nameOf(v.winner)} wins`}.` : 'Time\'s up. Nobody won outright.'));
-    panel.append(scoreList(v.scores, true));
-    if (Peiskos.isHost) panel.append(btn('Back to the lobby', 'btn', hostLobby));
-    else panel.append(el('p', 'muted small', `${nameOf(Peiskos.hostId)} can start another round.`));
+    panel.append(scoreList(v.scores, true), afterGame('round'));
     return;
   }
   panel.append(...clockRow(`${v.title} · card ${v.index + 1} of ${v.count}`));
@@ -141,14 +139,7 @@ function drawLobby() {
   } else {
     panel.append(el('p', 'note muted', `Waiting for ${nameOf(Peiskos.hostId)} to start.`));
   }
-  const row = el('div', 'row');
-  if (Peiskos.isHost) {
-    const start = btn('Start', 'btn', hostStart);
-    start.disabled = few;
-    row.append(start);
-  }
-  row.append(btn(Peiskos.isHost ? 'End' : 'Leave', 'link', () => Peiskos.leave()));
-  panel.append(row);
+  panel.append(startRow(few));
 }
 
 // ---------- what the host says

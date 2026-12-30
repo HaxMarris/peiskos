@@ -8,7 +8,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { Channel, Handler } from './app.ts';
 import { type Db, tokenHash } from './db.ts';
-import { HttpError, type Json } from './http.ts';
+import { HttpError } from './http.ts';
 
 export interface LanternContext {
   canSee: (channel: Channel, userId: number) => boolean;

@@ -6,10 +6,6 @@ const CRAPS_NUMBERS = [4, 5, 6, 8, 9, 10];
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const BLANK_DICE = '<span class="die blank" aria-hidden="true"></span>'.repeat(2);
 const dieHtml = (n) => `<span class="die" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => (PIPS[n]?.includes(i) ? '<i></i>' : '<b></b>')).join('')}</span>`;
-const CRAPS_NAMES = {
-  pass: 'Pass line', dontpass: "Don't pass", passodds: 'Odds', dontodds: 'Lay odds', come: 'Come', dontcome: "Don't come",
-  field: 'Field', any7: 'Any 7', anycraps: 'Any craps', place6: 'Place 6', place8: 'Place 8',
-};
 
 function buildCraps() {
   casinoPanes.craps.innerHTML = `

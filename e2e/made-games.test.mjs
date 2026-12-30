@@ -137,10 +137,17 @@ test('a code game: the starter runs sealed off, and messages pass between player
   await sees(card(lea).locator('#made-code-size'), /of 100 KB/);
   await card(lea).getByRole('button', { name: 'Make it' }).click();
   await sees(card(lea).locator('.made-row'), /Tap race\s+Code · by you/);
+  // Editing it opens on its code and saves.
+  await card(lea).locator('.made-row [data-act="edit"]').click();
+  await sees(card(lea).locator('#made-code-size'), /of 100 KB/);
+  assert.match(await card(lea).locator('#made-code-text').inputValue(), /First to 30 taps|taps wins/);
+  await card(lea).locator('#made-title').fill('Tap dash');
+  await card(lea).getByRole('button', { name: 'Save', exact: true }).click();
+  await sees(card(lea).locator('.made-row'), /Tap dash\s+Code · by you/);
   await lea.page.keyboard.press('Escape');
 
   await lea.page.click('#fire-game');
-  await card(lea).locator('[data-made]', { hasText: 'Tap race' }).click();
+  await card(lea).locator('[data-made]', { hasText: 'Tap dash' }).click();
   await lea.page.locator('#game-frame iframe').waitFor();
   await joinGame(sam);
   const game = (seat) => seat.game().frameLocator('iframe.code-frame');
@@ -150,7 +157,7 @@ test('a code game: the starter runs sealed off, and messages pass between player
   await game(lea).locator('#tap').click();
   await sees(game(lea).locator('#scores'), /Lea: 1.*Sam: 2/s);
   await sees(game(sam).locator('#scores'), /Lea: 1.*Sam: 2/s);
-  await sees(lea.game().locator('.code-badge'), 'Tap race · made with code by Lea');
+  await sees(lea.game().locator('.code-badge'), 'Tap dash · made with code by Lea');
   // Sealed off: no Peiskos storage, no network.
   const sealed = await lea.page.frames().find((f) => f.url().includes('/page?t='))?.evaluate(async () => {
     let storage = 'open';

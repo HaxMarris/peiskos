@@ -177,7 +177,7 @@ export function madeGames(ctx: MadeGamesContext) {
   route('GET', '/api/servers/:id/made-games', ({ user, params }) => {
     const serverId = hearth(user.id, params[0]);
     const rows = db.prepare('SELECT * FROM made_games WHERE server_id = ? ORDER BY updated_at DESC, id DESC').all(serverId) as Row[];
-    return { games: rows.map((r) => summary(r, user.id)), max: MAX_MADE_GAMES, canManage: ctx.can(serverId, user.id, 'messages') };
+    return { games: rows.map((r) => summary(r, user.id)), max: MAX_MADE_GAMES };
   });
 
   route('GET', '/api/made-games/:id', ({ user, params }) => ({ game: full(yours(user.id, params[0]), user.id) }));

@@ -136,7 +136,6 @@ export function theater(ctx: TheaterContext) {
     return {
       movies: movies.map(movieJson),
       maxBytes: opts.uploadDir ? MAX_BYTES : 0,
-      maxMovies: MAX_MOVIES,
       canAdd: !!opts.uploadDir && ctx.canShareFiles(serverId, user.id),
       canRemoveAny: ctx.isBoss(serverId, user.id),
       keepDays: Math.round(KEEP_MS / DAY),
