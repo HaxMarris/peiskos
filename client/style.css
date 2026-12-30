@@ -2745,10 +2745,12 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 .fire-ring .seat[data-row="back"] :is(.seat-name, .seat-status, .seat-watch) { order: -1; position: relative; z-index: 3; }
 .fire-ring .seat[data-row="back"] .seat-name { margin-top: 0; }
 /* On a phone on its side there's no room above a far seat for the watch button too: it goes under
-   the face, and the holiday tree is drawn small enough to stay below the title. */
+   the face. The holiday tree is drawn small enough to stay below the title, and gives its corner to
+   the champion's flag when there is one. */
 @media (max-height: 500px) {
   .fire-ring .seat[data-row="back"] .seat-watch { order: 0; margin-top: calc(var(--face) * .42); height: 28px; }
   .fire-xmas { width: 64px; }
+  .fire-ring:has(.league-pennant) .fire-xmas { display: none; }
 }
 /* Names and statuses are on dark tags, so they read over any backdrop at any hour. */
 .fire-ring .seat { --text-strong: #fdf3e0; --muted: #e8d9c0; --moss: #ffc27a; }
@@ -3298,3 +3300,30 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 .seat-crown svg { display: block; width: 100%; fill: #f0b356; stroke: #7a4a10; stroke-width: 1.5; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
 .fire-champion { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 5; max-width: calc(100% - 24px); padding: 6px 16px; border-radius: 999px;
   background: #f0b356; color: #2b1d14; font-weight: 800; font-size: 14px; text-align: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
+
+/* A phone on its side, again: the fire's name comes before the header's details, and the hearth's
+   list drops its pictures so the Campfire's name and who's gathered aren't under the call bar. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .fire-main .stage-head { gap: 6px; }
+  .fire-title h1 { flex: 0 1 auto; min-width: min(100%, 11em); }
+  .fire-title > .fire-sub { flex: 0 1 auto; min-width: 0; }
+  #fire-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fire-title .fire-lock { font-size: 0; gap: 0; }
+  .fire-lock svg { width: 14px; height: 14px; }
+  .sidebar .burrow-banner, .fire-card::before { display: none; }
+  .fire-text .room-name { white-space: normal; overflow-wrap: anywhere; }
+}
+/* The smallest phones on their side keep the phone layout, so its buttons and chat bar shrink too. */
+@media (max-width: 760px) and (max-height: 500px) and (pointer: coarse) {
+  .fire-controls { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .fire-controls .fire-tray-handle { height: 16px; }
+  .fire-btn { width: 40px; height: 40px; }
+  .fc > span { display: none; }
+  .fire-extras .fc > span { display: inline; }
+  .fire-extras .fc { min-height: 48px; }
+  /* The open tray squeezes the circle, so it has to sit over the seats. */
+  .fire-controls.open { position: relative; z-index: 20; }
+  .fire-controls.open .fire-extras { grid-template-columns: repeat(4, 1fr); gap: 6px; padding-top: 8px; }
+  .fire-chat-bar { min-height: 38px; margin-bottom: 4px; }
+  .fire-chat-bar-text { flex-direction: row; align-items: baseline; gap: 8px; }
+}
