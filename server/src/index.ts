@@ -62,7 +62,7 @@ const app = createApp({
   publicDir: resolve(process.env.PUBLIC_DIR ?? resolve(here, '../../client')),
   // SIGNUP=invite: new people need a hearth invite or a signup link. A server set up with the old
   // registration code has REGISTRATION_CODE instead, which now means the same.
-  inviteOnly: inviteOnly,
+  inviteOnly,
   uploadDir,
   hosting: {
     dbFile,
@@ -127,7 +127,7 @@ const app = createApp({
 app.listen(port, () => {
   // People stay in LiveKit while Peiskos restarts. Asking it who's at each fire right away puts
   // them back before their apps reconnect, so nobody sees an empty fire or hears everyone rejoin.
-  (app as unknown as { sweepFires: () => Promise<void> }).sweepFires().catch(() => {});
+  app.sweepFires().catch(() => {});
   // The app's files are compressed the first time someone asks for them, which takes a second or
   // two. Asking once now means the first person to open Peiskos after a restart doesn't wait for it.
   fetch(`http://localhost:${port}/`, { headers: { 'accept-encoding': 'br' } }).then((r) => r.arrayBuffer()).catch(() => {});
@@ -156,14 +156,14 @@ const shutDown = (signal: string) => {
   stopping = true;
   console.log(`${signal}: stopping.`);
   try {
-    writeFileSync(restartFile, JSON.stringify((app as unknown as { saveForRestart: () => RestartState }).saveForRestart()));
+    writeFileSync(restartFile, JSON.stringify(app.saveForRestart()));
   } catch (err) { console.error("Couldn't save the fireside chats for the restart:", (err as Error).message); }
   const done = () => {
     try { db.close(); } catch { /* already closed */ }
     process.exit(0);
   };
   app.close(done);
-  (app as unknown as { sayRestarting: () => void }).sayRestarting();
+  app.sayRestarting();
   app.closeIdleConnections();
   setTimeout(() => { app.closeAllConnections(); done(); }, 5000).unref();
 };

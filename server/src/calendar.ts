@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AppOptions, Channel, Handler } from './app.ts';
 import type { Db } from './db.ts';
 import { EVENT_REMIND_MS } from './events.ts';
-import { type Json, send } from './http.ts';
+import { type Json, send, siteOrigin } from './http.ts';
 
 export interface CalendarContext {
   canSee: (channel: Channel, userId: number) => boolean;
@@ -56,8 +56,7 @@ export function calendarFeed(ctx: CalendarContext) {
   const sendCalendar = (req: IncomingMessage, res: ServerResponse, token: string) => {
     const feed = db.prepare('SELECT user_id FROM calendar_feeds WHERE token_hash = ?').get(createHash('sha256').update(token).digest('hex')) as { user_id: number } | undefined;
     if (!feed) return send(res, 404, { error: 'This calendar address was turned off. Get a new one from Peiskos.' });
-    const secure = req.headers['x-forwarded-proto'] === 'https' || !!(req.socket as { encrypted?: boolean }).encrypted;
-    const base = (opts.publicUrl || `${secure ? 'https' : 'http'}://${String(req.headers.host ?? 'localhost')}`).replace(/\/$/, '');
+    const base = siteOrigin(req, opts.publicUrl);
     const host = new URL(base).hostname;
     const rows = db.prepare(
       `SELECT e.id, e.server_id AS serverId, e.title, e.details, e.starts_at AS startsAt, e.channel_id AS channelId, e.created_at AS createdAt, s.name AS hearth

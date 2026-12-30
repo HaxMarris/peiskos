@@ -170,7 +170,7 @@ test('who is talking shows outside the fire, and quiet people are moved to the A
   const set = await call(`/api/servers/${server.id}`, { method: 'PATCH', body: { afkChannelId: porch, afkMinutes: 5 }, token: host.token });
   assert.deepEqual([set.data.afkChannelId, set.data.afkMinutes], [porch, 5]);
   assert.equal((await call(`/api/servers/${server.id}`, { method: 'PATCH', body: { afkMinutes: 0 }, token: host.token })).status, 400);
-  const checkAfk = (t: number) => (app as unknown as { checkAfk: (t: number) => void }).checkAfk(t);
+  const checkAfk = (t: number) => app.checkAfk(t);
   checkAfk(Date.now() + 4 * 60_000);
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(b.events.some((e) => e.type === 'voice_move'), false);

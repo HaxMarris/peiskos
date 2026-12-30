@@ -561,7 +561,7 @@ const canManageVoice = (s, userId) => {
 };
 
 /** The moderator part of someone's volume pop-up. */
-function voiceModTools(pop, s, c, userId, name) {
+function voiceModTools(pop, s, c, userId) {
   if (!s || !c || !canManageVoice(s, userId)) return;
   const muted = c.voiceServerMuted?.includes(userId);
   const fires = s.channels.filter((x) => x.kind === 'voice' && x.id !== c.id);

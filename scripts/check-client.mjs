@@ -2,9 +2,10 @@
 // - each one parses,
 // - no two declare the same top-level name,
 // - nothing that runs while a script loads uses something from a script that loads after it,
-// - (with ESLint installed) no undefined names and a few other likely mistakes.
+// - every top-level name is used somewhere,
+// - (with ESLint installed) no undefined or unused names and a few other likely mistakes.
 // Run: node scripts/check-client.mjs   (CI installs acorn, eslint and globals first)
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,8 @@ if (!files.length) fail('No js/*.js scripts found in client/index.html');
 // (casino-load.js). They count as loading after all the others.
 const lazyHtml = html.match(/<template id="casino-files">([\s\S]*?)<\/template>/)?.[1] ?? '';
 const lazy = new Set([...lazyHtml.matchAll(/<script src="(js\/[\w.-]+\.js)"><\/script>/g)].map((m) => m[1]));
+
+const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : '');
 
 const problems = [];
 const sources = files.map((f) => readFileSync(join(root, 'client', f), 'utf8'));
@@ -59,6 +62,14 @@ asts.forEach((ast, i) => {
         if (d.id.type === 'Identifier' && /FunctionExpression|ArrowFunctionExpression/.test(d.init?.type ?? '')) fnBodies.set(d.id.name, d.init.body);
   }
 });
+
+// Names nothing uses. A name also counts as used by the page itself and by the game pages that load a script from js/.
+const everywhere = [...sources, html, ...readdirSync(join(root, 'client/games'), { withFileTypes: true })
+  .filter((d) => d.isDirectory() && /src="\.\.\/\.\.\/js\//.test(read(`client/games/${d.name}/index.html`)))
+  .flatMap((d) => readdirSync(join(root, 'client/games', d.name)).filter((f) => f.endsWith('.js')).map((f) => read(`client/games/${d.name}/${f}`)))].join('\n');
+const uses = new Map();
+for (const [word] of everywhere.replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').matchAll(/[\w$]+/g)) uses.set(word, (uses.get(word) ?? 0) + 1);
+for (const [name, i] of declaredIn) if ((uses.get(name) ?? 0) < 2) problems.push(`${files[i]}: nothing uses "${name}"`);
 
 // What runs while a script loads: its top-level statements, IIFEs, and the functions they call (followed).
 const isFn = (n) => n && /^(FunctionExpression|ArrowFunctionExpression|FunctionDeclaration)$/.test(n.type);
@@ -136,6 +147,7 @@ try {
       'no-unreachable': 'error', 'no-const-assign': 'error', 'no-self-assign': 'error', 'no-dupe-else-if': 'error',
       'no-unsafe-finally': 'error', 'use-isnan': 'error', 'valid-typeof': 'error', 'no-func-assign': 'error',
       'no-import-assign': 'error', 'no-obj-calls': 'error', 'no-unsafe-negation': 'error', 'getter-return': 'error',
+      'no-unused-vars': ['error', { vars: 'local', args: 'after-used', ignoreRestSiblings: true, caughtErrors: 'none' }],
     },
   };
   // Each script is linted with the others' top-level names as globals, so lines stay true to each file.

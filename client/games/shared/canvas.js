@@ -323,3 +323,18 @@ function drawingTools(box, sc, extra = []) {
   }
   mark();
 }
+
+const BATCH = 12000; // characters of strokes per message (Peiskos takes up to 16 KB)
+/** Sends someone everything drawn so far, in pieces small enough to send. */
+function sendPage(sc, to) {
+  let batch = [];
+  let size = 0;
+  let first = true;
+  const out = () => { Peiskos.send(to, { type: 'page', strokes: batch, first }); first = false; batch = []; size = 0; };
+  for (const s of sc.all()) {
+    const n = JSON.stringify(s).length;
+    if (size + n > BATCH && batch.length) out();
+    if (n <= BATCH) { batch.push(s); size += n; }
+  }
+  out();
+}

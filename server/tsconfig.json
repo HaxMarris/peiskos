@@ -3,6 +3,8 @@
   "compilerOptions": {
     "noEmit": true,
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "target": "es2023",
     "module": "nodenext",
     "allowImportingTsExtensions": true,

@@ -116,7 +116,7 @@ export interface JointContext {
 }
 
 export function jointFires(ctx: JointContext) {
-  const { db, opts, route, allowed, can, channelById, visibleRoom, usersInVoice, nameIn, voiceChanged } = ctx;
+  const { db, opts, route, allowed, channelById, visibleRoom, usersInVoice, nameIn, voiceChanged } = ctx;
   const servers = new Set((opts.jointFires?.servers ?? []).map(cleanOrigin).filter((o): o is string => !!o));
   const hosting = !!opts.jointFires?.host && !!opts.voice;
   const joining = servers.size > 0 && !!opts.voice;

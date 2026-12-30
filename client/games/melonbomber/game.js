@@ -106,7 +106,6 @@ let conns = [];                  // host: a connection-like object per player (s
 let hostConn = null;             // client: the same, to the host
 let matchOn = false;             // host: a round is being played
 let lobbyPlayers = [];           // {slot, name, color, uid, hat} — used pre-match
-let botMode = false;
 let myName = 'Player';
 let myHat = 'none';
 
@@ -218,7 +217,6 @@ function hostGame(players, resume){
   resetScores();
   isHost = true;
   myId = 0;
-  botMode = false;
   conns = [];
   lobbyPlayers = [{slot:0, name:myName, colorIdx:0, isHost:true, connId:null, uid:me.id, hat:myHat}];
   // The same lobby as before this page loaded again: seats, hats and round wins.
@@ -236,7 +234,7 @@ function hostGame(players, resume){
   }
   syncPlayers(players);
   $('btnQuit').title = 'End the game for everyone';
-  renderLobby(true);
+  renderLobby();
   showScreen('lobby');
 }
 
@@ -309,7 +307,6 @@ function joinGame(){
   readMenuSettings();
   resetScores();
   isHost = false;
-  botMode = false;
   hostConn = connFor(hostUid);
   hostConn.send({type:'joinInfo', hat:myHat});
   showScreen('lobby');
@@ -348,7 +345,7 @@ function onClientReceiveData(data){
 // ---------------------------------------------------------------
 // LOBBY RENDERING
 // ---------------------------------------------------------------
-function renderLobby(isFreshHost){
+function renderLobby(){
   $('stormRow').classList.toggle('hidden', !isHost);
   if(isHost){
     $('btnStartMatch').classList.remove('hidden');
@@ -903,9 +900,7 @@ class Game{
     bomb.kickDir = null;
     bomb.px = bomb.gx*TILE + TILE/2;
     bomb.py = bomb.gy*TILE + TILE/2;
-    this.grid[bomb.gy][bomb.gx] = this.grid[bomb.gy][bomb.gx]; // no-op, tile stays empty
     const until = performance.now() + EXPLOSION_LIFE;
-    const cells = [{gx:bomb.gy!==undefined?bomb.gx:0, gy:bomb.gy}];
     this.addExplosionCell(bomb.gx, bomb.gy, until);
     this.spawnBurst(bomb.gx, bomb.gy);
 
@@ -1245,7 +1240,6 @@ function renderHudPlayers(){
   const wrap = $('hudPlayers');
   wrap.innerHTML='';
   game.roster.forEach(rp=>{
-    const p = game.players[rp.slot];
     const el = document.createElement('div');
     el.className='hud-player' + (rp.slot===myId ? ' me' : '');
     el.id = 'hudp-'+rp.slot;
@@ -1599,7 +1593,7 @@ function r3BuildScene(){
   game.roster.forEach(rp=>{
     const p = game.players[rp.slot];
     if(!p) return;
-    R3.players[rp.slot] = r3MakePlayer(rp, p);
+    R3.players[rp.slot] = r3MakePlayer(rp);
     scene.add(R3.players[rp.slot].group);
   });
 
@@ -1851,7 +1845,7 @@ function drawMelon(g, size, col, dir, frame, hatId){
   if(hat && hat.draw) hat.draw(g, cx, cy - r*0.92, r, col.body);
 }
 
-function r3MakePlayer(rp, p){
+function r3MakePlayer(rp){
   const col = PLAYER_COLORS[rp.colorIdx%4];
   const dirs = ['down','up','left','right'];
   const tex = {};

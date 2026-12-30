@@ -28,8 +28,6 @@ export const FURNITURE: Record<string, { w: number; h: number; wall?: boolean; f
 /** The room inside every cabin, in tiles; the top two rows are the back wall. */
 export const ROOM = { w: 14, h: 10 } as const;
 export const MAX_FURNITURE = 40;
-/** A plot, and the cabin on it, take up this many tiles from the plot's top-left corner. */
-export const PLOT = { w: 4, h: 3 } as const;
 
 type Outside = { style: string; walls: number; roof: number; door: number; trim: number; extras: string[]; name: string };
 type Piece = { k: string; x: number; y: number };
@@ -108,14 +106,20 @@ export function cabins(ctx: CabinsContext) {
     return { cabins: listOf(serverId) };
   });
 
+  const offMap = (cabinId: number) => db.prepare('UPDATE cabins SET x = NULL, y = NULL WHERE id = ?').run(cabinId);
+
   // Claims a free plot: a new cabin, or yours moved there with everything in it.
   route('POST', '/api/servers/:id/cabins', ({ user, params, body }) => {
     const serverId = Number(params[0]);
     if (!isMember(serverId, user.id)) throw new HttpError(404, 'That hearth is gone');
     const x = Number(body.x), y = Number(body.y);
     if (!Number.isInteger(x) || !Number.isInteger(y) || !hasPlot(ctx.layoutOf(serverId), x, y)) throw new HttpError(400, "There's no cabin plot there.");
-    const taken = db.prepare('SELECT owner_id AS ownerId FROM cabins WHERE server_id = ? AND x = ? AND y = ?').get(serverId, x, y) as { ownerId: number } | undefined;
-    if (taken && taken.ownerId !== user.id) throw new HttpError(409, 'Someone already has that plot.');
+    const taken = db.prepare('SELECT id, owner_id AS ownerId FROM cabins WHERE server_id = ? AND x = ? AND y = ?').get(serverId, x, y) as { id: number; ownerId: number } | undefined;
+    if (taken && taken.ownerId !== user.id) {
+      if (isMember(serverId, taken.ownerId)) throw new HttpError(409, 'Someone already has that plot.');
+      // Its owner left the hearth, so the plot looks free. Their cabin keeps its looks, off the map, in case they come back.
+      offMap(taken.id);
+    }
     const mine = db.prepare('SELECT id FROM cabins WHERE server_id = ? AND owner_id = ?').get(serverId, user.id) as { id: number } | undefined;
     if (mine) db.prepare('UPDATE cabins SET x = ?, y = ? WHERE id = ?').run(x, y, mine.id);
     else
@@ -130,8 +134,10 @@ export function cabins(ctx: CabinsContext) {
     const cabin = cabinOf(Number(params[0]));
     if (!cabin || !isMember(cabin.serverId, user.id)) throw new HttpError(404, 'That cabin is gone.');
     if (cabin.ownerId !== user.id) throw new HttpError(403, "Only the cabin's owner can change it.");
-    if (body.outside !== undefined) db.prepare('UPDATE cabins SET outside = ? WHERE id = ?').run(JSON.stringify(cleanOutside(body.outside)), cabin.id);
-    if (body.inside !== undefined) db.prepare('UPDATE cabins SET inside = ? WHERE id = ?').run(JSON.stringify(cleanInside(body.inside)), cabin.id);
+    // Both checked before either is saved, so a refused change saves nothing.
+    const outside = body.outside === undefined ? null : JSON.stringify(cleanOutside(body.outside));
+    const inside = body.inside === undefined ? null : JSON.stringify(cleanInside(body.inside));
+    db.prepare('UPDATE cabins SET outside = COALESCE(?, outside), inside = COALESCE(?, inside) WHERE id = ?').run(outside, inside, cabin.id);
     changed(cabin.serverId);
     return { cabins: listOf(cabin.serverId) };
   });
@@ -154,9 +160,11 @@ export function cabins(ctx: CabinsContext) {
     /** The layout changed: cabins whose plot went are off the map until their owner claims another. */
     layoutChanged(serverId: number, layout: Layout | null) {
       let moved = false;
-      for (const c of listOf(serverId)) {
-        if (c.x === null || hasPlot(layout, c.x, c.y!)) continue;
-        db.prepare('UPDATE cabins SET x = NULL, y = NULL WHERE id = ?').run(c.id);
+      // Every cabin here, also those of people who left: they may come back.
+      const placed = db.prepare('SELECT id, x, y FROM cabins WHERE server_id = ? AND x IS NOT NULL').all(serverId) as { id: number; x: number; y: number }[];
+      for (const c of placed) {
+        if (hasPlot(layout, c.x, c.y)) continue;
+        offMap(c.id);
         moved = true;
       }
       if (moved) changed(serverId);

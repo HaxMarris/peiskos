@@ -11,25 +11,21 @@ const MADE_KINDS = {
     title: 'Quiz',
     how: 'Write questions with one right answer and up to three wrong ones. Faster right answers score more.',
     fields: [['q', 'Question', 200], ['right', 'Right answer', 80], ['w1', 'Wrong answer', 80], ['w2', 'Another wrong answer (optional)', 80], ['w3', 'Another wrong answer (optional)', 80]],
-    blank: { q: '', right: '', wrong: ['', '', ''] },
   },
   whosaid: {
     title: 'Who said it',
     how: 'Write things people really said, and who said them. Everyone guesses who. Needs at least two different people.',
     fields: [['quote', 'What they said', 200], ['who', 'Who said it', 40]],
-    blank: { quote: '', who: '' },
   },
   wyr: {
     title: 'Would you rather',
     how: 'Write two choices. Everyone picks one, then sees how the fire split. Picking what most people picked scores.',
     fields: [['a', 'One choice', 100], ['b', 'The other choice', 100]],
-    blank: { a: '', b: '' },
   },
   hottake: {
     title: 'Hot takes',
     how: 'Write a statement. Everyone says how much they agree, from 0 to 10. Being closest to the fire\'s average scores.',
     fields: [['s', 'Statement', 150]],
-    blank: { s: '' },
   },
   // Not cards: a board and rules (made-board.js).
   board: { title: 'Board game', how: 'Paint a board, then pick what happens when players touch things.' },
@@ -159,7 +155,7 @@ function openMadeEditor(serverId, game = null) {
   // Cards as the form shows them: a quiz card's wrong answers as w1..w3.
   const toForm = (k, c) => (k === 'quiz' ? { q: c.q, right: c.right, w1: c.wrong[0] ?? '', w2: c.wrong[1] ?? '', w3: c.wrong[2] ?? '' } : { ...c });
   const fromForm = (k, c) => (k === 'quiz' ? { q: c.q, right: c.right, wrong: [c.w1, c.w2, c.w3].filter((w) => w?.trim()) } : c);
-  let cards = game && kind !== 'board' ? game.cards.map((c) => toForm(kind, c)) : [{}, {}, {}];
+  let cards = Array.isArray(game?.cards) ? game.cards.map((c) => toForm(kind, c)) : [{}, {}, {}];
   let board = null; // the board editor, once it's shown
   modal(`<h2>${game ? `Edit ${escapeHtml(game.title)}` : 'Make a game'}</h2>
     <form id="made-form" class="made-form">

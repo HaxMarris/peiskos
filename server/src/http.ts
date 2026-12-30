@@ -140,12 +140,13 @@ export async function readLimited(req: IncomingMessage, max: number, tooBig: Err
   return Buffer.concat(chunks);
 }
 
-/** The login token a request carries, from its Authorization header. */
-/** The address people reach this server at, for link previews: chat apps need whole addresses. */
+/** Whether a request came over https, here or at the proxy in front. */
+export const isSecure = (req: IncomingMessage) => req.headers['x-forwarded-proto'] === 'https' || !!(req.socket as { encrypted?: boolean }).encrypted;
+
+/** The address people reach this server at, with no slash at the end: for links that leave Peiskos (previews, webhooks, reset links, calendars). */
 export const siteOrigin = (req: IncomingMessage, publicUrl?: string) => {
-  const secure = req.headers['x-forwarded-proto'] === 'https' || !!(req.socket as { encrypted?: boolean }).encrypted;
   const host = /^[\w.:[\]-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost';
-  return (publicUrl || `${secure ? 'https' : 'http'}://${host}`).replace(/\/$/, '');
+  return (publicUrl || `${isSecure(req) ? 'https' : 'http'}://${host}`).replace(/\/$/, '');
 };
 
 export const bearer = (req: IncomingMessage) => req.headers.authorization?.replace(/^Bearer /, '');

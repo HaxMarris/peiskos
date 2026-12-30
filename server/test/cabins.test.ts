@@ -79,3 +79,33 @@ test('a plot taken off the map leaves its cabin off the map, looks kept, until i
   const back = await call(`/api/servers/${server.id}/cabins`, { method: 'POST', body: { x: 30, y: 20 }, token: friend.token });
   assert.deepEqual([back.data.cabins[0].x, back.data.cabins[0].y], [30, 20]);
 });
+
+test('a plot whose owner left the hearth is free again, and their cabin comes back with them', async () => {
+  const { host, friend, server, layout } = await hearthWithPlots([[4, 20], [30, 20]]);
+  const cabins = `/api/servers/${server.id}/cabins`;
+  const { id } = (await call(cabins, { method: 'POST', body: { x: 4, y: 20 }, token: friend.token })).data.cabins[0];
+  await call(`/api/cabins/${id}`, { method: 'PUT', body: { inside: [{ k: 'sofa', x: 5, y: 4 }] }, token: friend.token });
+  assert.equal((await call(`/api/servers/${server.id}/leave`, { method: 'POST', body: {}, token: friend.token })).status, 200);
+  const claimed = await call(cabins, { method: 'POST', body: { x: 4, y: 20 }, token: host.token });
+  assert.equal(claimed.status, 200);
+  assert.deepEqual(claimed.data.cabins.map((c: any) => c.ownerId), [host.user.id]);
+  // Back in the hearth: the same cabin, off the map until they claim a plot.
+  await call('/api/join', { body: { inviteCode: server.inviteCode }, token: friend.token });
+  const theirs = async () => (await call(cabins, { token: friend.token })).data.cabins.find((c: any) => c.ownerId === friend.user.id);
+  assert.deepEqual([(await theirs()).x, (await theirs()).inside.length], [null, 1]);
+
+  // A plot that goes from the map while its owner is away takes their cabin off it too.
+  await call(cabins, { method: 'POST', body: { x: 30, y: 20 }, token: friend.token });
+  await call(`/api/servers/${server.id}/leave`, { method: 'POST', body: {}, token: friend.token });
+  await call(`/api/servers/${server.id}/map-layout`, { method: 'PUT', body: { layout: { ...layout, items: [['plot', 4, 20]] } }, token: host.token });
+  await call('/api/join', { body: { inviteCode: server.inviteCode }, token: friend.token });
+  assert.equal((await theirs()).x, null);
+});
+
+test('a refused cabin change saves none of it', async () => {
+  const { friend, server } = await hearthWithPlots([[4, 20]]);
+  const cabin = (await call(`/api/servers/${server.id}/cabins`, { method: 'POST', body: { x: 4, y: 20 }, token: friend.token })).data.cabins[0];
+  const bad = await call(`/api/cabins/${cabin.id}`, { method: 'PUT', body: { outside: { ...cabin.outside, name: 'New name' }, inside: [{ k: 'throne', x: 1, y: 2 }] }, token: friend.token });
+  assert.equal(bad.status, 400);
+  assert.deepEqual((await call(`/api/servers/${server.id}/cabins`, { token: friend.token })).data.cabins[0].outside, cabin.outside);
+});

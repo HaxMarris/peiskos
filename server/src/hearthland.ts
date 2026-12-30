@@ -113,8 +113,22 @@ export function hearthland(ctx: HearthlandContext) {
   const mapOn = (serverId: number) =>
     !!(db.prepare("SELECT hearthland FROM servers WHERE id = ? AND kind = 'burrow'").get(serverId) as { hearthland: number } | undefined)?.hearthland;
 
-  const layoutOf = (serverId: number): Layout | null =>
-    readLayout((db.prepare('SELECT map_layout FROM servers WHERE id = ?').get(serverId) as { map_layout: string | null } | undefined)?.map_layout);
+  // Every step someone takes on a map asks for its layout, which can be thousands of pieces, so it's
+  // read out of its text again only when a new one has been saved.
+  const layouts = new Map<number, { rev: number; layout: Layout | null }>();
+  const layoutOf = (serverId: number): Layout | null => {
+    const rev = (db.prepare('SELECT map_rev AS rev FROM servers WHERE id = ?').get(serverId) as { rev: number } | undefined)?.rev;
+    if (rev === undefined) {
+      layouts.delete(serverId);
+      return null;
+    }
+    const known = layouts.get(serverId);
+    if (known?.rev === rev) return known.layout;
+    const { text } = db.prepare('SELECT map_layout AS text FROM servers WHERE id = ?').get(serverId) as { text: string | null };
+    const layout = readLayout(text);
+    layouts.set(serverId, { rev, layout });
+    return layout;
+  };
   const fireIdsOf = (serverId: number) =>
     new Set((db.prepare("SELECT id FROM channels WHERE server_id = ? AND kind = 'voice'").all(serverId) as { id: number }[]).map((r) => r.id));
 

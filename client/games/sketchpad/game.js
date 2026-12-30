@@ -5,7 +5,6 @@
 'use strict';
 
 const MAX_STROKES = 4000;
-const BATCH = 12000; // characters of strokes per message (Peiskos takes up to 16 KB)
 const mine = []; // ids of your strokes, newest last, for undo
 let fullWarned = false;
 
@@ -56,19 +55,6 @@ function relay(by, part) {
   else if (had) had.by = by;
   Peiskos.send('all', { type: 'stroke', by, part });
 }
-/** The whole page, in pieces small enough to send. */
-function sendPage(to) {
-  let batch = [];
-  let size = 0;
-  let first = true;
-  const out = () => { Peiskos.send(to, { type: 'page', strokes: batch, first }); first = false; batch = []; size = 0; };
-  for (const s of sc.all()) {
-    const n = JSON.stringify(s).length;
-    if (size + n > BATCH && batch.length) out();
-    if (n <= BATCH) { batch.push(s); size += n; }
-  }
-  out();
-}
 let saveTimer = 0;
 function saveSoon() {
   clearTimeout(saveTimer);
@@ -84,7 +70,7 @@ addEventListener('pagehide', () => { if (Peiskos.isHost && saveTimer) saveNow();
 
 Peiskos.on('msg', (from, d) => {
   if (Peiskos.isHost) {
-    if (d.type === 'hello') sendPage(from);
+    if (d.type === 'hello') sendPage(sc, from);
     else if (d.type === 'stroke') { relay(from, d.part); saveSoon(); }
     else if (d.type === 'undo') {
       const s = sc.strokes.get(String(d.id));

@@ -15,12 +15,17 @@ const app = createApp({
   db,
   publicDir: '/nonexistent',
   voice: { apiKey: 'devkey', apiSecret: 'a-secret-that-is-at-least-32-characters-long', apiUrl: 'http://127.0.0.1:9' },
-  casino: { timing: { turnMs: 5000, awayTurnMs: 5000, pauseMs: 150, dealMs: 20, rouletteBetMs: 80, rouletteSpinMs: 60 }, spin: () => nextSpin, dice: () => nextDice },
+  casino: { timing: { turnMs: 5000, awayTurnMs: 5000, pauseMs: 150, dealMs: 20, rouletteBetMs: 400, rouletteSpinMs: 400 }, spin: () => nextSpin, dice: () => nextDice },
 });
 let base = '';
 listening(app, (url) => (base = url));
 const call = caller(() => base);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for something to be true, so a busy machine doesn't fail a test on timing. */
+async function until(ready: () => boolean) {
+  for (let i = 0; i < 500 && !ready(); i++) await wait(10);
+  assert.ok(ready(), 'waited 5 seconds and it never happened');
+}
 const reg = async (username: string) => (await call('/api/register', { body: { username, password: 'password1' } })).data;
 
 test('roulette: every bet pays 36 over its numbers, so the zero is the whole edge', () => {
@@ -103,9 +108,10 @@ test('roulette at the fire: bets wait for the spin, then pay', async (t) => {
   assert.equal((await call(R, { token: sam.token, body: { action: 'bet', spot: '1,5', chips: 10 } })).status, 400);
   assert.equal((await chipsOf(max.token, hearth.id)).inPlay, 100);
   nextSpin = 17;
-  await wait(100); // the clock runs out and the wheel turns
+  const tables = () => socks[1].events.filter((e) => e.type === 'roulette').map((e) => e.table);
+  await until(() => tables().some((t) => t.spin)); // the clock runs out and the wheel turns
   assert.equal((await call(R, { token: max.token, body: { action: 'bet', spot: 'red', chips: 10 } })).status, 400);
-  await wait(120);
+  await until(() => tables().at(-1).history[0] === 17);
   const m = await chipsOf(max.token, hearth.id);
   assert.deepEqual([m.chips, m.inPlay], [START_CHIPS - 100 + 3600, 0]);
   const s = await chipsOf(sam.token, hearth.id);

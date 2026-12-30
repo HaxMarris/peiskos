@@ -771,7 +771,7 @@ const SAFETY_REASONS = [
 function openSafetyReport(m) {
   modal(`<h2>Report to Peiskos</h2>
     <p class="muted small">This goes to whoever runs Peiskos, not to this conversation or the hearth's moderators. They'll see this message, who wrote it, and what you add. The person you report isn't told who reported them.</p>
-    <div class="report-reasons">${SAFETY_REASONS.map(([id, label, hint], i) => `<label class="check"><input type="radio" name="safety-reason" value="${id}" /> <span><b>${label}</b>${hint ? `<br><span class="muted small">${hint}</span>` : ''}</span></label>`).join('')}</div>
+    <div class="report-reasons">${SAFETY_REASONS.map(([id, label, hint]) => `<label class="check"><input type="radio" name="safety-reason" value="${id}" /> <span><b>${label}</b>${hint ? `<br><span class="muted small">${hint}</span>` : ''}</span></label>`).join('')}</div>
     <label>Anything else they should know (optional)<textarea id="safety-details" maxlength="500" rows="3"></textarea></label>
     <p class="muted small">If someone is in danger right now, call your local emergency number.</p>
     <div class="modal-row"><button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="safety-send">Report</button></div>`);

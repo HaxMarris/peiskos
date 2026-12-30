@@ -5,7 +5,6 @@
 
 const CHOOSE_SECONDS = 15;
 const REVEAL_SECONDS = 5;
-const BATCH = 12000;
 
 // ---------- what everyone's copy shows
 
@@ -403,25 +402,12 @@ function hostStroke(by, part) {
   Peiskos.send('all', { type: 'stroke', by, part });
 }
 
-function sendPage(to) {
-  let batch = [];
-  let size = 0;
-  let first = true;
-  const out = () => { Peiskos.send(to, { type: 'page', strokes: batch, first }); first = false; batch = []; size = 0; };
-  for (const s of sc.all()) {
-    const n = JSON.stringify(s).length;
-    if (size + n > BATCH && batch.length) out();
-    if (n <= BATCH) { batch.push(s); size += n; }
-  }
-  out();
-}
-
 function hostMsg(from, d) {
   if (!G) return;
   if (d.type === 'hello') {
     if (!G.scores.has(from)) G.scores.set(from, 0);
     Peiskos.send(from, { type: 'state', view: viewFor(from) });
-    if (G.phase === 'draw' || G.phase === 'reveal') sendPage(from);
+    if (G.phase === 'draw' || G.phase === 'reveal') sendPage(sc, from);
   } else if (d.type === 'guess') hostGuess(from, d.text);
   else if (d.type === 'pick' && G.phase === 'choose' && from === G.drawer) startDrawing(G.choices[Number(d.i)] ?? G.choices[0]);
   else if (d.type === 'stroke') hostStroke(from, d.part);

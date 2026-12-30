@@ -1,5 +1,6 @@
-/* What the talk-and-type party games (Odd One Out, Same Page) share: buttons, the score list,
-   the countdown, and redrawing the panel without losing what you were typing. */
+/* What the talk-and-type party games (Odd One Out, Same Page, made games) share: buttons, the score
+   list, the countdown, and redrawing the panel without losing what you were typing. Each game's own
+   game.js has the hostStart and hostLobby the buttons here call. */
 'use strict';
 
 function btn(text, cls = 'btn', onclick) {
@@ -30,6 +31,22 @@ function playerChips() {
   for (const p of Peiskos.players) people.append(el('span', `chip${p.id === Peiskos.hostId ? ' host' : ''}`, p.name));
   return people;
 }
+
+/** The lobby's buttons. Start waits while there are too `few` players. */
+function startRow(few) {
+  const row = el('div', 'row');
+  if (Peiskos.isHost) {
+    const start = btn('Start', 'btn', hostStart);
+    start.disabled = few;
+    row.append(start);
+  }
+  row.append(btn(Peiskos.isHost ? 'End' : 'Leave', 'link', () => Peiskos.leave()));
+  return row;
+}
+
+/** Under the final scores: the host goes back to the lobby, the rest wait for another `what` (game, round). */
+const afterGame = (what) => (Peiskos.isHost ? btn('Back to the lobby', 'btn', hostLobby)
+  : el('p', 'muted small', `${nameOf(Peiskos.hostId)} can start another ${what}.`));
 
 /** A labelled choice in the lobby. */
 function choice(id, label, options, value, onchange) {

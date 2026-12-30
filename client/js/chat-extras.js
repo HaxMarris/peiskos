@@ -122,7 +122,7 @@ async function openEmojiPanel(anchor, onPick) {
   }, { root: scroll, rootMargin: '160px 0px' });
   panel.seen = seen;
   const recent = recentEmoji().filter((t) => !t.startsWith('<:') || customEmojiById(Number(/:(\d+)>$/.exec(t)?.[1]))).map((t) => [t, '']);
-  const button = ([text, name, custom]) => {
+  const button = ([text, name]) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.title = name ? `:${name.replace(/ /g, '_')}:` : '';

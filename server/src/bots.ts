@@ -5,11 +5,10 @@ import { type Db, tokenHash } from './db.ts';
 import { HttpError, type Json, sameText } from './http.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
-import type { AppOptions, Channel, Handler, Perm, Standing, User } from './app.ts';
+import type { Channel, Handler, Perm, Standing, User } from './app.ts';
 
 export interface BotsContext {
   MAX_MESSAGE_LENGTH: number;
-  opts: AppOptions;
   allowed: (serverId: number, user: User, perm: Perm) => Standing;
   audit: (serverId: number, actorId: number | null, action: string, targetId: number | null, detail?: string) => void;
   canSee: (channel: Channel, userId: number) => boolean;
@@ -29,7 +28,7 @@ export interface BotsContext {
 
 export function botsAndWebhooks(ctx: BotsContext) {
   const {
-    MAX_MESSAGE_LENGTH, opts, allowed, audit, canSee, channelById, cleanName, db, isMember, now, postMessage, removeMember, route,
+    MAX_MESSAGE_LENGTH, allowed, audit, canSee, channelById, cleanName, db, isMember, now, postMessage, removeMember, route,
     sendServerUpdate, signOutOthers, sockets, userById,
   } = ctx;
 
@@ -84,8 +83,6 @@ export function botsAndWebhooks(ctx: BotsContext) {
   });
   const botCount = (serverId: number) =>
     (db.prepare('SELECT COUNT(*) AS n FROM users WHERE bot = 1 AND bot_server_id = ? AND deleted_at IS NULL').get(serverId) as { n: number }).n;
-  const webhookUrl = (host: string, secure: boolean, id: number, token: string) =>
-    `${(opts.publicUrl || `${secure ? 'https' : 'http'}://${host}`).replace(/\/$/, '')}/api/webhooks/${id}/${token}`;
 
   route('GET', '/api/servers/:id/bots', ({ user, params }) => {
     const serverId = Number(params[0]);
@@ -121,7 +118,7 @@ export function botsAndWebhooks(ctx: BotsContext) {
     return botsOf(serverId);
   });
 
-  route('POST', '/api/channels/:id/webhooks', ({ user, params, body, host, secure }) => {
+  route('POST', '/api/channels/:id/webhooks', ({ user, params, body, origin }) => {
     const channel = channelById(Number(params[0]));
     if (!channel || channel.kind !== 'text' || !canSee(channel, user.id)) throw new HttpError(404, "That room is gone, or you can't see it.");
     allowed(channel.serverId, user, 'burrow');
@@ -133,7 +130,7 @@ export function botsAndWebhooks(ctx: BotsContext) {
       .run(channel.serverId, channel.id, botId, createHash('sha256').update(token).digest('hex'), user.id, now());
     audit(channel.serverId, user.id, 'webhook_add', botId, `#${channel.name}`);
     sendServerUpdate(channel.serverId);
-    return { ...botsOf(channel.serverId), url: webhookUrl(host, secure, Number(r.lastInsertRowid), token) };
+    return { ...botsOf(channel.serverId), url: `${origin}/api/webhooks/${Number(r.lastInsertRowid)}/${token}` };
   });
   route('DELETE', '/api/webhooks/:id', ({ user, params }) => {
     const hook = db.prepare('SELECT server_id AS serverId, user_id AS userId FROM webhooks WHERE id = ?').get(Number(params[0])) as

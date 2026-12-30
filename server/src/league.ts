@@ -130,7 +130,7 @@ export function league(ctx: LeagueContext) {
     return {
       on: isOn(h),
       canChange: ctx.can(h, user.id, 'burrow'),
-      season: { number: current?.number ?? (last.n ?? 0) + 1, month, endsAt: seasonEnds(month), finalNight: isFinalNight(t), finalAt: easternMidnight(boardDay(seasonEnds(month) - 1)) },
+      season: { number: current?.number ?? (last.n ?? 0) + 1, month, endsAt: seasonEnds(month), finalNight: isFinalNight(t) },
       standings: totals(h, month).map(({ lastAt: _, ...r }) => r),
       past,
       rules: { games: GAME_POINTS, derby: DERBY_POINTS, cap: DAILY_CAP },

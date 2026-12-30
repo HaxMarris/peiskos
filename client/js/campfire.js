@@ -1349,7 +1349,7 @@ function openVolume(anchor, userId, name, s = null, c = null) {
     <input type="range" id="volume-range" min="0" max="200" step="5" value="${pct}" aria-label="${escapeHtml(name)}'s volume" />
     <div class="volume-foot"><span class="small muted">Only changes it for you</span><button class="link-btn" id="volume-reset">Reset</button></div>`;
   pop.onclick = (e) => e.stopPropagation();
-  voiceModTools(pop, s, c, userId, name);
+  voiceModTools(pop, s, c, userId);
   guestModTools(pop, s, c, userId);
   if (canGift(s, userId)) {
     const gift = Object.assign(document.createElement('button'), { type: 'button', className: 'link-btn volume-gift' });

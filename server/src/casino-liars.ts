@@ -140,7 +140,7 @@ export function casinoLiars(ctx: LiarsContext) {
     const s = seatOf(g, loser)!;
     s.dice.pop();
     if (!s.dice.length) s.out = true;
-    if (live(g).length <= 1) finish(channelId, g, live(g)[0]?.userId ?? null);
+    if (live(g).length <= 1) finish(g, live(g)[0]?.userId ?? null);
     else {
       g.phase = 'reveal';
       clock(channelId, g);
@@ -149,7 +149,7 @@ export function casinoLiars(ctx: LiarsContext) {
   }
 
   /** The last one with dice takes every stake. */
-  function finish(channelId: number, g: Game, winner: number | null) {
+  function finish(g: Game, winner: number | null) {
     if (g.timer) clearTimeout(g.timer);
     g.timer = null;
     g.deadline = null;
@@ -178,7 +178,7 @@ export function casinoLiars(ctx: LiarsContext) {
       const theirTurn = g.phase === 'bidding' && g.seats[g.turn] === s;
       s.out = true;
       s.dice = [];
-      if (live(g).length <= 1) finish(channelId, g, live(g)[0]?.userId ?? null);
+      if (live(g).length <= 1) finish(g, live(g)[0]?.userId ?? null);
       else if (theirTurn) {
         g.turn = g.seats.findIndex((x) => x.userId === nextLive(g, g.turn));
         clock(channelId, g);

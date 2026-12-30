@@ -197,21 +197,6 @@
   }
 
   /* ---------- lobby ---------- */
-  .room-code-box{
-    background: var(--rind);
-    border-radius:14px;
-    padding:14px;
-    margin: 14px 0 20px 0;
-  }
-  .room-code-box .label{ font-size:0.75rem; letter-spacing:2px; color:var(--lime); text-transform:uppercase; font-weight:700;}
-  .room-code-box .code{
-    font-family: var(--font-display);
-    font-size:2.2rem; font-weight:900; letter-spacing:8px; color:var(--cream);
-    margin-top:4px;
-    cursor:pointer;
-  }
-  .room-code-box .hint{ font-size:0.7rem; color:var(--sand); opacity:0.7; margin-top:4px;}
-
   .player-list{ text-align:left; margin: 18px 0; }
   .player-row{
     display:flex; align-items:center; gap:10px;

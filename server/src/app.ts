@@ -1,10 +1,10 @@
-import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes, randomInt } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 import { unlink } from 'node:fs/promises';
 import { WebSocketServer, WebSocket } from 'ws';
 import { addModeratorRole, inTransaction, tokenHash, withStatementCache, type Db } from './db.ts';
-import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, readBody, send, siteOrigin, type Json } from './http.ts';
+import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, isSecure, readBody, send, siteOrigin, type Json } from './http.ts';
 import { hashPassword, verifyPassword, needsRehash, newToken, newInviteCode } from './auth.ts';
 import { setCanSpeak, type VoiceOptions } from './voice.ts';
 import { jointFires, type JointFireOptions } from './joint-fires.ts';
@@ -89,7 +89,6 @@ export interface AppOptions {
   /** Saved by the Peiskos that ran before this one (saveForRestart). */
   restored?: RestartState;
   publicDir: string;
-  /** When set, new accounts must supply this code to register. */
   /** Signing up needs a hearth invite or a signup link until the admin page says otherwise. */
   inviteOnly?: boolean;
   /** LiveKit settings; voice rooms are turned off without them. */
@@ -145,7 +144,7 @@ export interface AppOptions {
 }
 
 // What a route is handed. `session` is the hash of the login's token, as it's kept in the sessions table.
-export type Handler = (ctx: { user: User; params: string[]; body: Json; url: URL; session: string | undefined; ip: string; ua: string; host: string; secure: boolean }) => unknown;
+export type Handler = (ctx: { user: User; params: string[]; body: Json; url: URL; session: string | undefined; ip: string; ua: string; host: string; secure: boolean; /** This server's own address, for links that leave Peiskos. */ origin: string }) => unknown;
 export type User = { id: number; username: string; displayName: string | null; avatar: string | null };
 export type Standing = { host: boolean; rank: number; perms: Set<Perm>; roleIds: number[] };
 export type Channel = {
@@ -179,7 +178,7 @@ export type PostExtras = {
 
 export type StatusRow = { status: string; status_text: string | null; status_emoji: string | null; status_until: number | null };
 
-export function createApp(opts: AppOptions): Server {
+export function createApp(opts: AppOptions) {
   const db = withStatementCache(opts.db);
   const now = () => Date.now();
 
@@ -2039,7 +2038,7 @@ export function createApp(opts: AppOptions): Server {
   const {
     removeBot,
   } = botsAndWebhooks({
-    MAX_MESSAGE_LENGTH, opts, allowed, audit, canSee, channelById, cleanName, db, isMember, now, postMessage, removeMember, route,
+    MAX_MESSAGE_LENGTH, allowed, audit, canSee, channelById, cleanName, db, isMember, now, postMessage, removeMember, route,
     sendServerUpdate, signOutOthers: (...a) => signOutOthers(...a), sockets, userById,
   });
 
@@ -2350,8 +2349,7 @@ export function createApp(opts: AppOptions): Server {
         if (r.auth && !user) throw new HttpError(401, "You're logged out. Log in again.");
         const body = req.method === 'GET' ? {} : await readBody(req);
         const ua = String(req.headers['user-agent'] ?? '');
-        const secure = req.headers['x-forwarded-proto'] === 'https' || !!(req.socket as { encrypted?: boolean }).encrypted;
-        return send(res, 200, await r.handler({ user: user!, params: m.slice(1), body, url, session: token ? tokenHash(token) : undefined, ip: clientIp(req), ua, host: String(req.headers.host ?? ''), secure }));
+        return send(res, 200, await r.handler({ user: user!, params: m.slice(1), body, url, session: token ? tokenHash(token) : undefined, ip: clientIp(req), ua, host: String(req.headers.host ?? ''), secure: isSecure(req), origin: siteOrigin(req, opts.publicUrl) }));
       }
       throw new HttpError(404, 'Not found');
     } catch (err) {
@@ -2612,14 +2610,12 @@ export function createApp(opts: AppOptions): Server {
     restoredTimer.unref();
   }
 
-  // Tests set a due time in the past and then check the clock, rather than waiting for it.
   // Stopping for a restart: apps are told so (1012), and try again every couple of seconds
   // instead of backing off as they would from a dropped connection.
   const sayRestarting = () => {
     restarting = true;
     for (const set of sockets.values()) for (const ws of set) ws.close(1012, 'Restarting');
   };
-  Object.assign(server, { checkClock: tick, checkAfk, sweepFires, checkFire, tapes, sweepMeetups, checkCamp: camping.check, saveForRestart, sayRestarting });
   server.on('close', () => {
     wss.close();
     clearInterval(afkTimer);
@@ -2634,5 +2630,6 @@ export function createApp(opts: AppOptions): Server {
     if (wakeTimer) clearTimeout(wakeTimer);
     clearTimeout(restoredTimer);
   });
-  return server;
+  // The checks are for tests, which set a due time in the past and run them rather than wait.
+  return Object.assign(server, { checkClock: tick, checkAfk, sweepFires, checkFire, tapes, sweepMeetups, checkCamp: camping.check, saveForRestart, sayRestarting });
 }

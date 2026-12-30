@@ -102,19 +102,27 @@ async function syncMapMic(mc) {
   // either, or the map would hear you while you show as muted.
   const source = fireTrack ? (fireTrack.processor?.processedTrack ?? fireTrack.mediaStreamTrack) : state.voice ? null : 'own';
   if (source === null ? !mc.mic : mc.micSource === source && mc.mic) return;
+  if (source && source === mc.micFailed && performance.now() < mc.micRetryAt) return;
   mc.micBusy = true;
+  let mic = null;
   try {
     const lp = mc.room.localParticipant;
     if (mc.mic) { await lp.unpublishTrack(mc.mic, mc.micSource === 'own'); mc.mic = null; }
     if (source === null) return;
-    const mic = source === 'own'
+    mic = source === 'own'
       ? await LK.createLocalAudioTrack({ deviceId: await deviceIdFor('audioinput'), ...micConstraints() })
       : new LK.LocalAudioTrack(source, undefined, true);
     if (state.mapCall !== mc) { if (source === 'own') mic.stop(); return; }
     await lp.publishTrack(mic, { source: LK.Track.Source.Microphone, ...micPublishOptions() });
+    // Left the call while it was being sent: nothing else knows about this mic, so shut it here.
+    if (state.mapCall !== mc) { if (source === 'own') mic.stop(); return; }
     mc.mic = mic;
     mc.micSource = source;
   } catch (err) {
+    if (source === 'own') mic?.stop();
+    // This runs several times a second, so without a wait a blocked mic would be asked for nonstop.
+    mc.micFailed = source;
+    mc.micRetryAt = performance.now() + MAP_CALL.retryAfter;
     console.warn("Couldn't send your voice to the map call:", err?.message ?? err);
   } finally {
     mc.micBusy = false;

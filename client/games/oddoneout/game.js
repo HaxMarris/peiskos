@@ -36,9 +36,7 @@ function draw() {
   const v = view;
   if (v.phase === 'lobby') return drawLobby();
   if (v.phase === 'over') {
-    panel.append(el('h1', '', 'Final scores'), scoreList(v.scores, true));
-    if (Peiskos.isHost) panel.append(btn('Back to the lobby', 'btn', hostLobby));
-    else panel.append(el('p', 'muted small', `${nameOf(Peiskos.hostId)} can start another game.`));
+    panel.append(el('h1', '', 'Final scores'), scoreList(v.scores, true), afterGame('game'));
     return;
   }
   panel.append(...clockRow(`Round ${v.round + 1} of ${v.rounds}`));
@@ -153,14 +151,7 @@ function drawLobby() {
   } else {
     panel.append(el('p', 'note muted', few ? `Odd One Out needs ${MIN_PLAYERS} players. Waiting for more to join.` : `Waiting for ${nameOf(Peiskos.hostId)} to start.`));
   }
-  const row = el('div', 'row');
-  if (Peiskos.isHost) {
-    const start = btn('Start', 'btn', hostStart);
-    start.disabled = few;
-    row.append(start);
-  }
-  row.append(btn(Peiskos.isHost ? 'End' : 'Leave', 'link', () => Peiskos.leave()));
-  panel.append(row);
+  panel.append(startRow(few));
 }
 
 // ---------- what the host says

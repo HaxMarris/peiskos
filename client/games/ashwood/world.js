@@ -18,7 +18,6 @@ const WAY = [
 ];
 const CHEST = { x: 8.5 * T, y: 31 * T, open: false };
 const CAMP = { x: 32 * T, y: 52 * T };
-const ARENA = { x: 32 * T, y: 9 * T };
 let gateOpen = false, gateBurn = 0;
 
 function build() {
