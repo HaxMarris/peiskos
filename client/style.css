@@ -836,6 +836,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
   .stage:is([data-show="game"], [data-show="casino"], [data-show="fishing"]) .stage-head { padding: 6px 12px; }
   .stage:is([data-show="game"], [data-show="casino"], [data-show="fishing"]) .stage-head h1 { font-size: 18px; }
 }
+/* The fire too: beside the hearth's list its row of buttons didn't fit, so Mute and Leave hung off
+   the edges and the seats were squeezed. "Back to chat" brings the rest back. */
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 761px) {
+  .app.watching:has(.stage[data-show="fire"]:not(.hidden)) { grid-template-areas: "chat chat chat"; grid-template-rows: minmax(0, 1fr); }
+  .app.watching:has(.stage[data-show="fire"]:not(.hidden)) :is(.topbar, .sidebar, .member-pane) { display: none; }
+}
 .stage-grid { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 20px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-content: start; }
 .stage-grid.focused { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .vtile { position: relative; aspect-ratio: 16 / 9; background: var(--sidebar); border-radius: var(--radius); overflow: hidden; cursor: pointer; display: grid; place-items: center; box-shadow: var(--shadow); }
@@ -2738,6 +2744,12 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
    flames can't cover them. anchorSeats keeps each face on its spot. */
 .fire-ring .seat[data-row="back"] :is(.seat-name, .seat-status, .seat-watch) { order: -1; position: relative; z-index: 3; }
 .fire-ring .seat[data-row="back"] .seat-name { margin-top: 0; }
+/* On a phone on its side there's no room above a far seat for the watch button too: it goes under
+   the face, and the holiday tree is drawn small enough to stay below the title. */
+@media (max-height: 500px) {
+  .fire-ring .seat[data-row="back"] .seat-watch { order: 0; margin-top: calc(var(--face) * .42); height: 28px; }
+  .fire-xmas { width: 64px; }
+}
 /* Names and statuses are on dark tags, so they read over any backdrop at any hour. */
 .fire-ring .seat { --text-strong: #fdf3e0; --muted: #e8d9c0; --moss: #ffc27a; }
 .fire-ring .seat :is(.seat-name, .seat-status:not(.hushed)) { padding: 1px 9px 2px; border-radius: 999px; background: #231c17d9; }
