@@ -2078,7 +2078,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 
 /* How a hearth's fire burns, unlocked by time around it. */
 .fire-ring[data-look="blue"] { --glow: #6fb3ff; --ember: #3a6fd8; }
-.fire-sparks { position: absolute; inset: 0; pointer-events: none; }
+.fire-sparks { position: absolute; inset: 0; z-index: 2; pointer-events: none; } /* over the snow and firelight, under the flames */
 
 /* The sky above a hearth's fires. Any sky but the evening glow makes it night around the fire,
    whichever theme you use, so names there switch to night colors too. */
@@ -2149,8 +2149,10 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .decor-art .pixel-art { width: 32px; height: 32px; margin: 2px 0; }
 .fire-core { cursor: pointer; }
 
-/* A marshmallow on a stick, toasted over the flame. */
-.marshmallow { position: absolute; left: 50%; top: 44%; width: 0; height: 0; pointer-events: none; opacity: 0; }
+/* A marshmallow on a stick, toasted just over the flame tips: in front of the snow and firelight on
+   the ground, behind the people. */
+.marshmallow { position: absolute; left: 50%; top: calc(var(--cy, 50%) - var(--fire) * .12 - 5px); width: 0; height: 0; z-index: 2; pointer-events: none; opacity: 0; }
+.fire-ring.at-table .marshmallow { z-index: 4; } /* the card table is at 3 */
 .marshmallow::before { content: ''; position: absolute; left: 14px; top: 6px; width: 90px; height: 3px; border-radius: 2px; background: #7b5a3c; rotate: -12deg; transform-origin: left center; }
 .marshmallow::after { content: ''; position: absolute; left: -6px; top: -4px; width: 22px; height: 18px; border-radius: var(--radius-sm); background: #fffaf0; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .08); }
 .marshmallow.go { animation: toast-in 3.2s ease-out forwards; }
