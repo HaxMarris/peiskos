@@ -185,21 +185,68 @@ const FIRE_ART = (() => {
     royal: `<ellipse cx="65" cy="55" rx="60" ry="7" fill="#000" opacity=".38"/><path d="M4 36Q2 44 10 48Q65 58 120 48Q128 44 126 36Z" fill="#2c1440"/><path d="M6 34Q2 26 16 24Q65 18 114 24Q128 26 124 34Q128 42 114 44Q65 50 16 44Q2 42 6 34Z" fill="#4a2468"/><path d="M6 34Q2 26 16 24Q65 18 114 24Q128 26 124 34Q128 42 114 44Q65 50 16 44Q2 42 6 34Z" fill="none" stroke="#e8c35a" stroke-width="2.2"/><path d="M14 46Q65 56 116 46" stroke="#e8c35a" stroke-width="1.6" fill="none" stroke-dasharray="4 3"/><path d="M22 30Q16 36 22 38L30 40Q65 46 100 40L108 38Q114 36 108 30Z" fill="#8a1a24"/><path d="M24 24Q18 16 32 14Q65 8 98 14Q112 16 106 24Q112 32 98 34Q65 39 32 34Q18 32 24 24Z" fill="#b8323e" stroke="#e8c35a" stroke-width="2"/><path d="M40 24Q52 16 65 24Q78 32 90 24M40 24Q52 32 65 24Q78 16 90 24" stroke="#e8c35a" stroke-width="1.3" fill="none" opacity=".85"/><path d="M65 15l4 4-4 5-4-5Z" fill="#ff9a3a" stroke="#fff3c4" stroke-width=".8"/><circle cx="65" cy="19" r="8" fill="#ff9a3a" opacity=".25"/><g fill="#e8c35a"><circle cx="5" cy="34" r="3.2"/><path d="M2 36L-2 50H12L8 36Z"/><circle cx="125" cy="34" r="3.2"/><path d="M122 36L118 50H132L128 36Z"/><circle cx="23" cy="24" r="2.4"/><circle cx="107" cy="24" r="2.4"/></g><path d="M0 50h12M118 50h14" stroke="#b8902a" stroke-width="1.4"/>`,
   };
 
-  // ---------- the casino table ----------
-  // the cards and chips in front of each player
-  const CARDS = `<rect x="-13" y="-8" width="14" height="19" rx="2" fill="#fff" stroke="#888" stroke-width=".8" transform="rotate(-10)"/><rect x="-2" y="-9" width="14" height="19" rx="2" fill="#fff" stroke="#888" stroke-width=".8" transform="rotate(8)"/><path d="M4 -2l2 3 -2 3 -2 -3Z" fill="#c4262c" transform="rotate(8)"/><ellipse cx="22" cy="6" rx="7" ry="2.8" fill="#b8262c"/><ellipse cx="22" cy="3" rx="7" ry="2.8" fill="#1f1f24"/><ellipse cx="22" cy="0" rx="7" ry="2.8" fill="#2456a8" stroke="#fff" stroke-width=".8" stroke-dasharray="2 2"/>`;
-  function table(W, H, g, rx, ry) {
-    const tx = rx * .8, ty = ry * .66, th = Math.max(12, ry * .2);
-    const w = tx * 2 + 40, h = ty * 2 + th + 40, cx = w / 2, cy = ty + 20;
-    return `<svg class="fire-table" style="left:${f(W / 2 - cx)}px;top:${f(g - cy)}px" width="${f(w)}" height="${f(h)}" viewBox="0 0 ${f(w)} ${f(h)}"><defs><radialGradient id="fg-felt" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#2f9a62"/><stop offset=".7" stop-color="#1c6e44"/><stop offset="1" stop-color="#11502f"/></radialGradient><linearGradient id="fg-rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a2a1c"/><stop offset="1" stop-color="#2a1008"/></linearGradient></defs>` +
-      `<ellipse cx="${cx}" cy="${f(cy + th + 8)}" rx="${f(tx + 12)}" ry="${f(ty + 10)}" fill="#000" opacity=".4"/>` +
-      `<ellipse cx="${cx}" cy="${f(cy + th)}" rx="${f(tx + 14)}" ry="${f(ty + 12)}" fill="#3a1a0c"/><rect x="${f(cx - tx - 14)}" y="${f(cy)}" width="${f(2 * tx + 28)}" height="${f(th)}" fill="#3a1a0c"/>` +
-      `<ellipse cx="${cx}" cy="${f(cy)}" rx="${f(tx + 14)}" ry="${f(ty + 12)}" fill="url(#fg-rail)"/><ellipse cx="${cx}" cy="${f(cy - 2)}" rx="${f(tx + 12)}" ry="${f(ty + 10)}" fill="none" stroke="#8a4a32" stroke-width="2" opacity=".6"/>` +
-      `<ellipse cx="${cx}" cy="${f(cy)}" rx="${f(tx)}" ry="${f(ty)}" fill="#d4a84a"/><ellipse cx="${cx}" cy="${f(cy)}" rx="${f(tx - 3)}" ry="${f(ty - 3)}" fill="url(#fg-felt)"/>` +
-      `<ellipse cx="${cx}" cy="${f(cy)}" rx="${f(tx * .55)}" ry="${f(ty * .5)}" fill="none" stroke="#e8c35a" stroke-width="1.6" opacity=".55"/></svg>`;
+  // ---------- the casino's card table and rug ----------
+  // Both are worked out on the floor and then seen the way the room is: the floorboards in sceneLounge run to a
+  // point EYE above the fire, so everything here shrinks towards it. Units are the painting's, with the fire at 0,0.
+  // x is across, d is away from us along the floor, up is height.
+  const EYE = 617, FAR = 1234;
+  const seen = (x, d, up = 0, low = 0) => { const k = FAR / (FAR + d); return [x * k, EYE * k - EYE + (low - up) * k]; };
+  const shape = (pts) => `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`;
+
+  /** Two cards seen from straight above, their near edge down. The app lays them flat on the felt, facing whoever sits there. */
+  const CARDS = [[-7.5, -13], [7.5, 13]].map(([x, a], i) => `<g transform="translate(${x} 0) rotate(${a})"><rect x="-11" y="-15" width="22" height="32" rx="2.5" fill="#4a3a2e"/><rect x="-11" y="-16" width="22" height="31" rx="2.5" fill="#fbf4e4" stroke="#8d7a64" stroke-width="1"/>${i
+    ? '<path d="M0 8C-10 0 -8 -8 -3.5 -8 -1 -8 0 -5.5 0 -4.5 0 -5.5 1 -8 3.5 -8 8 -8 10 0 0 8Z" fill="#c4262c"/>'
+    : '<path d="M-2 -9C-11 -1 -9 4 -5.5 4 -4 4 -3 3 -2.5 2L-4 8H0L-1.5 2C-1 3 0 4 1.5 4 5 4 7 -1 -2 -9Z" fill="#26262e"/>'}</g>`).join('');
+  /** A short stack of chips and a taller one, standing on the felt. */
+  const CHIPS = (() => {
+    const stack = (x, y, cols) => `<ellipse cx="${x + 1}" cy="${y + 2}" rx="11" ry="5" fill="#06301c" opacity=".7"/>` + cols.map((c, i) => { const t = y - i * 4; return `<path d="M${x - 9} ${t - 4}V${t}A9 4.5 0 0 0 ${x + 9} ${t}V${t - 4}Z" fill="${c[1]}"/><path d="M${x - 3} ${t - .2}V${t + 4}H${x + 3}V${t - .2}Z" fill="#f6ead2"/><ellipse cx="${x}" cy="${t - 4}" rx="9" ry="4.5" fill="${c[0]}"/>`; }).join('') + `<ellipse cx="${x}" cy="${y - cols.length * 4}" rx="5" ry="2.3" fill="none" stroke="#f6ead2" stroke-width="1.3"/>`;
+    const red = ['#cf3a34', '#8c1f22'], blue = ['#3a6cc0', '#20427e'], black = ['#3c3a44', '#1c1b22'];
+    return stack(-7, 3, [black, blue, blue, red]) + stack(9, 7, [red, red]);
+  })();
+
+  /**
+   * A low card table: a padded rail round green felt, a wooden side and stout legs. Its top is straight for 2 * long
+   * across the middle with round ends, end wide and deep half as deep. Centre of the felt at 0,0.
+   */
+  const TABLE_TALL = 66;
+  function table(long, end, deep) {
+    const outline = (inset, up) => { const p = []; for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2, c = Math.cos(a); p.push(seen((Math.abs(c) < 1e-9 ? 0 : Math.sign(c) * long) + c * (end - inset), -Math.sin(a) * (deep - inset), up, TABLE_TALL)); } return p; };
+    // a band round the side, from one height to another, lit from the front and darker round the ends
+    const side = (inset, hi, lo, dark, light, solid = true) => { const T = outline(inset, hi), L = outline(inset, lo); let s = solid ? `<path d="${shape(L)}" fill="${dark}"/>` : ''; for (let i = 0; i < 36; i++) { const j = i + 1, m = Math.sin(((i + .5) / 72) * Math.PI * 2); s += `<path d="${shape([T[i], T[j], L[j], L[i]])}" fill="${dlMix(dark, light, m * m)}"/>`; } return s; };
+    const ring = (inset, up, fill, more = '') => `<path d="${shape(outline(inset, up))}" fill="${fill}" ${more}/>`;
+    let s = '<defs><radialGradient id="felt" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="scale(' + `${long + end} ${deep * .62})"><stop offset="0" stop-color="#46b077"/><stop offset=".45" stop-color="#27885a"/><stop offset="1" stop-color="#145a38"/></radialGradient></defs>`;
+    // the shade under it on the rug
+    for (const [grow, o] of [[-12, .14], [-3, .16], [8, .2]]) s += ring(grow, 0, '#0c0508', `opacity="${o}"`);
+    // legs, the ones that show in front
+    for (const x of long ? [-long - end * .42, -long * .5, long * .5, long + end * .42] : [-end * .52, end * .52]) {
+      const over = Math.max(0, Math.abs(x) - long) / end, d = -(deep - 14) * Math.sqrt(1 - over * over), [cx, y0] = seen(x, d, 34, TABLE_TALL), [, y1] = seen(x, d, 0, TABLE_TALL);
+      s += `<ellipse cx="${f(cx)}" cy="${f(y1)}" rx="15" ry="5" fill="#0c0508" opacity=".6"/><path d="M${f(cx - 10)} ${f(y0 - 8)}H${f(cx + 10)}L${f(cx + 6)} ${f(y1 - 7)}H${f(cx - 6)}Z" fill="#7a4326"/><path d="M${f(cx + 2)} ${f(y0 - 8)}H${f(cx + 10)}L${f(cx + 6)} ${f(y1 - 7)}H${f(cx + 1)}Z" fill="#40200f"/><rect x="${f(cx - 8)}" y="${f(y1 - 8)}" width="16" height="9" rx="4" fill="#d3a252"/>`;
+    }
+    s += side(9, 56, 30, '#2e160c', '#8a4c2a') + side(9, 33, 29, '#7c5a24', '#dcae5c', false);
+    // the padded rail: its rounded side, its top, and the light along it
+    s += side(0, 63, 50, '#260c0c', '#7a2e26') + ring(0, 63, '#6a2822') + ring(3, 66, '#8c3a2e') + ring(9, 67, '#b0563f') + ring(14, 66, '#74291f') + ring(19, 64, '#e0b45e') + ring(22, 63, '#0e4529') + ring(26, 62, 'url(#felt)');
+    return s + `<path d="${shape(outline(26 + (deep - 26) * .42, 62))}" fill="none" stroke="#e8cf7a" stroke-width="2.2" opacity=".75"/>`;
   }
 
-  
+  /** The rug under it: a rectangle on the floor, half as wide as wide, so its ends run the way the floorboards do. */
+  function rug(wide) {
+    const near = -278, away = 290, at2 = (x, d) => seen(x, d);
+    const mat = (i, fill) => `<path d="${shape([at2(-wide + i, away - i), at2(wide - i, away - i), at2(wide - i, near + i), at2(-wide + i, near + i)])}" fill="${fill}"/>`;
+    const gem = (x, d, a, b, fill) => `<path d="${shape([at2(x - a, d), at2(x, d + b), at2(x + a, d), at2(x, d - b)])}" fill="${fill}"/>`;
+    let s = '<defs><radialGradient id="pile" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="scale(' + `${wide} 190)"><stop offset="0" stop-color="#c04c3c"/><stop offset=".55" stop-color="#9c3634"/><stop offset="1" stop-color="#7a262c"/></radialGradient></defs>`;
+    // its shade, then the fringe at both ends
+    s += `<path d="${shape([at2(-wide - 6, away), at2(wide + 6, away), at2(wide + 10, near - 12), at2(-wide - 10, near - 12)])}" fill="#0c0508" opacity=".4"/>`;
+    const tufts = 44; for (let i = 0; i < tufts; i++) for (const e of [-1, 1]) { const d = near + 5 + ((away - near - 10) * (i + .5)) / tufts, [x0, y0] = at2(e * (wide - 3), d), [x1, y1] = at2(e * (wide + 17), d - 2); s += `<path d="M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}" stroke="${i % 2 ? '#e6cf9c' : '#c9a869'}" stroke-width="3.2" stroke-linecap="round"/>`; }
+    s += mat(0, '#d3a252') + mat(9, '#7c2329') + mat(56, '#d3a252') + mat(63, '#1f5650') + mat(76, 'url(#pile)');
+    // diamonds along the border, gold and green by turns, the same distance apart on every side
+    const nx = Math.round((wide - 33) / 27) * 2, nd = 18;
+    for (let i = 0; i <= nx; i++) for (const d of [near + 33, away - 33]) s += gem(-wide + 33 + ((2 * wide - 66) * i) / nx, d, 10, 14, i % 2 ? '#5aa088' : '#f0cd80');
+    for (let i = 1; i < nd; i++) for (const e of [-1, 1]) s += gem(e * (wide - 33), near + 33 + ((away - near - 66) * i) / nd, 10, 14, i % 2 ? '#5aa088' : '#f0cd80');
+    // a faint lattice in the middle, which shows the floor's slope
+    for (let r = 0; r < 6; r++) for (let i = -Math.floor((wide - 96) / 62); i <= Math.floor((wide - 96) / 62); i++) s += gem(i * 62, near + 118 + r * 66, 11, 13, r % 2 === Math.abs(i) % 2 ? '#c9694a' : '#7a2229');
+    return s;
+  }
+
   // ---------- what's around the fire: stones or none (drawn in a pw x ph box, centre of the fire in the middle) ----------
   function blob(cx, cy, rx, ry, jit = .18, n = 8) {
     const pts = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, k = 1 + (rnd() * 2 - 1) * jit; pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k * (Math.sin(a) < 0 ? 1.05 : .9)]); }
@@ -234,7 +281,7 @@ const FIRE_ART = (() => {
     return { back: defs + back, front };
   }
 
-  return { LOGS, SEATS, table, pit, vent, CARDS };
+  return { LOGS, SEATS, table, rug, pit, vent, CARDS, CHIPS };
 })();
 
 
