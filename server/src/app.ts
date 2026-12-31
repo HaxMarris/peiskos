@@ -419,8 +419,11 @@ export function createApp(opts: AppOptions) {
          FROM servers WHERE id = ?`,
       )
       .get(viewerId, serverId) as Json;
-    // Settled here so older desktop and phone apps get the free scene too.
-    server.backdrop = hearthScene(server.backdrop as string | null, server.skyLook as string);
+    // Settled here so older desktop and phone apps get the free scene too. They hide a chosen sky behind any
+    // scene, so with a sky chosen and nothing put up they're still sent none; `underSky` is what's there.
+    server.underSky = hearthScene(server.backdrop as string | null);
+    if (server.backdrop || server.skyLook === 'evening') server.backdrop = server.underSky;
+    else server.backdrop = null;
     // A conversation with no pair key is a group DM, which can have a name.
     if (server.kind === 'dm') {
       delete server.inviteCode;

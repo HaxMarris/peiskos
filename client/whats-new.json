@@ -2,6 +2,12 @@
   "about": "What changed, in words for friends, newest first. Add a line to the top entry as things merge; start a new entry (the next id) after a release. Each release's notes start with the entries it adds, and the app shows people the ones they haven't seen.",
   "entries": [
     {
+      "id": 7,
+      "items": [
+        "The skies by the fire are painted: evening glow, starry night, full moon, northern lights and shooting stars. The one your hearth picks shows above the outdoor backgrounds, and it's night there while it does."
+      ]
+    },
+    {
       "id": 6,
       "items": [
         "All nine fire backgrounds are repainted, by day and by night. The fire, the seats, the card table and the login page match them, and names at the fire sit on dark tags so they're easy to read.",

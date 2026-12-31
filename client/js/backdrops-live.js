@@ -11,10 +11,10 @@ function bdRandom(seed) {
 }
 
 /**
- * The backdrop on screen: its id, the sky layer it's in, the hearth (for the day's catches), and `frame`, the
+ * The backdrop on screen: its id, the chosen sky showing in it (if any), the daylight on it, the sky layer it's in, the hearth (for the day's catches), and `frame`, the
  * painting's measures (backdropFrame), which the parts below are placed by.
  */
-const bdLive = { id: null, layer: null, timer: 0, partsKey: '', hearth: null, catch: null, catchKey: '', frame: { ...backdropFrame('wide'), cut: 0 } };
+const bdLive = { id: null, sky: null, light: 1, layer: null, timer: 0, partsKey: '', hearth: null, catch: null, catchKey: '', frame: { ...backdropFrame('wide'), cut: 0 } };
 
 /**
  * A moving part of a backdrop: a box at x,y, w×h in the painting's units, holding its own SVG drawn from 0,0.
@@ -128,6 +128,7 @@ const bdLeafColors = ['#d99a35', '#efbf52', '#b9702a', '#f0d078'];
 
 /** The parts over each painting, made for a time of day. */
 const BACKDROP_PARTS = {
+  hill: (t) => bdTwinkles(t, 0.7, 691),
   fjord: (t) => bdTwinkles(t, 0.4, 701) + bdMoon(t) + bdBirds(t, 0.2, 70, -20, '#2c3a4a'),
   pines: (t) => bdTwinkles(t, 0.5, 711, '#e8fbff') + bdMoon(t) + bdSnowfall(721, 24),
   cabin: (t) => bdTwinkles(t, 0.3, 731) + bdMoon(t) + (festive() ? '' : bdFalling(741, 12, (rnd) => bdFleck(rnd, (r) => dlMix(bdLeafColors[Math.floor(r() * 4)], '#3a3540', t.night * 0.6), 6, 3.4), 13, 20, 6)),
@@ -138,6 +139,42 @@ const BACKDROP_PARTS = {
   space: bdSpaceParts,
   lounge: () => '',
 };
+
+/* ---------------------------------------------------------------- The hearth's sky */
+
+/** How strongly the painted stars show under each sky: a full moon drowns most of them. */
+const SKY_STARS = { stars: 1, moon: 0.45, aurora: 0.7, meteors: 0.8 };
+
+/** The chosen sky, painted: stars, and with them the full moon, the northern lights or shooting stars. */
+function bdSky(sky) {
+  const { shape, X, Y, k, cut } = bdLive.frame;
+  const whole = (name, opacity, cls = '', vars = '') => `<img class="bd-over-pic ${cls}" src="${artUrl(`sky/${name}-${shape}`)}" alt="" style="opacity:${opacity};${vars}">`;
+  let out = whole('stars', SKY_STARS[sky]) + bdTwinkles({ night: SKY_STARS[sky] }, 0.8, 303);
+  if (sky === 'aurora') out += whole('aurora', 1, 'bd-pulse', bdVars(9, 0, '--lo:.65'));
+  if (sky === 'moon') {
+    const r = 46 * k, [u, v] = BACKDROP_SCENES[bdLive.id].full?.[shape] ?? [0.72, 0.25], x = X(u), y = Math.max(Y(v), cut + r * 1.1);
+    out += bdPart(x - r * 4, y - r * 4, r * 8, r * 8, '', { inner: `<svg viewBox="0 0 100 100">${bdHalo(50, 50, 50, '#f4ecd0', 0.55)}</svg>` })
+      + bdPart(x - r, y - r, r * 2, r * 2, '', { inner: `<img src="${artUrl('moon')}" alt="">` });
+  }
+  if (sky === 'meteors') {
+    const meteor = (u, v, size, d, delay) => bdPart(X(u), Y(v), size * k, size * 0.61 * k, '', { inner: `<img src="${artUrl('sky/meteor')}" alt="">`, anim: 'bd-meteor', vars: bdVars(d, delay), go: true });
+    // One hangs still, so there's a shooting star to see with motion turned down too.
+    out += bdPart(X(0.8), Y(0.22), 120 * k, 73 * k, '', { inner: `<img src="${artUrl('sky/meteor')}" alt="">` })
+      + meteor(0.56, 0.08, 130, 9, -2) + meteor(0.3, 0.2, 100, 13, -8) + meteor(0.9, 0.3, 90, 11, -5) + meteor(0.14, 0.06, 110, 17, -12);
+  }
+  return out;
+}
+
+/** What the sky leaves on the Fjord's water, which shows even where the mountains hide the sky itself. */
+function bdSkyWater(sky) {
+  if (bdLive.id !== 'fjord' || (sky !== 'moon' && sky !== 'aurora')) return '';
+  const { shape, X, Y, T, k } = bdLive.frame;
+  if (sky === 'moon') {
+    return bdPart(X(BACKDROP_SCENES.fjord.full[shape][0]) - 40 * k, T - 50 * k, 80 * k, 62 * k, '', { inner: `<img src="${artUrl('moonlight')}" alt="">`, anim: 'bd-pulse', vars: bdVars(3, 0, '--lo:.6') });
+  }
+  const glow = (u, w, color, d, delay) => bdPart(X(u), Y(0.82), w * k, 44 * k, '', { inner: `<svg viewBox="0 0 100 40" preserveAspectRatio="none">${[6, 13, 19, 26, 33].map((y, i) => `<rect x="${(i * 17) % 34}" y="${y}" width="${66 - i * 6}" height="1.6" rx=".8" fill="${color}" opacity="${0.75 - i * 0.11}"/>`).join('')}</svg>`, anim: 'bd-pulse', vars: bdVars(d, delay, '--lo:.3') });
+  return glow(0.26, 190, '#63e8a8', 7, 0) + glow(0.46, 150, '#8fb8e8', 9, -4) + glow(0.6, 170, '#63e8a8', 8, -2);
+}
 
 /* ---------------------------------------------------------------- Your catch of the day */
 
@@ -209,16 +246,18 @@ async function backdropCatch(hearth) {
 }
 
 /**
- * Puts a backdrop in the fire's sky layer, or takes it away (no layer). It looks at the clock every two
+ * Puts a backdrop in the fire's sky layer, or takes it away (no layer). With a `sky` chosen it's night there,
+ * with that sky behind the land (masked by art/sky/mask-…, which is where the painting's own sky shows).
+ * It looks at the clock every two
  * minutes: the day picture fades over the night one as the light changes, and the moving parts are remade on
  * the hour or when day turns to night, since remaking them starts their motion over.
  */
-function backdropLive(layer, id, hearth = null) {
+function backdropLive(layer, id, hearth = null, sky = null) {
   clearInterval(bdLive.timer);
-  Object.assign(bdLive, { id: layer ? id : null, layer, timer: 0, partsKey: '', hearth, catch: null, catchKey: '' });
+  Object.assign(bdLive, { id: layer ? id : null, sky, layer, timer: 0, partsKey: '', hearth, catch: null, catchKey: '' });
   $('.fire-ring-wrap')?.style.removeProperty('--lit');
   if (!layer) return;
-  layer.innerHTML = '<div class="bd-stage"><div class="bd-sky"><img class="bd-pic" alt=""><img class="bd-pic bd-day" alt=""><div class="bd-warm"></div></div><div class="bd-parts"></div></div>';
+  layer.innerHTML = '<div class="bd-stage"><div class="bd-sky"><img class="bd-pic" alt=""><img class="bd-pic bd-day" alt=""><div class="bd-warm"></div><div class="bd-over"></div></div><div class="bd-parts"></div></div>';
   backdropFit();
   backdropLiveTick();
   bdLive.timer = setInterval(backdropLiveTick, 120000);
@@ -242,9 +281,14 @@ function backdropLiveTick() {
   const stage = bdLive.layer?.querySelector('.bd-stage');
   if (!stage) return backdropLive(null);
   if (document.hidden && bdLive.partsKey) return;
-  const sky = daylight();
   const scene = BACKDROP_SCENES[bdLive.id];
+  // A chosen sky makes it night whatever the hour; the hill with none is always at dusk.
+  const now = daylight();
+  const sky = bdLive.sky ? { ...now, light: 0, night: 1, warm: 0, moon: { ...now.moon, up: false } }
+    : bdLive.id === 'hill' ? { ...now, light: 1, night: 0, warm: 0, moon: { ...now.moon, up: false } } : now;
   const light = Math.round(sky.light * 20) / 20;
+  // How bright the names, seats and snow are: the evening glow is dim though its picture is the "day" one.
+  bdLive.light = bdLive.id === 'hill' ? light * 0.3 : light;
   const [night, day] = stage.querySelectorAll('.bd-pic');
   // Only the pictures that show are fetched: at noon that's just the day one.
   const show = (img, time, opacity) => {
@@ -257,9 +301,15 @@ function backdropLiveTick() {
   show(day, 'day', light);
   stage.style.backgroundColor = dlMix(scene.night, scene.day, light);
   stage.querySelector('.bd-warm').style.opacity = ['ocean', 'space', 'lounge'].includes(bdLive.id) ? 0 : (sky.warm * 0.8).toFixed(2);
-  bdLive.layer.closest('.fire-ring-wrap')?.style.setProperty('--lit', scene.always ? 1 : light);
+  bdLive.layer.closest('.fire-ring-wrap')?.style.setProperty('--lit', scene.always ? 1 : bdLive.light);
   holidaySnowTone();
   const partsKey = [Math.round(sky.light * 8), sky.moon.up, Math.floor(sky.hour), festive()].join();
-  if (partsKey !== bdLive.partsKey) { stage.querySelector('.bd-parts').innerHTML = BACKDROP_PARTS[bdLive.id](sky) + holidayBackdropParts(bdLive.id); bdLive.partsKey = partsKey; }
+  const over = stage.querySelector('.bd-over');
+  if (bdLive.sky && (partsKey !== bdLive.partsKey)) {
+    const mask = `url("${artUrl(`sky/mask-${bdLive.id}-${bdLive.frame.shape}`)}")`;
+    Object.assign(over.style, { maskImage: mask, webkitMaskImage: mask });
+    over.innerHTML = bdSky(bdLive.sky);
+  }
+  if (partsKey !== bdLive.partsKey) { stage.querySelector('.bd-parts').innerHTML = BACKDROP_PARTS[bdLive.id](sky) + bdSkyWater(bdLive.sky) + holidayBackdropParts(bdLive.id); bdLive.partsKey = partsKey; }
   backdropCatch();
 }

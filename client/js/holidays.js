@@ -213,7 +213,7 @@ function holidaySnowfield(ring, g, rx, ry, backdrop) {
 }
 /** Behind a backdrop the snow is lit like the scene: white by day, moonlit at night. Without one, the theme decides (style.css). */
 function holidaySnowTone() {
-  $('#fire-ring .fire-snowfield')?.style.setProperty('--snow-lit', bdLive.id ? (0.5 + daylight().light * 0.5).toFixed(2) : '');
+  $('#fire-ring .fire-snowfield')?.style.setProperty('--snow-lit', bdLive.id ? (0.5 + bdLive.light * 0.5).toFixed(2) : '');
 }
 
 // ---------------------------------------------------------------- the hearth map under snow

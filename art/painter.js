@@ -1,6 +1,7 @@
 // Paints a picture stroke by stroke, back to front, the way you'd lay in oils or gouache.
 // W,H: picture size. g: the fire's height in it. T: where the ground starts. F: the width every screen shows. L: 1 day, 0 night.
-function painter({ W, H, g, ry, F, L, S, seed = 4242 }) {
+// maskOnly: paint where the sky shows instead of the picture, for laying a chosen sky behind the land.
+function painter({ W, H, g, ry, F, L, S, seed = 4242, maskOnly = false }) {
   const U = F / 676, T = g - ry * 1.62, m = (n, d) => dlMix(n, d, L), X = (u) => W / 2 + (u - .5) * F, Y = (v) => T * v;
   let sd = seed; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), N = () => R() + R() - 1;
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
@@ -106,12 +107,20 @@ function painter({ W, H, g, ry, F, L, S, seed = 4242 }) {
   };
   // the shade a thing stands in, patted on
   const foot = (x, y, w, col, a = .34) => { for (let i = 0; i < 26; i++) { const q = N(), l = w * (.18 + R() * .22); stroke([[x + q * w - l, y + N() * w * .16], [x + q * w, y + N() * w * .16 + U], [x + q * w + l, y + N() * w * .16]], w * (.07 + R() * .07), col, { a: a * (1.1 - Math.abs(q)), vary: 8, dry: .6 }); } };
+  // A scene calls this once its own sky is painted: all that comes after stands in front of a chosen sky.
+  const skyEnd = () => { if (maskOnly) c.clearRect(0, 0, W, H); };
   const finish = (veil) => {
+    if (maskOnly) { // white where the sky still shows, at half size
+      const k = document.createElement('canvas'); k.width = Math.round(W / 2); k.height = Math.round(H / 2); const x = k.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 2; i++) x.drawImage(cv, 0, 0, k.width, k.height);
+      return k;
+    }
     if (veil) { c.save(); const lg = c.createRadialGradient(veil[0], veil[1], 0, veil[0], veil[1], F * .9); lg.addColorStop(0, veil[2]); lg.addColorStop(1, veil[2].replace(/[\d.]+\)$/, '0)')); c.globalCompositeOperation = 'soft-light'; c.fillStyle = lg; c.fillRect(0, 0, W, H); c.restore(); }
   const A = c.getImageData(0, 0, W * S, H * S), Bm = hc.getImageData(0, 0, W * S, H * S).data, q = A.data, ww = W * S, hh = H * S;
   for (let y = 1; y < hh - 1; y++) for (let x = 1; x < ww - 1; x++) { const i = (y * ww + x) * 4, e = (Bm[i - 4 - ww * 4] - Bm[i + 4 + ww * 4]) * -.085; const k = Math.max(-9, Math.min(9, e)); q[i] += k; q[i + 1] += k; q[i + 2] += k; }
   c.putImageData(A, 0, 0);
     return cv;
   };
-  return { W, H, g, ry, F, U, T, L, S, X, Y, R, N, m, H3, hex, mix, day, cl, c, wob, warm, stroke, lay, f, rough, P, at, svg, lin, rad, blob, land, cloud, stars, dab, pick, dep, away, grass, blade, smallTree, spruce, foot, finish, setBend: (b) => { bend = b; }, reseed: (n) => { sd = n; } };
+  return { W, H, g, ry, F, U, T, L, S, X, Y, R, N, m, H3, hex, mix, day, cl, c, wob, warm, stroke, lay, f, rough, P, at, svg, lin, rad, blob, land, cloud, stars, dab, pick, dep, away, grass, blade, smallTree, spruce, foot, skyEnd, finish, setBend: (b) => { bend = b; }, reseed: (n) => { sd = n; } };
 }

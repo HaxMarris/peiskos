@@ -12,6 +12,9 @@ node art/paint.mjs fire/fjord seat- # only the pictures whose names start with t
 
 - `painter.js`: the brush: strokes, clouds, stars, grass, trees.
 - `scenes.js`: the nine backgrounds. Each is painted by day and by night, wide and tall.
+- `skies.js`: the hearth's skies: a hill for a fire with no background, the stars, northern lights and a shooting
+  star, which also go over the outdoor backgrounds. `client/art/sky/mask-*` is where each scene's sky shows at
+  night; a scene calls `K.skyEnd()` once its sky is painted, so repaint the masks when you change a scene.
 - `drawings.js`: line drawings of the logs, stones, seats and card table.
 - `icons.js`: line drawings of the small icons (`client/art/icon`) used for games, "By the fire" and signs.
 - `pieces.js`: paints those drawings, the flame, the moon, the login picture, Home's view and the movie room,

@@ -18,16 +18,20 @@ const BACKDROP_SHAPES = { wide: { w: 1180, h: 700, g: 448, ry: 100, f: 790 }, ta
  * The scenes. `day` and `night` are each picture's main color, shown until it has loaded. `moon` is where the
  * moon goes, for the ones with a sky it can cross: left, right, low and high, as parts of the shared width and
  * of the way down to the ground. `always` scenes look the same at any hour, so names and seats aren't dimmed.
+ * `open` ones have a sky, so the hearth's chosen sky shows in them. `hill` isn't a background anyone picks:
+ * it's where the sky is seen from with none, its day picture the evening glow. `full` is where the full moon
+ * sky puts the moon (across and down, as for `moon`), where the painting's own shapes leave room for it.
  */
 const BACKDROP_SCENES = {
-  fjord: { day: '#8a9a58', night: '#1b2c46', moon: [0.32, 0.68, 0.17, 0.07] },
-  pines: { day: '#dfe2ea', night: '#2c4c70', moon: [0.36, 0.64, 0.34, 0.12] },
-  cabin: { day: '#a8a052', night: '#1a2430', moon: [0.3, 0.6, 0.24, 0.1] },
-  dunes: { day: '#e0a158', night: '#3a3260', moon: [0.12, 0.88, 0.34, 0.1] },
-  blossom: { day: '#93b068', night: '#262a4a', moon: [0.4, 0.6, 0.2, 0.1] },
+  hill: { day: '#5c4480', night: '#111a44', open: true },
+  fjord: { day: '#8a9a58', night: '#1b2c46', moon: [0.32, 0.68, 0.17, 0.07], open: true, full: { wide: [0.34, 0.2], tall: [0.78, 0.2] } },
+  pines: { day: '#dfe2ea', night: '#2c4c70', moon: [0.36, 0.64, 0.34, 0.12], open: true },
+  cabin: { day: '#a8a052', night: '#1a2430', moon: [0.3, 0.6, 0.24, 0.1], open: true, full: { wide: [0.38, 0.26], tall: [0.52, 0.24] } },
+  dunes: { day: '#e0a158', night: '#3a3260', moon: [0.12, 0.88, 0.34, 0.1], open: true },
+  blossom: { day: '#93b068', night: '#262a4a', moon: [0.4, 0.6, 0.2, 0.1], open: true, full: { wide: [0.3, 0.2], tall: [0.54, 0.2] } },
   ocean: { day: '#6fb4ac', night: '#12395f' },
-  volcano: { day: '#75615c', night: '#2a141c' },
-  space: { day: '#85828c', night: '#2a2d50' },
+  volcano: { day: '#75615c', night: '#2a141c', open: true },
+  space: { day: '#85828c', night: '#2a2d50', open: true, full: { wide: [0.9, 0.3], tall: [0.2, 0.25] } },
   lounge: { day: '#5a3a28', night: '#33201c', always: true },
 };
 

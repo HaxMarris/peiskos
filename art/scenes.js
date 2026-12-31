@@ -106,6 +106,7 @@ async function sceneFjord(K) {
   if (!day) {
     for (let i = 0; i < 90; i++) { const x = R() * W, y = Math.pow(R(), 1.3) * yW * .7, r = (.5 + Math.pow(R(), 5) * 1.5) * U; stroke([[x, y], [x + r * .8, y + r * .3]], r * 1.6, [246, 236, 208], { a: .4 + R() * .5, vary: 4 }); }
   }
+  K.skyEnd();
   // mountains: strokes fall down the faces
   const fall = (dir) => (x, y) => Math.PI / 2 - dir * .55 + .35 * Math.sin(x * .03 + y * .01);
   await lay(J.layers.far, [15, 8, 4], { ang: fall(.6), len: 3.4, vary: 7, tint: warm(day ? 11 : 6), y1: yW + 2, thr: 8 });
@@ -164,6 +165,7 @@ async function scenePines(K) {
       stroke([[x, y], [x + lean * .3, y - l * .4], [x + lean, y - l]], (4 + R() * 6) * U, mix(col, [150, 110, 200], Math.max(0, R() - .72) * 2), { a: k * (.5 + R() * .7), vary: 12, dry: .8, body: .5 }); }
     stars(150, T * .7);
   }
+  K.skyEnd();
   // hills of forest behind, paler the further off
   const back = [[.8, 17, m('#1d4256', '#a9b3c4'), 190], [.88, 26, m('#173447', '#8093a8'), 150], [.96, 38, m('#11283b', '#5d7788'), 110]];
   for (const [v, h, col, n] of back) { const line = rough([[-30, Y(v - .06)], [X(.15), Y(v - .1)], [X(.4), Y(v)], [X(.62), Y(v + .015)], [X(.85), Y(v - .07)], [W + 30, Y(v - .1)]], 9 * U, 4);
@@ -190,6 +192,7 @@ async function sceneCabin(K) {
   await lay(svg(`<rect width="${W}" height="${H}" fill="url(#s)"/>`, lin('s', 0, T, [[0, m('#0e1531', '#7fa9bd')], [.5, m('#22305a', '#c9d6cf')], [1, m('#3d4a72', '#f2dcae')]])), [34, 18], { ang: (x) => -.08 + .1 * Math.sin(x / F * 5), follow: 0, len: 4.5, vary: 6, tint: warm(day ? 8 : 5), thr: 5, y1: T, curve: .16 });
   for (const q of [[.12, .14, .22, 26], [.75, .1, .2, 24], [-.2, .2, .2, 24], [1.2, .22, .2, 24]]) cloud(X(q[0]), Y(q[1]), q[2] * F, q[3] * U);
   if (!day) stars(110, T * .5);
+  K.skyEnd();
   // a ridge of mixed forest
   for (const [v, col, amp, n, h] of [[.5, m('#25345a', '#9aa9a4'), .08, 170, 15], [.68, m('#1b2946', '#6f8468'), .06, 190, 26]]) { const line = rough([[-30, Y(v)], [X(.1), Y(v - amp)], [X(.4), Y(v + amp * .4)], [X(.7), Y(v - amp * 1.4)], [X(.95), Y(v - amp * .2)], [W + 30, Y(v - amp)]], 10 * U, 4);
     await lay(svg(land(line, col)), [16, 8], { ang: () => -Math.PI / 2 + .1, follow: .1, len: 2.4, y1: T + 14 * U, vary: 10, tint: warm(day ? 16 : 6) });
@@ -246,6 +249,7 @@ async function sceneDunes(K) {
   else { // the milky way
     for (let i = 0; i < 520; i++) { const t = R() * 1.7 - .35, d = N() * .16, x = X(t), y = Y(.72 - t * .75 + d), a = -.55 + N() * .4, l = (8 + R() * 18) * U; if (y > T * .85) continue; stroke([[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l], [x + Math.cos(a) * l * 2, y + Math.sin(a) * l * 1.9]], (5 + R() * 9) * U, pick([[96, 92, 168], [140, 120, 184], [70, 84, 160], [196, 160, 180]]), { a: .16 * (1 - Math.abs(d) * 4), vary: 10, dry: .7 }); }
     stars(330, T * .85); for (let i = 0; i < 130; i++) { const t = R() * 1.6 - .3; const r = (.6 + R()) * U, x = X(t), y = Y(.72 - t * .75 + N() * .1); if (y < T * .85) stroke([[x, y], [x + r, y]], r * 1.4, [255, 240, 220], { a: .7 }); } }
+  K.skyEnd();
   // each dune: a wandering crest, sun on one side of it and shade on the other, split by a blade of a ridge
   const dune = async (n, pts, foot, lt, sh, hz, k) => { const line = rough(pts.map(([u, v]) => [X(u), Y(v)]), 4 * U, 4, .45), pk = pts.filter((q, i) => i > 0 && i < pts.length - 1 && q[1] < pts[i - 1][1] && q[1] < pts[i + 1][1]);
     let sd = '', ridge = []; const cv = []; for (const [u, v] of pk) { const x = X(u), y = at(line, x), h = Y(foot) - y; const r = [[x, y]]; for (let i = 1; i <= 14; i++) { const t = i / 14; r.push([x + h * 1.25 * (Math.sin(t * 3.4) * .5 - t * .5) + h * .5 * t, y + h * Math.pow(t, .85)]); } cv.push([r, h]); const e = []; for (const q of line) if (q[0] > x && q[0] < x + h * 3.6) e.push(q); sd += `<path d="${P(r)}L${f(x + h * 3.8)} ${f(Y(foot))}${e.reverse().map(([a, b]) => `L${f(a)} ${f(b)}`).join('')}Z" fill="url(#h${n})"/>`; ridge.push(r); }
@@ -273,6 +277,7 @@ async function sceneBlossom(K) {
   const yW = Y(.74);
   await lay(svg(`<rect width="${W}" height="${H}" fill="url(#s)"/>`, lin('s', 0, yW, [[0, m('#141338', '#8cc4e4')], [.5, m('#2c2858', '#e2ecea')], [1, m('#5a4a80', '#fbe0d2')]])), [34, 18], { ang: (x) => -.08 + .1 * Math.sin(x / F * 5), follow: 0, len: 4.5, vary: 6, tint: warm(day ? 8 : 5), thr: 5, y1: yW + 5, curve: .16 });
   if (!day) stars(90, yW * .7);
+  K.skyEnd();
   const hills = [];
   for (const [v, col, pts] of [[0, m('#4a457e', '#a3b6da'), [[-.4, .5], [-.1, .4], [.2, .5], [.42, .3], [.56, .24], [.7, .33], [1, .5], [1.4, .4]]], [1, m('#38376c', '#86a6c0'), [[-.4, .48], [-.05, .56], [.18, .48], [.4, .6], [.75, .55], [.95, .44], [1.4, .52]]], [2, m('#262b52', '#567c70'), [[-.4, .6], [0, .64], [.3, .7], [.55, .715], [.8, .66], [1.05, .6], [1.4, .62]]]]) { const line = rough(pts.map(([a, b]) => [X(a), Y(b)]), 14 * U, 4); hills.push(land(line, col)); await lay(svg(land(line, `url(#g)`), lin('g', Y(.3), yW, [[0, col], [1, dlMix(col, m('#6a5c92', '#f6e4da'), .55)]])), [17, 9, 5], { ang: (x) => Math.PI / 2 - .6 + .3 * Math.sin(x * .02), follow: .3, len: 3, vary: 7, tint: warm(day ? 10 : 5), y1: yW + 2 });
     for (let i = 0; i < 22 * W / F; i++) { const x = R() * W, y = Y([.5, .6, .72][v]) + N() * 6 * U, w = (40 + R() * 80) * U; stroke([[x, y], [x + w * .5, y - 2 * U], [x + w, y]], (4 + R() * 8) * U, H3('#7468a4', '#fdf0e6'), { a: day ? .18 : .13, vary: 5, dry: .6 }); } }
@@ -342,6 +347,7 @@ async function sceneVolcano(K) {
   if (!day) stars(60, Y(.4));
   // the ash cloud, lit from below, leaning on the wind
   for (const [n, col, al, o] of [[150, H3('#1a1220', '#5a5560'), .75, 0], [120, H3('#33202c', '#7f7478'), .7, -.2], [80, H3('#5a2a2a', '#b49c92'), .6, -.45], [46, H3('#b04c2a', '#edbf98'), .5, .75]]) for (let i = 0; i < n; i++) { const t = Math.pow(R(), .8) * (o === .75 ? .5 : 1), w = (14 + t * 88) * U, x = cx + (t * t * .3 + t * .05) * F * .9 + N() * w + (o === .75 ? -w * .2 : 0), y = cy - 6 * U - t * cy * 1.05 + N() * w * .4 + o * w * .35, a = R() * 6.28, r = (7 + t * 20) * U * (.6 + R() * .6), p = []; for (let j = 0; j < 5; j++) p.push([x + Math.cos(a + j * .5) * r * .7, y + Math.sin(a + j * .5) * r * .5]); stroke(p, r, col, { a: al * (1 - t * .25), vary: 9, dry: .5 }); }
+  K.skyEnd();
   // far ridges
   { const l2 = rough([[-30, Y(.72)], [X(-.05), Y(.66)], [X(.14), Y(.8)], [X(.3), Y(.74)], [X(.5), Y(.9)], [X(.9), Y(.86)], [X(1.08), Y(.7)], [W + 30, Y(.78)]], 26 * U, 5); await lay(svg(land(l2, m('#2c1622', '#8d7d80'))), [14, 7], { ang: () => 1.1, follow: .4, len: 3, vary: 8, y1: T + 10 * U }); }
   // the cone
@@ -379,6 +385,7 @@ async function sceneSpace(K) {
   await lay(svg(`<g transform="rotate(${tilt * 57.3} ${px} ${py})"><circle cx="${px}" cy="${py}" r="${r}" fill="url(#b)"/></g><circle cx="${px}" cy="${py}" r="${r + 1}" fill="url(#v)"/>`, lin('b', py - r, py + r, [[0, '#8a5a6a'], [.14, '#c98a70'], [.26, '#eec090'], [.36, '#d8906c'], [.47, '#f6d8a8'], [.58, '#e6a878'], [.68, '#b8686a'], [.8, '#dc9c78'], [1, '#80506a']]) + `<radialGradient id="v" gradientUnits="userSpaceOnUse" cx="${px - r * .5}" cy="${py - r * .4}" r="${r * 1.65}"><stop offset=".45" stop-color="#120f2c" stop-opacity="0"/><stop offset=".85" stop-color="#120f2c" stop-opacity=".88"/></radialGradient>`), [11, 6, 3.4], { ang: () => tilt, follow: .5, len: 4, vary: 9, tint: warm(8), y0: py - r - 4, y1: py + r + 4, cover: 2.2, thr: 6 });
   ring(true);
   { const mx = X(.36), my = Y(.2), q = 9 * U; for (const [n, col, o] of [[16, [70, 74, 104], .1], [14, [168, 170, 184], -.25], [7, [236, 230, 214], -.45]]) for (let i = 0; i < n; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * q * (.85 + o * .5); dab(mx + Math.cos(a) * d + o * q * .5, my + Math.sin(a) * d + o * q * .3, q * .4, col); } }
+  K.skyEnd();
   // hills on the horizon, then the dust
   const gl = m('#5d6284', '#c9c2b8');
   for (const [v, col, am] of [[.9, m('#2c3054', '#6f6c80'), .1], [.97, m('#363a60', '#8f8a94'), .05]]) { const l2 = rough([[-30, Y(v - am)], [X(.02), Y(v - am * 1.3)], [X(.2), Y(v)], [X(.45), Y(v + .03)], [X(.7), Y(v)], [X(.9), Y(v - am)], [W + 30, Y(v - am * .4)]], 14 * U, 5); await lay(svg(land(l2, col) + `<path d="${P(l2)}L${W + 30} ${Y(1)}L-30 ${Y(1)}Z" fill="url(#q)"/>`, lin('q', Y(v - am), Y(1), [[0, '#fff0dc', .34], [1, '#fff0dc', 0]])), [13, 6], { ang: (x) => .7 * Math.sin(x * .02), follow: .4, len: 2.8, vary: 9, y1: T + 10 * U }); }

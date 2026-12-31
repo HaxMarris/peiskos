@@ -171,6 +171,15 @@ for (const [time, L] of [['day', 1], ['night', 0]]) Object.assign(PICTURES, {
 for (const [time, L] of [['day', 1], ['dusk', .5], ['night', 0]]) PICTURES[`home-${time}`] = [.62, () => home(time, L)];
 Object.assign(PICTURES, { cinema: [.66, cinema], curtain: [.7, curtain] });
 for (const sea of [false, true]) for (const z of ['back', 'front']) PICTURES[`pit${sea ? '-sea' : ''}-${z}`] = [.86, () => piece({ w: 240, h: 110, vb: '-20 -15 240 110', svg: FIRE_ART.pit(200, 68, sea)[z], S: 2, ang: .15, len: 2.6, lit: .3 })];
+// The skies: the hill (its "day" picture is the dusk), the see-through layers, a shooting star, and for every scene
+// with open sky, where that sky is at night.
+for (const [shape, s] of Object.entries(SHAPES)) {
+  for (const [time, dusk] of [['day', true], ['night', false]]) PICTURES[`fire/hill-${shape}-${time}`] = [.8, () => sceneSkyHill(painter({ ...s, L: 0 }), dusk)];
+  for (const [name, paint] of [['stars', skyStars], ['aurora', skyAurora]]) PICTURES[`sky/${name}-${shape}`] = [.72, () => paint(painter({ ...s, L: 0 }))];
+  PICTURES[`sky/mask-hill-${shape}`] = [.8, () => sceneSkyHill(painter({ ...s, L: 0, maskOnly: true }), false)];
+  for (const id of ['fjord', 'pines', 'cabin', 'dunes', 'blossom', 'volcano', 'space']) PICTURES[`sky/mask-${id}-${shape}`] = [.8, () => SCENES[id](painter({ ...s, L: 0, maskOnly: true }))];
+}
+PICTURES['sky/meteor'] = [.86, () => meteor(2)];
 // The icons: painted at 200 pixels with a brush broad enough to show, then taken down to 132 (44 on a sharp phone screen).
 async function icon(name, size = 132) {
   const big = await piece({ w: 108, h: 108, vb: '-4 -4 108 108', svg: ICON_ART[name], sizes: [9, 4.4, 2.2], S: 3, len: 3, ang: -.7, vary: 18, cover: 2, keep: .5, crisp: .6, lit: 0, seed: 7 + name.length * 31 });

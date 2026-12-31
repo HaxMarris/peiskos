@@ -234,52 +234,35 @@ function decorateFire(s) {
   $('#fire-ring').dataset.look = look;
   fireFlame(look);
   sparksLayer(look === 'sparks');
-  // A backdrop someone chose for themselves wins over one put up for the whole hearth; either hides the sky.
-  // 'none' is choosing to see the sky instead.
-  const backdrop = !hearth || s.myBackdrop === 'none' ? null : (BACKDROP_SCENES[s.myBackdrop] && s.myBackdrop) || (BACKDROP_SCENES[s.backdrop] && s.backdrop) || null;
-  backdropLayer(backdrop, hearth ? s.id : null);
+  const backdrop = hearth ? shownBackdrop(s.myBackdrop, s.underSky !== undefined ? s.underSky : s.backdrop) : null;
+  fireScene(backdrop, hearth ? s.skyLook || 'evening' : 'evening', hearth ? s.id : null);
   fireLogs(backdrop === 'lounge' ? 'money' : backdrop === 'ocean' ? 'vent' : look === 'birch' ? 'birch' : 'crossed');
-  if (!backdrop) skyLayer(hearth ? s.skyLook || 'evening' : 'evening');
   seasonLayer();
 }
 
-/** A bought scene behind the fire, or none. Night colors around it, like any sky but the evening. */
-function backdropLayer(id, hearthId = null) {
-  const wrap = $('.fire-ring-wrap');
-  if (!id) {
-    if (wrap.dataset.backdrop) { delete wrap.dataset.backdrop; delete wrap.dataset.sky; backdropLive(null); $('#sky-layer').replaceChildren(); }
-    return;
-  }
-  // The same scene in another hearth: only your catch of the day (in Under the sea) changes.
-  if (wrap.dataset.backdrop === id) return backdropCatch(hearthId);
-  wrap.dataset.backdrop = id;
-  wrap.dataset.sky = 'backdrop';
-  backdropLive($('#sky-layer'), id, hearthId);
+/** What's behind a fire for one person: their own pick, else the hearth's. 'none' is choosing no background. */
+function shownBackdrop(mine, put) {
+  if (mine === 'none') return null;
+  return (BACKDROP_SCENES[mine] && mine) || (BACKDROP_SCENES[put] && put) || null;
 }
 
-// The sky above the fire: stars scattered over it, with a moon, northern lights or shooting stars.
-function skyLayer(sky) {
+/**
+ * The scene behind the fire and the hearth's sky in it. With no background it's the hill, at dusk for the
+ * evening glow. Any other sky shows in a background with open sky, and makes it night there. Names around the
+ * fire take night colors, as the scene behind them is painted rather than themed.
+ */
+function fireScene(backdrop, sky, hearthId) {
   const wrap = $('.fire-ring-wrap');
-  const layer = $('#sky-layer');
-  if (sky === 'evening') { delete wrap.dataset.sky; return layer.replaceChildren(); }
-  if (wrap.dataset.sky === sky) return;
-  wrap.dataset.sky = sky;
-  const bits = [];
-  for (let i = 0; i < 70; i++) {
-    // Thicker towards the top, where the firelight doesn't reach.
-    const y = Math.pow(Math.random(), 1.6) * 85;
-    const dur = 2.5 + Math.random() * 4;
-    bits.push(`<span class="star" style="--x:${(Math.random() * 100).toFixed(1)}%;--y:${y.toFixed(1)}%;--s:${(1 + Math.random() * 1.6).toFixed(1)}px;--d:${dur.toFixed(1)}s;--delay:${(-Math.random() * dur).toFixed(1)}s"></span>`);
-  }
-  if (sky === 'moon') bits.push('<span class="moon"></span>');
-  if (sky === 'aurora') bits.push('<span class="aurora a1"></span><span class="aurora a2"></span><span class="aurora a3"></span>');
-  if (sky === 'meteors') {
-    for (let i = 0; i < 4; i++) {
-      const dur = 5 + Math.random() * 6;
-      bits.push(`<span class="meteor" style="--x:${(20 + Math.random() * 75).toFixed(1)}%;--y:${(Math.random() * 30).toFixed(1)}%;--d:${dur.toFixed(1)}s;--delay:${(-Math.random() * dur).toFixed(1)}s"></span>`);
-    }
-  }
-  layer.innerHTML = bits.join('');
+  const id = backdrop ?? 'hill';
+  const over = sky !== 'evening' && BACKDROP_SCENES[id].open ? sky : null;
+  if (backdrop) wrap.dataset.backdrop = backdrop;
+  else delete wrap.dataset.backdrop;
+  wrap.dataset.sky = over ?? (backdrop ? 'backdrop' : 'evening');
+  const key = `${id} ${over}`;
+  // The same scene in another hearth: only your catch of the day (in Under the sea) changes.
+  if (wrap.dataset.scene === key) return backdropCatch(hearthId);
+  wrap.dataset.scene = key;
+  backdropLive($('#sky-layer'), id, hearthId, over);
 }
 
 const hoursText = (h) => (h < 1 ? `${Math.round(h * 60)} minutes` : `${h < 10 ? h.toFixed(1).replace(/\.0$/, '') : Math.floor(h)} hour${h >= 1 && h < 1.05 ? '' : 's'}`);
@@ -338,10 +321,14 @@ async function openFireDecor() {
     return `<button type="button" class="decor-pick${fire.look === l.id ? ' chosen' : ''}" data-look="${l.id}" ${open && fire.canChange ? '' : 'disabled'} aria-pressed="${fire.look === l.id}">
       <span class="decor-art">${paintedIcon(!open ? 'lock' : `fire-${FIRE_LOOK_ART.has(l.id) ? l.id : 'classic'}`)}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.look === l.id ? 'Burning now' : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
   };
+  // A background with no sky (underwater, indoors) hides every sky but the glow you'd get anyway.
+  const behind = hearth ? shownBackdrop(pets.backdrop, pets.hearthBackdrop) : null;
+  const noSky = behind && !BACKDROP_SCENES[behind].open ? pets.backdrops.find((b) => b.id === behind)?.name : null;
   const sky = (l) => {
     const open = fire.hours >= l.hours;
+    const chosen = noSky && l.id !== 'evening' ? "Can't be seen here" : 'Overhead now';
     return `<button type="button" class="decor-pick${fire.sky === l.id ? ' chosen' : ''}" data-sky="${l.id}" ${open && fire.canChange ? '' : 'disabled'} aria-pressed="${fire.sky === l.id}">
-      <span class="decor-art${open ? ' sky-art' : ''}">${paintedIcon(!open ? 'lock' : `sky-${SKY_ART.has(l.id) ? l.id : 'stars'}`)}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.sky === l.id ? 'Overhead now' : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
+      <span class="decor-art${open ? ' sky-art' : ''}">${paintedIcon(!open ? 'lock' : `sky-${SKY_ART.has(l.id) ? l.id : 'stars'}`)}</span><span>${escapeHtml(l.name)}</span><span class="small muted">${open ? (fire.sky === l.id ? chosen : 'Unlocked') : `At ${l.hours} hours`}</span></button>`;
   };
   const canToast = mine.hours >= mine.marshmallowHours;
   modal(`<h2>By the fire</h2>
@@ -369,6 +356,7 @@ async function openFireDecor() {
       <p class="small muted">Everyone's time around ${escapeHtml(hearth.name)}'s fires together: <b>${hoursText(fire.hours)}</b>. ${fire.canChange ? 'Pick how its fires burn.' : 'People who can edit the hearth pick how its fires burn.'}</p>
       <div class="decor-grid" id="decor-looks">${fire.looks.map(look).join('')}</div>
       <h3>The sky above</h3>
+      <p class="small muted">${noSky ? `${escapeHtml(noSky)} has no open sky, so you won't see it there.` : 'Shows above outdoor backgrounds.'}</p>
       <div class="decor-grid" id="decor-skies">${fire.skies.map(sky).join('')}</div>` : ''}`, 'decor-modal');
   /** Puts a premium pet out in this hearth (or away, with null). */
   const setPet = (id) => {
@@ -454,7 +442,7 @@ async function openFireDecor() {
   if (putUp) putUp.onchange = async () => {
     try {
       const r = await api(`/api/servers/${hearth.id}/casino/backdrop`, { method: 'PUT', body: { backdrop: putUp.value || null, hearth: true } });
-      hearth.backdrop = r.hearthBackdrop;
+      hearth.backdrop = hearth.underSky = r.hearthBackdrop;
       renderFire();
       openFireDecor();
     } catch (err) { alertError(err); }

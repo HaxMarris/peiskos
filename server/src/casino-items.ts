@@ -484,13 +484,9 @@ export const BACKDROPS = [
   { id: 'lounge', name: 'Casino lounge', price: 250_000 },
 ];
 
-/**
- * What a hearth's fires have behind them. With nothing put up it's the free scene, unless the hearth picked
- * a sky of its own, which a scene would hide. 'none' is someone having taken the scene down.
- */
-export function hearthScene(stored: string | null, skyLook: string | null): string | null {
-  if (stored === 'none') return null;
-  return stored ?? (!skyLook || skyLook === 'evening' ? 'fjord' : null);
+/** What a hearth's fires have behind them: the free scene with nothing put up, and 'none' once it's taken down. */
+export function hearthScene(stored: string | null): string | null {
+  return stored === 'none' ? null : stored ?? 'fjord';
 }
 
 /** One skin out of a case, before it goes to anyone. */
