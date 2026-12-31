@@ -322,6 +322,8 @@
               </button>
               <button class="btn secondary" id="stage-close">Back to chat</button>
             </header>
+            <!-- The listen card floats over the foot of the scene (listen-card.js), so the painting keeps its height. -->
+            <div class="fire-scene">
             <div class="fire-ring-wrap">
               <div class="sky-layer" id="sky-layer" aria-hidden="true"></div>
               <div class="fire-ring" id="fire-ring">
@@ -343,7 +345,6 @@
                 <div class="sr-only" id="fire-react-said" aria-live="polite"></div>
               </div>
             </div>
-            <section class="tape-panel hidden" id="tape-panel" aria-label="Clips" aria-live="polite"></section>
             <section class="listen-panel hidden" id="listen-panel" aria-label="Listen together">
               <div class="listen-video" id="listen-video"></div>
               <div class="listen-info">
@@ -356,16 +357,20 @@
                 <button class="icon-btn" id="listen-toggle" title="Pause for everyone"></button>
                 <button class="icon-btn" id="listen-forward" title="Forward 10 seconds" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8Z"/></svg></button>
                 <input type="range" id="listen-volume" min="0" max="100" step="5" aria-label="Your volume for the video" title="Your volume (only for you)" />
+                <span class="listen-links">
                 <button class="link-btn" id="listen-hide">Hide video</button>
                 <button class="link-btn" id="listen-skip"></button>
                 <button class="link-btn" id="listen-change">Add to queue</button>
                 <button class="link-btn danger-link" id="listen-stop">Stop</button>
+                </span>
               </div>
               <div class="listen-queue hidden" id="listen-queue-box">
                 <span class="small muted">Up next</span>
                 <ol id="listen-queue"></ol>
               </div>
             </section>
+            </div>
+            <section class="tape-panel hidden" id="tape-panel" aria-label="Clips" aria-live="polite"></section>
             <section class="game-panel hidden" id="theater-panel" aria-label="Movie at the fire">
               <span class="game-panel-icon" aria-hidden="true"><img class="painted-icon" src="art/icon/theater.webp" alt="" /></span>
               <div class="game-panel-info">
@@ -633,6 +638,7 @@
   <script src="js/joint-fires.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/spatial.js"></script>
+  <script src="js/listen-card.js"></script>
   <script src="js/campfire.js"></script>
   <script src="js/voice-settings.js"></script>
   <script src="js/lantern.js"></script>

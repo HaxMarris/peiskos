@@ -998,7 +998,7 @@ function renderListen() {
   const panel = $('#listen-panel');
   panel.classList.toggle('hidden', !listen?.state);
   $('#fire-listen').classList.toggle('on', !!listen?.state);
-  if (!listen?.state) return;
+  if (!listen?.state) return fitListenCard();
   const st = listen.state;
   // Waiting on a tap on the video itself, it's shown even if you hid it.
   panel.classList.toggle('video-hidden', !!listen.hidden && !listen.needTap);
@@ -1023,6 +1023,7 @@ function renderListen() {
   $('#listen-stop').classList.toggle('hidden', !boss);
   $('#listen-change').textContent = st.ended ? 'Play another' : 'Add to queue';
   renderListenQueue(st.queue ?? []);
+  fitListenCard();
 }
 
 /** Whether you're a host or mod (you manage voice) in the hearth whose fire this is. */
