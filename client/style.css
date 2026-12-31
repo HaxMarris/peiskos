@@ -2744,11 +2744,13 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
    flames can't cover them. anchorSeats keeps each face on its spot. */
 .fire-ring .seat[data-row="back"] :is(.seat-name, .seat-status, .seat-watch) { order: -1; position: relative; z-index: 3; }
 .fire-ring .seat[data-row="back"] .seat-name { margin-top: 0; }
-/* On a phone on its side there's no room above a far seat for the watch button too: it goes under
-   the face. The holiday tree is drawn small enough to stay below the title, and gives its corner to
-   the champion's flag when there is one. */
-@media (max-height: 500px) {
-  .fire-ring .seat[data-row="back"] .seat-watch { order: 0; margin-top: calc(var(--face) * .42); height: 28px; }
+/* A phone on its side has no height for the watch button above or below a seat: it goes beside the
+   face, on the fire's side, clear of the gift and pet there. The holiday tree is drawn small enough
+   to stay below the title, and gives its corner to the champion's flag when there is one. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .fire-ring .seat[data-side] .seat-watch { position: absolute; z-index: 4; height: 28px; max-width: none; top: calc(var(--above, 0px) + var(--face) / 2 - 14px); }
+  .fire-ring .seat[data-side="left"] .seat-watch { left: calc(50% + var(--face) / 2 + 26px); }
+  .fire-ring .seat[data-side="right"] .seat-watch { right: calc(50% + var(--face) / 2 + 26px); }
   .fire-xmas { width: 64px; }
   .fire-ring:has(.league-pennant) .fire-xmas { display: none; }
 }

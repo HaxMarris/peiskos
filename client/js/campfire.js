@@ -740,8 +740,12 @@ function sizeRing(ring, total, anyoneSharing) {
   const phone = matchMedia('(max-width: 760px)').matches;
   const W = ring.clientWidth, H = ring.clientHeight;
   const backdrop = ring.parentElement.dataset.backdrop || '';
-  const face = Math.round(Math.min(phone ? 60 : 84, Math.max(40, H * (phone ? 0.1 : 0.13))) * (total > 8 ? 0.72 : 1));
-  const below = (phone ? 50 : Math.round(face * 0.42) + 54) + (anyoneSharing ? 38 : 0); // name, status and the watch button
+  // A phone on its side: wide but very short, so the circle is stretched to the height there is.
+  const short = matchMedia('(max-height: 500px) and (pointer: coarse)').matches;
+  const face = Math.round(Math.min(short ? 52 : phone ? 60 : 84, Math.max(40, H * (short ? 0.18 : phone ? 0.1 : 0.13))) * (total > 8 ? 0.72 : 1));
+  // There the watch button sits beside the face (style.css), so it takes no height.
+  const below = short ? Math.round(face * 0.42) + 22
+    : (phone ? 50 : Math.round(face * 0.42) + 54) + (anyoneSharing ? 38 : 0); // name, status and the watch button
   const labelW = phone ? 120 : 170;
   const angle = (i) => seatAngle(i, total);
   const sines = Array.from({ length: total }, (_, i) => Math.sin(angle(i)));
@@ -749,9 +753,13 @@ function sizeRing(ring, total, anyoneSharing) {
   // A bigger circle spreads out wider and deeper, so neighbours' names don't run into each other.
   const more = total > 8 ? 2 : total > 6 ? 1 : 0;
   const rx = Math.max(60, Math.min(W * ((phone ? 0.34 : 0.37) + more * 0.03), (W - labelW * SEAT_FRONT) / 2));
-  const ry = Math.max(30, H * (0.16 + more * 0.025));
+  // On a short screen the far seats' names reach the top and the near seats' the bottom.
+  const up = -Math.min(...sines);
+  const head = (face / 2 + 26) * SEAT_BACK + 6, foot = (face / 2 + below) * SEAT_FRONT + 4;
+  const ry = Math.max(30, short ? (H - head - foot) / (up + down) : H * (0.16 + more * 0.025));
   // Where the fire stands: two thirds of the way down, or higher when the front seats' labels need the room.
-  const g = Math.max(ry + face, Math.min(H * (phone ? 0.7 : 0.68), H - down * ry - (face / 2 + below) * SEAT_FRONT - 4));
+  const g = short ? head + up * ry
+    : Math.max(ry + face, Math.min(H * (phone ? 0.7 : 0.68), H - down * ry - (face / 2 + below) * SEAT_FRONT - 4));
   const fire = Math.min(W * (phone ? 0.68 : 0.55), H * (phone ? 0.42 : 0.62));
   ring.style.setProperty('--face', `${face}px`);
   ring.style.setProperty('--fire', `${fire}px`);
@@ -764,6 +772,7 @@ function sizeRing(ring, total, anyoneSharing) {
   return (el, i) => {
     el.dataset.i = i;
     el.dataset.row = sines[i] < -0.05 ? 'back' : 'front';
+    el.dataset.side = Math.cos(angle(i)) > 0 ? 'right' : 'left';
     el.style.left = `${W / 2 + rx * Math.cos(angle(i))}px`;
     el.style.top = `${g + ry * sines[i]}px`;
     el.style.setProperty('--s', (SEAT_BACK + ((SEAT_FRONT - SEAT_BACK) * (sines[i] + 1)) / 2).toFixed(3));
@@ -904,8 +913,8 @@ function renderFire() {
       seat.el.append(watch);
     } else if (!sharing?.screen && watch) watch.remove();
     const watchers = sharing?.screen ? viewersOf(id).length : 0;
-    // A phone's seats are narrow, so the button says less there.
-    const short = matchMedia('(max-width: 760px)').matches;
+    // A phone has little room round a seat, so the button says less there.
+    const short = matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)').matches;
     if (watch) watch.lastChild.textContent = (me ? (short ? 'Yours' : 'Your screen') : (short ? 'Watch' : 'Watch screen'))
       + (watchers ? (short ? ` · ${watchers}` : ` · ${watchers} watching`) : '');
   });
