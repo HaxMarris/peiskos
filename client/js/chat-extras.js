@@ -979,5 +979,5 @@ $('#plus-btn').onclick = (e) => {
     stickerGroups().length && { label: 'Send a sticker', run: openStickers },
     { label: 'Send later…', run: openSchedule },
     !isDm(state.servers.get(state.serverId)) && !roomById(state.channelId)?.thread && { label: 'Seal a time capsule…', run: openCapsuleSealer },
-  ]);
+  ], { side: 'left' });
 };

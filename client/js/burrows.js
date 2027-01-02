@@ -25,7 +25,7 @@ function renderServers() {
   dmPill.innerHTML = `<span class="tile dm-tile">${CHAT_ICON}</span><span class="pill-name">Messages</span>`;
   dmPill.title = 'Direct messages';
   dmPill.onclick = openDms;
-  if (state.inDms) dmPill.setAttribute('aria-current', 'true');
+  if (state.inDms && !state.atHome) dmPill.setAttribute('aria-current', 'true');
 
   // With favorites, the bar holds those (plus the burrow you're in), and the rest go under "more".
   const favs = favoriteIds();
@@ -73,19 +73,21 @@ function renderServers() {
 
   // The phone's burrow button.
   const tile = $('#switch-tile');
-  if (state.inDms || !s) {
-    tile.className = 'tile dm-tile';
-    tile.innerHTML = CHAT_ICON;
+  if (state.atHome || state.inDms || !s) {
+    const house = state.atHome || !state.inDms;
+    tile.className = `tile ${house ? 'home' : 'dm'}-tile`;
+    tile.innerHTML = house ? HOME_ICON : CHAT_ICON;
     tile.style.background = '';
   } else {
     tile.replaceWith(burrowTile(s, 'switch-tile'));
   }
-  $('#switch-name').textContent = state.inDms ? 'Messages' : s?.name ?? 'Hearths';
+  $('#switch-name').textContent = state.atHome ? 'Home' : state.inDms ? 'Messages' : s?.name ?? 'Hearths';
   const elsewhere = state.serverOrder.some((id) => id !== state.serverId && hasUnread(state.servers.get(id)));
   $('#burrow-switch').classList.toggle('unread', elsewhere || (!state.inDms && dmUnread));
 
-  $('#tab-burrows').classList.toggle('on', !state.inDms);
-  $('#tab-messages').classList.toggle('on', state.inDms);
+  // Home is reached from the list of hearths, and is neither tab.
+  $('#tab-burrows').classList.toggle('on', !state.inDms && !state.atHome);
+  $('#tab-messages').classList.toggle('on', state.inDms && !state.atHome);
   $('#tab-messages').classList.toggle('unread', !state.inDms && dmUnread);
 
   if ($('#switcher').dataset.open) renderSwitcher();
@@ -235,7 +237,7 @@ function renderSwitcher() {
     star.setAttribute('aria-pressed', String(fav));
     star.disabled = !fav && full;
     star.title = fav ? `Take ${s.name} out of your favorites`
-      : full ? `You can have up to ${MAX_FAVORITES} favorites. Unstar one first.` : `Keep ${s.name} in your top bar`;
+      : full ? `You can have up to ${MAX_FAVORITES} favorites. Unstar one first.` : `Keep ${s.name} ${isPhone() ? 'at the top of this list' : 'in your top bar'}`;
     star.setAttribute('aria-label', star.title);
     star.onclick = () => toggleFavorite(id);
     const folder = document.createElement('button');
@@ -266,7 +268,7 @@ function renderSwitcher() {
   else {
     const hint = document.createElement('p');
     hint.className = 'switch-hint';
-    hint.textContent = `Star up to ${MAX_FAVORITES} hearths to keep them in your top bar.`;
+    hint.textContent = `Star up to ${MAX_FAVORITES} hearths to keep them ${isPhone() ? 'at the top of this list' : 'in your top bar'}.`;
     rows.push(hint);
   }
   for (const f of state.folders) {

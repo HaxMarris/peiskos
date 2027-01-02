@@ -94,6 +94,8 @@ const recapCanPrint = () => !isPhoneApp && typeof window.print === 'function';
 const recapFireHere = (serverId) => (state.voice && fireServer()?.id === serverId ? state.voice.channelId : 0);
 
 /** The year to look back on: last year's until the end of January, then this one. */
+/** A hearth made after that year has nothing to look back on. (Older servers don't say when it was made.) */
+const hasYear = (s, year) => !(s.createdAt >= new Date(year + 1, 0, 1).getTime());
 const recapYear = () => (new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear());
 
 async function openRecap(serverId, year = recapYear(), { card = 'open', together = false } = {}) {

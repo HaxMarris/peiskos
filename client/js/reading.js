@@ -420,8 +420,10 @@ const emptyNote = (title, text = '', kind = '') => `<div class="empty-note${kind
 
 // ---- small pop-up menus and notes
 
-function openMenu(anchor, items) {
+/** `side` is the edge of the anchor the menu lines up with. */
+function openMenu(anchor, items, { side = 'right' } = {}) {
   closeMenu();
+  menuOpener = anchor.nodeType ? anchor : document.activeElement;
   const menu = document.createElement('div');
   menu.id = 'pop-menu';
   menu.className = 'pop-menu';
@@ -432,29 +434,50 @@ function openMenu(anchor, items) {
     b.setAttribute('role', 'menuitem');
     b.textContent = item.label;
     if (item.danger) b.classList.add('danger-item');
-    b.onclick = () => { closeMenu(); item.run(); };
+    b.onclick = () => { closeMenu(true); item.run(); };
     menu.append(b);
   }
+  menu.addEventListener('keydown', menuKeys);
   document.body.append(menu);
   const r = boxOf(anchor);
   const w = menu.offsetWidth, h = menu.offsetHeight;
-  menu.style.left = Math.max(8, Math.min(pageWidth() - w - 8, r.right - w)) + 'px';
+  menu.style.left = Math.max(8, Math.min(pageWidth() - w - 8, side === 'left' ? r.left : r.right - w)) + 'px';
   menu.style.top = (r.bottom + 6 + h < pageHeight() - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
   menu.querySelector('button')?.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener('mousedown', outsideMenu), 0);
 }
 function outsideMenu(e) { if (!e.target.closest('#pop-menu')) closeMenu(); }
-function closeMenu() {
-  fadeOut($('#pop-menu'), 'menu');
-  $('#pop-menu')?.remove();
+let menuOpener = null;
+/** `back` puts the keyboard back where it was before the menu: after Escape, or picking something. */
+function closeMenu(back = false) {
+  const menu = $('#pop-menu');
+  if (!menu) return;
+  const inside = menu.contains(document.activeElement);
+  fadeOut(menu, 'menu');
+  menu.remove();
+  if (back === true && inside) menuOpener?.focus?.({ preventScroll: true });
   document.removeEventListener('mousedown', outsideMenu);
 }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-messagesEl.addEventListener('scroll', closeMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(true); });
+messagesEl.addEventListener('scroll', () => closeMenu());
+/** Arrow keys, Home and End move through a menu's choices. */
+function menuKeys(e) {
+  const step = { ArrowDown: 1, ArrowUp: -1, Home: 'first', End: 'last' }[e.key];
+  if (!step) return;
+  const items = [...e.currentTarget.querySelectorAll('button')].filter((b) => !b.disabled && b.offsetParent);
+  if (!items.length) return;
+  e.preventDefault();
+  const at = items.indexOf(document.activeElement);
+  const to = step === 'first' ? 0 : step === 'last' ? items.length - 1 : (at + step + items.length) % items.length;
+  items[to].focus();
+}
 
 /** Returns the notice, so what put it up can take it down once it's no longer true. */
 function toast(text, { action, onAction, timeout = 5000, kind = '' } = {}) {
+  // The same words again take the place of the last ones, rather than piling up.
+  if (!action) [...$('#toasts').children].find((o) => o.said === text)?.remove();
   const t = document.createElement('div');
+  if (!action) t.said = text;
   t.className = 'toast' + (kind ? ' ' + kind : '');
   if (kind === 'error') t.setAttribute('role', 'alert');
   const span = document.createElement('span');
@@ -544,6 +567,18 @@ function messageCard(m, place, { onOpen, buttons = [], note = '' } = {}) {
 function openMessageMenu(anchor, m) {
   openMenu(anchor, messageMenuItems(m));
 }
+// Right-clicking a message opens the same menu. Links, pictures, buttons and selected text keep the
+// browser's own, and so does Shift.
+messagesEl.addEventListener('contextmenu', (e) => {
+  if (isPhone() || e.shiftKey || e.pointerType === 'touch' || e.defaultPrevented) return;
+  const line = e.target.closest('.line[data-id]');
+  if (!line || e.target.closest('a, button, input, textarea, select, img, video, audio, canvas, [contenteditable]')) return;
+  if (!getSelection().isCollapsed) return;
+  const m = state.messages.find((x) => x.id === Number(line.dataset.id));
+  if (!m) return;
+  e.preventDefault();
+  openMenu({ getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY - 6, bottom: e.clientY - 6 }) }, messageMenuItems(m), { side: 'left' });
+});
 
 /** What a message's ⋯ menu offers (also the phone's hold-a-message sheet). */
 function messageMenuItems(m) {

@@ -235,11 +235,11 @@ function showView(view) {
   const changed = $('#app').dataset.view !== view;
   $('#app').dataset.view = view;
   if (view !== 'rooms') $('#app').classList.remove('swiped');
+  if (view === 'rooms') closeHome(); // before the top bar is drawn again, which says Home while you're there
   // The open room's badges depend on whether its chat is showing (see readingNow).
   if (changed && state.me) { renderServers(); renderChannels(); }
   if (view === 'rooms') {
     memberPane.classList.remove('open');
-    closeHome();
     // Leaving a room on a phone takes the keyboard with it, rather than leaving it over the room list.
     if (isPhone() && $('.chat').contains(document.activeElement)) document.activeElement.blur();
   }
@@ -284,7 +284,13 @@ $('#inbox-btn').onclick = () => openInbox();
 $('#saved-btn').onclick = () => openSaved();
 $('#scheduled-btn').onclick = () => openScheduledList();
 document.addEventListener('click', closeMeMenu);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMeMenu(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const menu = $('#me-menu'), back = menu.contains(document.activeElement);
+  closeMeMenu();
+  if (back) menu.anchor?.focus();
+});
+$('#me-menu').addEventListener('keydown', (e) => menuKeys(e));
 
 // A short drop goes unnoticed; one that lasts a few seconds gets a strip at the top.
 let connBarTimer = null;

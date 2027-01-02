@@ -231,7 +231,7 @@ function freeText(w, ready) {
   const k = w.streak;
   if (!k || k.topUp) return ready ? `Free ${chipsText(w.freeAmount)}${isPhone() ? '' : ' chips'}` : `More ${untilText(w.freeAt)}`;
   if (!ready) return `Day ${k.day} ${untilText(w.freeAt)}`;
-  return k.day === 7 ? `Day 7: ${streakCaseName(k)}` : `Day ${k.day}: ${chipsText(w.freeAmount)}`;
+  return k.day === 7 ? `Claim ${streakCaseName(k)}` : `Claim ${chipsText(w.freeAmount)}${isPhone() ? '' : ' chips'}`;
 }
 const streakCaseName = (k) => casino.data?.cases.find((c) => c.id === k.caseId)?.name ?? 'a case';
 /** Seven pips beside the button: the days of this week already claimed, and the next one. */

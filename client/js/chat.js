@@ -1010,7 +1010,7 @@ function notice(text) {
 }
 
 function openAddServer(focus) {
-  modal(`<h2>Find a hearth</h2>
+  modal(`<h2>Start or join a hearth</h2>
     <form id="create-form">
       <label>Start a new hearth<input id="new-server-name" placeholder="e.g. Friday Night Crew" maxlength="64" required /></label>
       <button type="submit" class="btn">Create hearth</button>
@@ -1170,7 +1170,7 @@ function openNewRoom() {
       <label>Room name<input id="new-channel-name" placeholder="e.g. game-night" maxlength="32" required /></label>
       ${state.voiceEnabled ? `<div class="kind-choice">
         <label><input type="radio" name="kind" value="text" checked /> Text room</label>
-        <label><input type="radio" name="kind" value="voice" /> Voice room</label>
+        <label><input type="radio" name="kind" value="voice" /> Fire (voice)</label>
       </div>` : ''}
       ${s.groups?.length ? `<label>Under heading<select id="new-channel-group"><option value="">No heading</option>${s.groups.map((g) => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('')}</select></label>` : ''}
       ${privacyFields(s, false, [])}

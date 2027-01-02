@@ -234,7 +234,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .me-btn .avatar { width: 36px; height: 36px; border-radius: 50%; }
 .me-btn.offline::after { content: ""; position: absolute; right: 1px; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; background: var(--berry); box-shadow: 0 0 0 2.5px var(--topbar); }
 
-.me-menu { position: fixed; z-index: 20; min-width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); display: flex; flex-direction: column; }
+.me-menu { position: fixed; z-index: 20; min-width: 220px; max-height: calc(100 * var(--vh) - 84px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); display: flex; flex-direction: column; }
 .me-head { display: flex; flex-direction: column; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .me-name { font-weight: 800; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; }
 .me-menu button { text-align: left; border: 0; background: none; padding: 10px; border-radius: var(--radius-md); font-weight: 700; color: var(--text); }
@@ -1190,7 +1190,7 @@ img.emoji { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 .rec-label { flex: 1; font-weight: 600; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer.recording textarea, .composer.recording #plus-btn, .composer.recording #gif-btn, .composer.recording #emoji-btn, .composer.recording #mic-btn { display: none; }
 
-.pop-menu { position: fixed; z-index: 30; min-width: 200px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); display: flex; flex-direction: column; }
+.pop-menu { position: fixed; z-index: 30; min-width: 200px; max-height: calc(100 * var(--vh) - 16px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); display: flex; flex-direction: column; }
 .pop-menu button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: var(--radius-sm); font: inherit; font-weight: 700; color: var(--text); }
 .pop-menu button:hover, .pop-menu button:focus-visible { background: var(--hover); outline: none; }
 .pop-menu .danger-item { color: var(--berry); }
@@ -2619,6 +2619,11 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 /* ---- Home */
 .app.at-home .sidebar, .app.at-home .member-pane, .app.at-home .chat-header, .app.at-home .composer-wrap, .app.at-home #dm-empty { display: none !important; }
 .app.at-home .chat { display: flex !important; grid-column: 1 / -1; }
+/* On a phone Home keeps the top bar and the tabs, so there's a way on from it. */
+@media (max-width: 760px) {
+  .app.at-home[data-view="chat"] { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top" "main" "tabs"; }
+  .app.at-home[data-view="chat"] .topbar, .app.at-home[data-view="chat"] .tabbar { display: flex; }
+}
 .app.at-home .messages { visibility: hidden; }
 /* What belongs to the room left open behind Home (its new-messages bar, its countdown) stays with it. */
 .app.at-home .unread-bar, .app.at-home .present-bar, .app.at-home .event-pill { display: none !important; }
@@ -2955,6 +2960,7 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 .puzzle-card .puzzle-play { margin-top: 4px; }
 .today-puzzle { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .today-puzzle:hover { border-color: var(--ember); }
+.today-puzzle-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .today-puzzle-name { font-family: var(--font-head); font-weight: 600; color: var(--text-strong); }
 .today-puzzle .puzzle-streak { margin-left: auto; }
 .today-puzzle:not(.done) .today-puzzle-name::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--ember); vertical-align: middle; } /* not solved yet today */

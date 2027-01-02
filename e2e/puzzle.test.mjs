@@ -27,7 +27,7 @@ test("a solve posts the day's results in the hearth's room, and a friend plays f
   seats.push(await openApp(server.base, maya), await openApp(server.base, theo, { phone: true }));
   const [m, th] = seats.map((s) => s.page);
 
-  await sees(m.locator('.today-puzzle'), /Kindling #\d+\s*Not solved yet/);
+  await sees(m.locator('.today-puzzle'), /Kindling #\d+\s*Daily puzzle, not solved yet/);
   await m.locator('.today-puzzle').click();
   await sees(m.locator('#modal-card h2'), /^Kindling #\d+$/);
   // The fire's tile is lit from the start; turning tiles doesn't solve it until every one is joined.

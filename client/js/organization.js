@@ -247,7 +247,7 @@ function openArrange(serverId) {
       ${order.filter((o) => o.groupId === null).map(roomRow).join('')}
       ${groups.map(section).join('')}
     </ul>
-    ${voice.length > 1 ? `<h3>Voice rooms</h3><p class="muted small">The first one is the Campfire.</p>
+    ${voice.length > 1 ? `<h3>Fires</h3><p class="muted small">The first one is the Campfire.</p>
       <ul class="arrange-list">${voice.map((c, i) => `<li><span class="arrange-name">${escapeHtml(c.name)}</span>
         <button class="icon-btn" data-vup="${c.id}" ${i === 0 ? 'disabled' : ''} title="Move up">▲</button>
         <button class="icon-btn" data-vdown="${c.id}" ${i === voice.length - 1 ? 'disabled' : ''} title="Move down">▼</button></li>`).join('')}</ul>` : ''}

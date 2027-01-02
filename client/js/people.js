@@ -527,7 +527,7 @@ function openAccount(tab = store.get('accountTab') || 'profile') {
     <div class="tabs" role="tablist">${ACCOUNT_TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}">${label}</button>`).join('')}</div>
     <section data-pane="profile" class="account-pane">
       <div class="profile-preview" id="profile-preview"></div>
-      ${state.maxUploadBytes ? `<p class="small muted picture-hint">Click your picture or the banner to change it. PNG, JPEG, GIF or WebP.
+      ${state.maxUploadBytes ? `<p class="small muted picture-hint">${isPhone() ? 'Tap' : 'Click'} your picture or the banner to change it. PNG, JPEG, GIF or WebP.
         <button type="button" class="link-btn" id="avatar-remove">Remove picture</button>
         <button type="button" class="link-btn" id="banner-remove">Remove banner</button></p>
       <input type="file" id="avatar-input" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
