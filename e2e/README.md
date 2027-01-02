@@ -36,6 +36,7 @@ go by.
 | `recap.test.mjs` | The year at the fire shown at a fire: the offer to watch, cards turning for both, stopping it |
 | `tapes.test.mjs` | Clips at the fire: asking everyone, Clip that, the clips list, a no keeping them off |
 | `theater.test.mjs` | The movie theater: adding a movie, playing it for everyone, pausing from another window, stopping and removing it |
+| `streams.test.mjs` | The volume control on a shared screen (stood in for, with no call): not covered by the fireside chat, dragged by a finger without scrolling, and a sheet still scrolling past a slider |
 | `listen.test.mjs` | Listen together with a stand-in YouTube player: Tap to play when the browser holds it back, the hidden player's size, a video that won't play |
 | `around.test.mjs` | Around tonight: saying you're up for a fire, others seeing the seats fill, the third person alerting the rest, taking it back |
 | `holidays.test.mjs` | The holiday season: a gift left at the fire waiting at a friend's seat and opened there, and the map under snow in December and green after New Year's |

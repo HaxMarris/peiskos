@@ -577,7 +577,11 @@ function voiceModTools(pop, s, c, userId) {
     const to = Number(e.target.value);
     run(() => (userId === state.me.id ? joinVoice(to) : api('/api/voice/move', { method: 'POST', body: { userId, channelId: to } })));
   });
-  box.querySelector('[data-act="kick"]')?.addEventListener('click', () => run(() => api('/api/voice/disconnect', { method: 'POST', body: { userId } })));
+  // It sits right under the volume slider, so a thumb that misses shouldn't throw someone out.
+  box.querySelector('[data-act="kick"]')?.addEventListener('click', async () => {
+    const ok = await askConfirm(`Disconnect ${nameOf(userId)} from ${c.name}?`, { ok: 'Disconnect', danger: true });
+    if (ok) run(() => api('/api/voice/disconnect', { method: 'POST', body: { userId } }));
+  });
   if (box.children.length) pop.append(box);
 }
 

@@ -151,13 +151,15 @@ function renderChatHeader() {
 let readTimer = 0;
 function markReadSoon() {
   clearTimeout(readTimer);
-  readTimer = setTimeout(markReadNow, 300);
+  readTimer = setTimeout(() => markReadNow(), 300);
 }
-function markReadNow() {
+/** Unless `anyway`, messages below where you've scrolled to stay new until you get to them. */
+function markReadNow(anyway = false) {
   const id = state.channelId;
   const where = roomById(id);
   const newest = state.messages.at(-1);
   if (!where || !newest || !state.reachedEnd || document.hidden || state.holdUnread === id || state.stageOpen) return;
+  if (!anyway && !readingSpot().atBottom) return;
   if (isPhone() && $('#app').dataset.view !== 'chat') return;
   const c = where.c;
   if (newest.id <= (c.lastReadId ?? 0) && !c.unread) return;
@@ -167,6 +169,7 @@ function markReadNow() {
   api(`/api/channels/${id}/read`, { method: 'POST', body: { lastReadId: newest.id } }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) markReadSoon(); });
+messagesEl.addEventListener('scroll', () => { if (roomById(state.channelId)?.c.unread && readingSpot().atBottom) markReadSoon(); }, { passive: true });
 
 // "Mark unread": this message and everything after it count as new again, until you leave the room.
 async function markUnreadFrom(m) {
@@ -209,7 +212,7 @@ $('#unread-clear').onclick = () => {
   state.holdUnread = null;
   renderMessages();
   updateUnreadBar();
-  if (state.reachedEnd) markReadNow();
+  if (state.reachedEnd) markReadNow(true);
   else {
     const where = roomById(state.channelId);
     api(`/api/channels/${state.channelId}/read`, { method: 'POST', body: { lastReadId: Number.MAX_SAFE_INTEGER } })
@@ -255,13 +258,32 @@ async function jumpTo(channelId, messageId) {
 }
 
 // After jumping back in time, newer messages load as you scroll down, and the bar takes you back to the present.
+// Scrolled up with the newest loaded, it says how many came in below, or just offers the way down.
+let arrivedBelow = 0;
 function renderPresentBar() {
-  $('#present-bar').classList.toggle('hidden', state.reachedEnd || !state.channelId);
+  const bar = $('#present-bar');
+  const { atBottom } = readingSpot();
+  if (atBottom || !state.reachedEnd) arrivedBelow = 0;
+  const below = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+  const show = !!state.channelId && (!state.reachedEnd || (!atBottom && messagesLive() && (arrivedBelow > 0 || below > messagesEl.clientHeight)));
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  const html = !state.reachedEnd ? `You're looking at older messages <b>Jump to present</b>`
+    : arrivedBelow ? `<b>${arrivedBelow === 1 ? '1 new message' : `${arrivedBelow} new messages`}</b>` : '<b>Jump to newest</b>';
+  bar.classList.toggle('fresh', state.reachedEnd && arrivedBelow > 0);
+  if (bar.dataset.html !== html) bar.innerHTML = bar.dataset.html = html;
 }
 function loadPresent() {
   if (state.channelId) selectChannel(state.channelId, { present: true });
 }
-$('#present-bar').onclick = loadPresent;
+$('#present-bar').onclick = () => {
+  if (!state.reachedEnd) return loadPresent();
+  scrollMessagesTo(Infinity);
+  renderPresentBar();
+  // The button goes away, so the keyboard carries on in the messages.
+  messagesEl.focus({ preventScroll: true });
+};
+messagesEl.addEventListener('scroll', renderPresentBar, { passive: true });
 
 async function loadNewer() {
   if (state.reachedEnd || state.loadingNewer || !state.messages.length) return;
@@ -450,7 +472,7 @@ function closeMenu() {
   document.removeEventListener('mousedown', outsideMenu);
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-messagesEl.addEventListener('scroll', closeMenu);
+messagesEl.addEventListener('scroll', () => { if (scrolledByHand()) closeMenu(); });
 
 /** Returns the notice, so what put it up can take it down once it's no longer true. */
 function toast(text, { action, onAction, timeout = 5000, kind = '' } = {}) {

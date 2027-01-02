@@ -1004,13 +1004,13 @@ const REPLY_ICON = '<svg viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 
 const EMOJI_CHOICES = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '👀', '💯', '😍', '🤔', '😅', '🙌', '👏', '😎',
   '🥲', '😭', '🤣', '😡', '✅', '❌', '⭐', '🌲', '🍕', '☕', '🎮', '🏔️', '🦊', '🐻', '🍄', '👋'];
 
-function setReply(m) {
+function setReply(m, { focus = true } = {}) {
   state.replyTo = m;
   const bar = $('#reply-bar');
   bar.classList.toggle('hidden', !m);
   if (m) {
     $('#reply-name').textContent = authorName(m);
-    input.focus();
+    if (focus) input.focus();
   }
 }
 $('#reply-cancel').onclick = () => setReply(null);
@@ -1108,4 +1108,4 @@ function closeEmojiPicker() {
   document.removeEventListener('mousedown', outsidePicker);
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEmojiPicker(); });
-messagesEl.addEventListener('scroll', closeEmojiPicker);
+messagesEl.addEventListener('scroll', () => { if (scrolledByHand()) closeEmojiPicker(); });
