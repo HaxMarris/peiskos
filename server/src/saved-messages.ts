@@ -156,7 +156,13 @@ export function savedMessages(ctx: SavedContext) {
       try {
         postMessage(user, s.channel_id as number, { content: s.content, replyTo: replyStill ? s.reply_to : null }, { scheduled: true });
       } catch (err) {
-        sendTo([uid], { type: 'scheduled_failed', content: s.content, error: err instanceof Error ? err.message : 'Error' });
+        // Kept as their draft in that room, unless there's one already, so the text isn't lost even
+        // if they aren't connected to hear about it.
+        const at = now();
+        const kept = db.prepare('INSERT INTO drafts (user_id, channel_id, content, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, channel_id) DO NOTHING')
+          .run(uid, s.channel_id as number, s.content as string, at).changes;
+        if (kept) sendTo([uid], { type: 'draft', channelId: s.channel_id, content: s.content, updatedAt: at });
+        sendTo([uid], { type: 'scheduled_failed', channelId: s.channel_id, content: s.content, error: err instanceof Error ? err.message : 'Error' });
       }
       scheduledChanged(uid);
     }

@@ -78,7 +78,7 @@ export async function safeFetch(rawUrl: string, max: number, opts: EmbedOptions 
     const res = await get(url, accept, opts);
     const location = res.headers.location;
     if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && location) {
-      res.resume();
+      res.destroy(); // whatever comes with a redirect isn't wanted, however long it is
       if (hop >= MAX_REDIRECTS) throw new Error('Too many redirects');
       url = new URL(location, url);
       continue;
@@ -152,18 +152,41 @@ const clean = (s: string | undefined, max: number) => {
   return v ? (v.length > max ? v.slice(0, max - 1).trimEnd() + '…' : v) : undefined;
 };
 
+/** Longer than any real tag; the rest of an endless one isn't read. */
+const MAX_TAG = 20_000;
+/**
+ * Every `<name ...>` tag in a page, and where each ends. Found with plain searches that only ever move
+ * forward: a page can be made so that a pattern match starts over at every character, and one link to
+ * it would then hold up the whole server.
+ */
+function* tags(html: string, name: string) {
+  const start = new RegExp(`<${name}(?=[\\s/>])`, 'gi');
+  for (let m; (m = start.exec(html)); ) {
+    const end = html.indexOf('>', m.index);
+    if (end < 0) return;
+    if (end - m.index <= MAX_TAG) yield { text: html.slice(m.index, end + 1), end: end + 1 };
+    start.lastIndex = end + 1;
+  }
+}
+function pageTitle(html: string) {
+  for (const { end } of tags(html, 'title')) {
+    const close = html.slice(end, end + MAX_TAG).search(/<\/title>/i);
+    return close < 0 ? undefined : html.slice(end, end + close);
+  }
+}
+
 /** The preview details a page gives about itself (Open Graph and Twitter tags, then its title). */
 export function parsePage(html: string, pageUrl: string): Omit<Embed, 'url' | 'kind'> & { type?: string } {
   const head = html.slice(0, MAX_PAGE_BYTES);
   const meta = new Map<string, string>();
-  for (const tag of head.matchAll(/<meta\b[^>]*>/gi)) {
+  for (const tag of tags(head, 'meta')) {
     const attrs = new Map<string, string>();
-    for (const a of tag[0].matchAll(/([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) attrs.set(a[1].toLowerCase(), a[3] ?? a[4] ?? a[5] ?? '');
+    for (const a of tag.text.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) attrs.set(a[1].toLowerCase(), a[3] ?? a[4] ?? a[5] ?? '');
     const key = (attrs.get('property') ?? attrs.get('name') ?? '').toLowerCase();
     const content = attrs.get('content');
     if (key && content != null && !meta.has(key)) meta.set(key, content);
   }
-  const title = meta.get('og:title') ?? meta.get('twitter:title') ?? /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1];
+  const title = meta.get('og:title') ?? meta.get('twitter:title') ?? pageTitle(head);
   const image = meta.get('og:image:secure_url') ?? meta.get('og:image') ?? meta.get('twitter:image') ?? meta.get('twitter:image:src');
   let imageUrl: string | undefined;
   try {

@@ -124,6 +124,10 @@ test('blocking stops DMs, friend requests and pings', async () => {
   const burrow = (await call('/api/servers', { body: { name: 'Glade' }, token: eve.token })).data;
   await call('/api/join', { body: { inviteCode: burrow.inviteCode }, token: fay.token });
   const dm = (await call('/api/dms', { body: { userId: fay.user.id }, token: eve.token })).data;
+  const old = (await call(`/api/channels/${dm.channels[0].id}/messages`, { body: { content: 'before' }, token: fay.token })).data;
+  const poll = (await call(`/api/channels/${dm.channels[0].id}/polls`, { body: { question: 'Lunch?', options: ['yes', 'no'] }, token: fay.token })).data;
+  const list = (await call(`/api/channels/${dm.channels[0].id}/lists`, { body: { title: 'Bring', items: ['tea'] }, token: fay.token })).data;
+  await call(`/api/messages/${old.id}/reactions`, { body: { emoji: '👍' }, token: fay.token });
   await call('/api/friends', { body: { username: 'fay' }, token: eve.token });
   const blocked = await call('/api/blocks', { body: { userId: fay.user.id }, token: eve.token });
   assert.deepEqual(blocked.data.blockedIds, [fay.user.id]);
@@ -132,6 +136,22 @@ test('blocking stops DMs, friend requests and pings', async () => {
   const dmRoom = dm.channels[0].id;
   assert.equal((await call(`/api/channels/${dmRoom}/messages`, { body: { content: 'hey' }, token: fay.token })).status, 403);
   assert.equal((await call(`/api/channels/${dmRoom}/messages`, { body: { content: 'hey' }, token: eve.token })).status, 403);
+  // Nor by any other way in: new words in an old message, a reaction, a vote or a list item.
+  assert.equal((await call(`/api/messages/${old.id}`, { method: 'PATCH', body: { content: 'you there?' }, token: fay.token })).status, 403);
+  assert.equal((await call(`/api/messages/${old.id}/reactions`, { body: { emoji: '😡' }, token: fay.token })).status, 403);
+  assert.equal((await call(`/api/messages/${poll.id}/vote`, { body: { options: [0] }, token: fay.token })).status, 403);
+  assert.equal((await call(`/api/messages/${list.id}/list`, { body: { text: 'answer me' }, token: fay.token })).status, 403);
+  const watching = listen(eve.token);
+  const typing = listen(fay.token);
+  await Promise.all([watching.ready, typing.ready]);
+  typing.ws.send(JSON.stringify({ type: 'typing', channelId: dmRoom }));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!watching.events.some((e: any) => e.type === 'typing'));
+  watching.ws.close();
+  typing.ws.close();
+  // Taking back what was there still works.
+  assert.equal((await call(`/api/messages/${old.id}/reactions`, { body: { emoji: '👍' }, token: fay.token })).status, 200);
+  assert.equal((await call(`/api/messages/${old.id}`, { method: 'DELETE', token: fay.token })).status, 200);
   // Fay can't send a friend request; it looks like nobody is there.
   assert.equal((await call('/api/friends', { body: { username: 'eve' }, token: fay.token })).status, 404);
   // An @mention from someone you blocked doesn't reach your inbox.
@@ -299,6 +319,10 @@ test('deleting your account', async () => {
   const dm = (await call('/api/dms', { body: { userId: mo.user.id }, token: lee.token })).data;
   await call(`/api/channels/${dm.channels[0].id}/messages`, { body: { content: 'dm kept' }, token: lee.token });
   await call('/api/friends', { body: { username: 'mo' }, token: lee.token });
+  // Chat beside a fire that keeps it.
+  const beside = db.prepare('INSERT INTO fireside_messages (channel_id, user_id, author, content, created_at) VALUES (?, ?, ?, ?, 1)');
+  const fire = other.channels[0].id; // any room will do here: there's no voice in this file
+  beside.run(fire, lee.user.id, 'lee', 'by the fire');
 
   assert.equal((await call('/api/me', { method: 'DELETE', body: { password: 'wrong' }, token: lee.token })).status, 403);
   // Mo is in the burrow Lee hosts, so it has to be handed over first.
@@ -319,6 +343,7 @@ test('deleting your account', async () => {
   assert.ok(!summary.members.some((m: any) => m.id === lee.user.id));
   assert.equal((await call(`/api/channels/${dm.channels[0].id}/messages`, { body: { content: 'hello?' }, token: mo.token })).status, 403);
   assert.equal((await call('/api/friends', { token: mo.token })).data.incoming.length, 0);
+  assert.equal((db.prepare('SELECT author FROM fireside_messages WHERE user_id = ?').get(lee.user.id) as any).author, 'Deleted user');
   // The username is held for 30 days, so nobody new can pose as the person who left.
   const again = await call('/api/register', { body: { username: 'lee', password: 'password1' } });
   assert.equal(again.status, 409);
@@ -328,6 +353,7 @@ test('deleting your account', async () => {
   const ned = await register('ned');
   await call('/api/join', { body: { inviteCode: other.inviteCode }, token: ned.token });
   await call(`/api/channels/${other.channels[0].id}/messages`, { body: { content: 'gone soon' }, token: ned.token });
+  beside.run(fire, ned.user.id, 'ned', 'also gone soon');
   // An unsent message and a calendar feed go with the account too.
   assert.equal((await call(`/api/channels/${other.channels[0].id}/draft`, { body: { content: 'half typed' }, token: ned.token })).status, 200);
   assert.equal((await call('/api/me/calendar', { body: {}, token: ned.token })).status, 200);
@@ -336,6 +362,7 @@ test('deleting your account', async () => {
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM calendar_feeds WHERE user_id = ?').get(ned.user.id).n, 0);
   const after = (await call(`/api/channels/${other.channels[0].id}/messages`, { token: mo.token })).data;
   assert.ok(!after.some((m: any) => m.content === 'gone soon'));
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM fireside_messages WHERE content = 'also gone soon'").get() as any).n, 0);
 });
 
 test('achievements show on profiles: earned ones to others, every one to yourself', async () => {

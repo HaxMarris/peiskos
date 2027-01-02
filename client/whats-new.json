@@ -2,6 +2,14 @@
   "about": "What changed, in words for friends, newest first. Add a line to the top entry as things merge; start a new entry (the next id) after a release. Each release's notes start with the entries it adds, and the app shows people the ones they haven't seen.",
   "entries": [
     {
+      "id": 7,
+      "items": [
+        "The painting at the fire now fills the whole screen there, with the top bar and the call buttons on top of it.",
+        "On iPhone, the gray fade behind the clock and battery is gone.",
+        "Event reminders reach your phone when Peiskos isn't open, 15 minutes before something you said Going or Maybe to."
+      ]
+    },
+    {
       "id": 6,
       "items": [
         "A phone held sideways gives the fire the whole screen, so its buttons fit. Back to chat brings back the hearth's rooms.",

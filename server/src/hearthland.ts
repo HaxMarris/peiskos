@@ -93,6 +93,8 @@ export type HearthlandContext = {
   audit: (serverId: number, actorId: number, action: string, targetId: number | null, detail?: string) => void;
   sendServerUpdate: (serverId: number) => void;
   voice?: VoiceOptions;
+  /** Muted for everyone by a moderator, or timed out. */
+  serverMuted?: (serverId: number, userId: number) => boolean;
   /** A hearth's fires. */
   firesOf?: (serverId: number) => Fire[];
   /** Who sits at which fire. */
@@ -213,7 +215,7 @@ export function hearthland(ctx: HearthlandContext) {
     if (!maps.get(serverId)?.has(user.id)) throw new HttpError(403, 'Open the hearth map first.');
     if (atPrivateFire(serverId, user.id)) throw new HttpError(403, "You're at a private fire.");
     const me = db.prepare('SELECT id, username FROM users WHERE id = ?').get(user.id) as { id: number; username: string };
-    return { url: ctx.voice.url ?? null, token: mapCallToken(ctx.voice, me, mapCallRoom(serverId)), identity: mapCallIdentity(user.id) };
+    return { url: ctx.voice.url ?? null, token: mapCallToken(ctx.voice, me, mapCallRoom(serverId), !ctx.serverMuted?.(serverId, user.id)), identity: mapCallIdentity(user.id) };
   });
 
   route('PUT', '/api/me/look', ({ user, body }) => {
@@ -279,6 +281,13 @@ export function hearthland(ctx: HearthlandContext) {
     /** Sat down at a fire: a private one takes them out of the map call. */
     seated(userId: number, fire: Fire) {
       if (fire.privateFire) stopTalk(fire.serverId, userId, maps.get(fire.serverId)?.get(userId));
+    },
+    /**
+     * A moderator muted them or let them speak again: out of the map call, which their app joins
+     * again by itself with a new pass that says whether they can speak.
+     */
+    rejoinCall(serverId: number, userId: number) {
+      stopTalk(serverId, userId, maps.get(serverId)?.get(userId));
     },
     mapOn,
     layoutOf,

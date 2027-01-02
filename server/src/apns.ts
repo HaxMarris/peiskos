@@ -8,7 +8,7 @@ import { connect, type ClientHttp2Session } from 'node:http2';
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 
 export type ApnsConfig = { key: string; keyId: string; teamId: string; topic: string; host?: string };
-export type ApnsMessage = { title: string; body: string; thread?: string; badge?: number; silent?: boolean; data?: Record<string, unknown> };
+export type ApnsMessage = { title: string; body: string; thread?: string; badge?: number; silent?: boolean; ttl?: number; data?: Record<string, unknown> };
 
 const b64u = (buf: Buffer) => buf.toString('base64url');
 
@@ -71,7 +71,7 @@ export function createApns(config: ApnsConfig) {
           'apns-topic': config.topic,
           'apns-push-type': 'alert',
           'apns-priority': message.silent ? '5' : '10',
-          'apns-expiration': String(Math.floor(Date.now() / 1000) + 24 * 3600),
+          'apns-expiration': String(Math.floor(Date.now() / 1000) + (message.ttl ?? 24 * 3600)),
           'content-type': 'application/json',
         });
       } catch {

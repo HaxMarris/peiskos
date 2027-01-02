@@ -2002,11 +2002,12 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 /* Whatever is falling or floating around the fire. */
 /* Leaves and snow may drift a little above and below the ring, but never past its sides: the ring
    fills the scene's width, so anything wider made the whole window scroll sideways. */
-.season-layer { position: absolute; inset: -4% 0; overflow: hidden; pointer-events: none; border-radius: 40%; }
+.season-layer { position: absolute; inset: -4% 0; container-type: size; overflow: hidden; pointer-events: none; border-radius: 40%; }
 /* A backdrop is a place of its own (under the sea, in space, indoors) with its own weather, so the season's leaves and snow stay out of it. */
 .fire-ring-wrap[data-backdrop] .season-layer { display: none; }
 .season-layer span { position: absolute; left: var(--x); top: -6%; width: calc(7px * var(--s)); height: calc(7px * var(--s)); animation: season-fall var(--d) linear var(--delay) infinite; }
-@keyframes season-fall { from { top: -6%; translate: 0 0; rotate: 0deg; } 50% { translate: 18px 0; } to { top: 104%; translate: -6px 0; rotate: 300deg; } }
+/* Falls by translate, in parts of the layer's height (cqh): moving `top` would lay the page out again on every frame. */
+@keyframes season-fall { from { translate: 0 0; rotate: 0deg; } 50% { translate: 18px 55cqh; } to { translate: -6px 110cqh; rotate: 300deg; } }
 [data-season="winter"] .season-layer span, [data-holiday="yule"] .season-layer span { border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, .8); opacity: .85; }
 [data-season="autumn"] .season-layer span, [data-holiday="halloween"] .season-layer span { width: calc(11px * var(--s)); height: calc(11px * var(--s)); border-radius: 0 80% 0 80%; background: #c8642a; opacity: .9; }
 [data-season="autumn"] .season-layer span:nth-child(3n), [data-holiday="halloween"] .season-layer span:nth-child(3n) { background: #e0a43a; }
@@ -2090,12 +2091,35 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
    whichever theme you use, so names there switch to night colors too. */
 .fire-ring-wrap { position: relative; }
 .fire-ring-wrap > .fire-ring { z-index: 1; }
-.sky-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* The sky fills the whole fire, behind the top bar above the circle and the panels and buttons below it.
+   fitFireScene (campfire.js) sets --head and --foot, how far that is each way, and --bar, the buttons' height. */
+.sky-layer { position: absolute; inset: calc(var(--head, 0px) * -1) 0 calc(var(--foot, 0px) * -1); overflow: hidden; pointer-events: none; }
+.fire-main > :is(.listen-panel, .tape-panel, .game-panel, .fire-chat-bar, .fire-controls) { position: relative; z-index: 1; }
+/* Behind the buttons the scene fades into dusk, so their names read by day and by night. The fade is
+   part of the sky, so seats stay in front of it. */
+.fire-ring-wrap[data-sky] .sky-layer::after { content: ''; position: absolute; z-index: 1; inset: auto 0 0; height: calc(var(--bar, 0px) + 72px); background: linear-gradient(transparent, #140f0c99 72px, #140f0cd1); }
+.fire-main:has(.fire-ring-wrap[data-sky]) .fc { color: #fdf3e0; text-shadow: 0 1px 2px #000c, 0 0 8px #0009; }
+.fire-main:has(.fire-ring-wrap[data-sky]) .fire-btn { box-shadow: 0 2px 10px #0006; }
+.fire-main:has(.fire-ring-wrap[data-sky]) .fire-tray-handle::before { background: #fdf3e0b3; }
+/* The top bar sits on the scene the same way, with its words and buttons on dusk. */
+.fire-ring-wrap[data-sky] .sky-layer::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--head, 0px) + 32px); background: linear-gradient(#140f0cd9, #140f0cad var(--head, 0px), transparent); }
+.fire-main:has(.fire-ring-wrap[data-sky]) .stage-head { position: relative; z-index: 2; border-bottom-color: transparent; --text-strong: #fdf3e0; --text: #fdf3e0; --muted: #f0e2cb; --online: #a9e29c; --accent-soft: #231c17d9; --surface-2: #231c17cc; --hover: #231c17cc; --line: #3a3140; --moss: #ffc27a; --heard-tint: #231c17d9; --heard-ink: #fdf3e0; color: var(--text); text-shadow: 0 1px 2px #000c; }
+/* Its own dark tag on every screen, phones too, where it's otherwise bare. */
+.fire-main:has(.fire-ring-wrap[data-sky]) .fire-lock { background: #231c17d9; padding: 2px 8px; border-radius: var(--radius-pill); text-shadow: none; }
+/* A phone's open tray is a plain sheet, so its words keep the theme's colours. */
+@media (max-width: 760px) {
+  .fire-main:has(.fire-ring-wrap[data-sky]) .fire-controls.open .fc { text-shadow: none; color: var(--muted); }
+  .fire-main:has(.fire-ring-wrap[data-sky]) .fire-controls.open .fire-extras .fc { color: var(--text-strong); }
+  .fire-main:has(.fire-ring-wrap[data-sky]) .fire-controls.open .fire-btn { box-shadow: none; }
+  .fire-main:has(.fire-ring-wrap[data-sky]) .fire-controls.open .fire-tray-handle::before { background: var(--line); }
+}
 .fire-ring-wrap[data-sky] {
   --camp: #10121c; --text-strong: #fbf4ec; --text: #eadfd3; --muted: #b3a493; --surface: #241c17; --surface-2: #2e241d; --line: #3a3140;
   --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 20px rgba(0, 0, 0, .3); --focus: #ffd86b;
+}
+.fire-ring-wrap[data-sky] .sky-layer {
   background:
-    radial-gradient(ellipse 55% 45% at 50% 62%, color-mix(in srgb, var(--ember) 24%, transparent), transparent 72%),
+    radial-gradient(ellipse 55% 45% at 50% calc((100% - var(--foot, 0px)) * .62), color-mix(in srgb, var(--ember) 24%, transparent), transparent 72%),
     linear-gradient(#0b1020, #161a2e 55%, #2a1d1c);
 }
 .sky-layer .star { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%; background: #fff8e8; box-shadow: 0 0 4px rgba(255, 248, 232, .7); animation: twinkle var(--d) ease-in-out var(--delay) infinite; }
@@ -2121,6 +2145,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .bd-stage { position: absolute; overflow: hidden; }
 .bd-sky, .bd-pic, .bd-warm, .bd-parts { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bd-sky { isolation: isolate; }
+.bd-under { position: absolute; transform: scaleY(-1); }
 .bd-pic { transition: opacity 1.5s; }
 /* The glow of sunrise and sunset, over the painting's upper half. */
 .bd-warm { background: linear-gradient(180deg, #c8506a 0%, #ff8a4a 34%, #b8583a 60%, #5a3040 100%); mix-blend-mode: soft-light; }
@@ -2190,7 +2215,9 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 @keyframes seat-float-still { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Poking the fire: the flames jump and the glow swells, with a spray of embers. */
-.fire-ring.poked .fire-flames { transform-box: fill-box; transform-origin: 50% 100%; animation: fire-poke 1.4s cubic-bezier(.3, 1.6, .5, 1); }
+/* The flames grow from the logs: a fixed point in the drawing, since their own box takes in the whole
+   sprite strip and slides with each frame. The group inside holds their size, or this origin would shift it. */
+.fire-ring.poked .fire-flames { transform-box: view-box; transform-origin: 100px 196px; animation: fire-poke 1.4s cubic-bezier(.3, 1.6, .5, 1); }
 .fire-ring.poked .fire-core { animation: fire-poke-glow 1.4s ease-out; }
 .fire-ring.poked .fire-glow { animation: glow-poke 1.6s ease-out; }
 @keyframes fire-poke { 0% { scale: 1; } 18% { scale: 1.3 1.5; } 100% { scale: 1; } }

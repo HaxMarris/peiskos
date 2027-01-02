@@ -3,13 +3,13 @@
 // to be one browsers play (mp4.ts) and turned away otherwise. What's playing is only kept in memory,
 // like listening together; the movies themselves stay on disk until nobody has watched them for a while.
 import { randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { appendFile, mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { AppOptions, Channel, Handler, User } from './app.ts';
 import type { Db } from './db.ts';
-import { HttpError, type Json, send } from './http.ts';
+import { HttpError, type Json, send, sendFile } from './http.ts';
+import { every } from './timers.ts';
 import { CONVERT, inspectMp4, Mp4Problem } from './mp4.ts';
 import { withoutBidi } from './text.ts';
 
@@ -262,9 +262,9 @@ export function theater(ctx: TheaterContext) {
     if (u && u.userId === user.id) dropIncoming(u);
     return { ok: true };
   });
-  setInterval(() => {
+  every(5 * 60_000, 'clear out movie uploads that stopped', () => {
     for (const u of incoming.values()) if (u.lastAt > 0 && Date.now() - u.lastAt > IDLE_MS) dropIncoming(u);
-  }, 5 * 60_000).unref();
+  });
 
   // Movie links are unguessable (128 random bits), so the player can load them without a login,
   // a piece at a time (so it starts at once, and skipping ahead doesn't download the rest).
@@ -277,23 +277,8 @@ export function theater(ctx: TheaterContext) {
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': 'private, max-age=31536000, immutable',
-      'accept-ranges': 'bytes',
     };
-    const range = String(req.headers.range ?? '').match(/^bytes=(\d*)-(\d*)$/);
-    if (range && (range[1] || range[2])) {
-      const start = range[1] ? Number(range[1]) : Math.max(0, m.size - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), m.size - 1) : m.size - 1;
-      if (start >= m.size || start > end) {
-        res.writeHead(416, { 'content-range': `bytes */${m.size}` });
-        return res.end();
-      }
-      res.writeHead(206, { ...headers, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${m.size}` });
-      if (req.method === 'HEAD') return res.end();
-      return void createReadStream(moviePath(id), { start, end }).pipe(res);
-    }
-    res.writeHead(200, { ...headers, 'content-length': m.size });
-    if (req.method === 'HEAD') return res.end();
-    createReadStream(moviePath(id)).pipe(res);
+    sendFile(req, res, moviePath(id), m.size, headers);
   };
 
   // Movies nobody has put on for a while leave the shelf, so the disk doesn't fill with old ones.
@@ -313,7 +298,7 @@ export function theater(ctx: TheaterContext) {
       }
     }
   };
-  if (opts.uploadDir) setInterval(() => void sweep(), 3600_000).unref();
+  if (opts.uploadDir) every(3600_000, 'clear out old movies', sweep);
 
   return {
     handle,

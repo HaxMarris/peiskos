@@ -166,6 +166,23 @@ test('scheduled messages send themselves', async () => {
   sock.ws.close();
 });
 
+test("a scheduled message that can't be sent is kept as a draft, unless there is one already", async () => {
+  const [max, sam] = await people('max', 'sam');
+  const { room } = await burrow(max, sam);
+  const fail = async (content: string) => {
+    await call(`/api/channels/${room}/scheduled`, { body: { content, sendAt: Date.now() + 60_000 }, token: sam.token });
+    db.prepare('UPDATE scheduled_messages SET send_at = 1 WHERE content = ?').run(content);
+    checkClock();
+  };
+  const draft = async () => (await call('/api/drafts', { token: sam.token })).data.map((d: any) => d.content);
+  await call(`/api/channels/${room}`, { method: 'PATCH', body: { announce: true }, token: max.token });
+  await fail('see you at eight');
+  assert.deepEqual((await call('/api/me/scheduled', { token: sam.token })).data, []);
+  assert.deepEqual(await draft(), ['see you at eight']);
+  await fail('bring snacks');
+  assert.deepEqual(await draft(), ['see you at eight']);
+});
+
 test('forwarding copies the message and its files', async () => {
   const [max, sam] = await people('max', 'sam');
   const { room } = await burrow(max, sam);

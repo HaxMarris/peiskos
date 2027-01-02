@@ -70,7 +70,7 @@ test('a browser that has the file already gets a 304, until the file changes', a
   assert.equal(again.status, 304);
   assert.equal(again.body.length, 0);
 
-  writeFileSync(join(dir, 'app.js'), script + '// new version\n');
+  writeFileSync(join(dir, 'app.js'), script + 'console.log("new version");\n');
   const changed = await get('/app.js', { 'if-none-match': first.headers.etag });
   assert.equal(changed.status, 200);
   assert.match(changed.body.toString(), /new version/);
@@ -205,4 +205,12 @@ test('JSON answers are compressed when they are big enough to be worth it', asyn
   const small = await get('/api/config', { 'accept-encoding': 'gzip, deflate, br' });
   assert.equal(small.headers['content-encoding'], undefined);
   assert.ok(JSON.parse(small.body.toString()));
+});
+
+test("the app's own files are sent without their comments, line for line, and other people's whole", async () => {
+  const code = "// why\nconst a = 1; // kept\n  /** two\n   * lines */\nconst url = 'https://x';\n/* x */ const b = 2;\n";
+  writeFileSync(join(dir, 'notes.js'), code);
+  writeFileSync(join(dir, 'vendor', 'lib.js'), code);
+  assert.equal((await get('/notes.js')).body.toString(), "\nconst a = 1; // kept\n\n\nconst url = 'https://x';\n/* x */ const b = 2;\n");
+  assert.equal((await get('/vendor/lib.js')).body.toString(), code);
 });
