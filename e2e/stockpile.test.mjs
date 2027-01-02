@@ -135,14 +135,15 @@ test('Stockpile: a whole round by the rules, then a three-player round that peop
   // Back to the lobby, and a second round with all three.
   await maya.game().locator('#btnAgain').click();
   await sees(ines.game().locator('#lobbyPlayers'), /Maya\s*host\s*Theo\s*Ines\s*you/);
+  // Thirty cards each: with five, a lucky hand can empty a stockpile in one turn, before anyone leaves.
+  await maya.game().locator('#stockSelect').selectOption('30');
   await maya.game().locator('#btnStart').click();
   await sees(ines.game().locator('#turnBanner'), /turn/i);
   assert.equal((await table(ines)).others.length, 2);
-  assert.equal((await table(ines)).stockLeft, '5 in your stockpile');
+  assert.equal((await table(ines)).stockLeft, '30 in your stockpile');
 
-  // A turn or two in, Theo leaves: the round carries on without him. With only five cards in each
-  // stockpile someone can win within four turns, so stop early, before anyone is close.
-  await playOn(seats, (views, turn) => turn >= 2 || views.some((v) => parseInt(v.stockLeft, 10) <= 3));
+  // A turn or two in, Theo leaves: the round carries on without him.
+  await playOn(seats, (views, turn) => turn >= 2);
   await leaveGame(theo);
   await sees(maya.game().locator('#logLine'), 'Theo left');
   await until(async () => (await table(ines)).others.length === 1, 'Theo gone from the table');
