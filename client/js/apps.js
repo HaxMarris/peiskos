@@ -749,6 +749,23 @@ function openAppPushAlert() {
   if (open) jumpTo(open.channelId, open.messageId);
 }
 
+// ---------------------------------------------------------------- sliders under a finger
+//
+// A swipe up or down that starts on a slider scrolls (style.css), but the slider has already jumped
+// to the finger by then. Put it back.
+
+let slid = null;
+document.addEventListener('pointerdown', (e) => {
+  slid = e.pointerType === 'touch' && e.target.matches?.('input[type="range"]') ? { input: e.target, was: e.target.value } : null;
+}, true);
+document.addEventListener('pointercancel', () => {
+  const s = slid;
+  slid = null;
+  if (!s || s.input.value === s.was) return;
+  s.input.value = s.was;
+  for (const type of ['input', 'change']) s.input.dispatchEvent(new Event(type, { bubbles: true }));
+}, true);
+
 // ---------------------------------------------------------------- swipes on phones
 //
 // Swipe a message to the right to reply to it. Swipe in from the left edge of a room to go back
@@ -775,6 +792,8 @@ document.addEventListener('touchstart', (e) => {
   // A second finger ends the swipe. Its touchend comes with the swipe already gone, so the room
   // would otherwise stay pushed aside with the rooms showing down its edge.
   if (!isPhone() || e.touches.length !== 1) return dropSwipe();
+  // A slider is dragged sideways too.
+  if (e.target.closest?.('input[type="range"], .stream-audio')) return dropSwipe();
   const t = e.touches[0];
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');
