@@ -98,11 +98,11 @@ async function openEmojiPanel(anchor, onPick) {
   panel.innerHTML = '<input type="search" placeholder="Find an emoji" autocomplete="off" /><div class="emoji-tabs"></div><div class="emoji-scroll">' + placeholder('grid', 40) + '</div>';
   panel.anchor = anchor;
   document.body.append(panel);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   if (isPhone()) { panel.style.left = '8px'; panel.style.right = '8px'; panel.style.width = 'auto'; }
-  else panel.style.left = Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, r.right - panel.offsetWidth)) + 'px';
+  else panel.style.left = Math.max(8, Math.min(pageWidth() - panel.offsetWidth - 8, r.right - panel.offsetWidth)) + 'px';
   const h = panel.offsetHeight;
-  panel.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : Math.min(window.innerHeight - h - 8, r.bottom + 8)) + 'px';
+  panel.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : Math.min(pageHeight() - h - 8, r.bottom + 8)) + 'px';
   anchor.setAttribute?.('aria-expanded', 'true');
   setTimeout(() => document.addEventListener('mousedown', outsideEmojiPanel), 0);
   const search = panel.querySelector('input');

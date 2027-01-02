@@ -515,7 +515,7 @@ if (isPhoneApp) $('meta[name=viewport]').content = `width=device-width, initial-
 if (phonePlatform === 'ios') {
   const root = document.documentElement;
   const keyboard = (height) => {
-    root.style.setProperty('--kb', `${height}px`);
+    root.style.setProperty('--kb', `${height / (window.uiZoom?.page ?? 1)}px`);
     root.classList.toggle('kb-open', height > 0);
   };
   addEventListener('keyboardWillShow', (e) => keyboard(Math.max(0, Math.round(e.keyboardHeight) || 0)));

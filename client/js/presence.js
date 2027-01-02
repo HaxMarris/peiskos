@@ -710,9 +710,9 @@ function openBoard(anchor) {
 
 /** Puts a pop-up next to what opened it, inside the window. */
 function placePop(pop, anchor) {
-  const r = anchor.getBoundingClientRect();
-  pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
-  const below = r.bottom + 6 + pop.offsetHeight < window.innerHeight - 8;
+  const r = boxOf(anchor);
+  pop.style.left = `${Math.max(8, Math.min(r.left, pageWidth() - pop.offsetWidth - 8))}px`;
+  const below = r.bottom + 6 + pop.offsetHeight < pageHeight() - 8;
   pop.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - pop.offsetHeight - 6)}px`;
 }
 

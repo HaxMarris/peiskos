@@ -84,11 +84,11 @@ function fireEventPlace(ring, box = ring.querySelector('.fire-event')) {
 
   // The banner hangs above the back row's names: when the circle is full, the string goes up.
   const banner = box.querySelector('.fire-event-banner');
-  const rr = ring.getBoundingClientRect();
+  const rr = boxOf(ring);
   const tops = [...ring.querySelectorAll('.seat[data-row="back"] :is(.seat-name, .seat-status)')]
-    .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top - rr.top);
+    .map(boxOf).filter((r) => r.height).map((r) => r.top - rr.top);
   const roof = tops.length ? Math.min(...tops) - 6 : g - 120;
-  const bh = banner.getBoundingClientRect().height;
+  const bh = boxOf(banner).height;
   let sag = phone ? 46 : 64;
   let top = phone ? 70 : 60;
   if (roof - bh - top < sag) {

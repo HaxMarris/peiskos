@@ -72,7 +72,26 @@
     const size = Number(d.textSize) || 100;
     // The desktop app zooms the whole window itself, which is sharper; browsers use CSS zoom.
     if (window.burrowDesktop?.setZoom) window.burrowDesktop.setZoom(size / 100);
-    else root.style.zoom = size === 100 ? '' : String(size / 100);
+    else {
+      root.style.zoom = size === 100 ? '' : String(size / 100);
+      measureZoom(root, size / 100);
+    }
+  }
+  // Zoom also enlarges vw and vh, and leaves a pop-up's position and the window's size in different
+  // pixels, and browsers don't all do it alike. So measure it: --zoom is what style.css divides
+  // viewport units by, and uiZoom is what core.js divides an element's box and the window's size by.
+  function measureZoom(root, zoom) {
+    window.uiZoom = { box: 1, page: zoom };
+    root.style.removeProperty('--zoom');
+    if (zoom === 1) return;
+    const probe = document.createElement('i');
+    const wide = (w) => { probe.style.cssText = `position:fixed;visibility:hidden;width:${w}`; return probe.getBoundingClientRect().width; };
+    root.append(probe);
+    const px = wide('100px'), vw = wide('100vw');
+    probe.remove();
+    if (!px || !vw) return;
+    window.uiZoom.box = px / 100;
+    root.style.setProperty('--zoom', ((vw / px) * 100 * zoom / innerWidth).toFixed(4));
   }
   window.applyDisplay = applyDisplay;
 

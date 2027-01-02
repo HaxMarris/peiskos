@@ -17,6 +17,14 @@ for (const [name, fn] of Object.entries({
 let gatheredNote = null; // the "friends are at the fire" notice, while it's up
 let gamePop = null; // { kind, win, doc, ... } while one is out
 const $ = (sel) => document.querySelector(sel) ?? gamePop?.doc.querySelector(sel) ?? null;
+// With a larger text size (theme.js zooms the page) an element's box and the window's size come in
+// other pixels than style.left and offsetWidth. Anything placed by hand goes through these three.
+const pageWidth = () => innerWidth / (window.uiZoom?.page ?? 1);
+const pageHeight = () => innerHeight / (window.uiZoom?.page ?? 1);
+function boxOf(el) {
+  const r = el.getBoundingClientRect(), z = window.uiZoom?.box ?? 1;
+  return { left: r.left / z, right: r.right / z, top: r.top / z, bottom: r.bottom / z, width: (r.right - r.left) / z, height: (r.bottom - r.top) / z };
+}
 const docListeners = [];
 function onDocs(type, fn, options) {
   docListeners.push([type, fn, options]);

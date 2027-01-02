@@ -436,10 +436,10 @@ function openMenu(anchor, items) {
     menu.append(b);
   }
   document.body.append(menu);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = menu.offsetWidth, h = menu.offsetHeight;
-  menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
-  menu.style.top = (r.bottom + 6 + h < window.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  menu.style.left = Math.max(8, Math.min(pageWidth() - w - 8, r.right - w)) + 'px';
+  menu.style.top = (r.bottom + 6 + h < pageHeight() - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
   menu.querySelector('button')?.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener('mousedown', outsideMenu), 0);
 }

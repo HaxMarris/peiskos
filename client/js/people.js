@@ -1096,9 +1096,9 @@ function openEmojiPicker(anchor, m) {
   all.onclick = () => { closeEmojiPicker(); openEmojiPanel(anchor, (text) => toggleReaction(m, text)); };
   picker.append(all);
   document.body.append(picker);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = picker.offsetWidth, h = picker.offsetHeight;
-  picker.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+  picker.style.left = Math.max(8, Math.min(pageWidth() - w - 8, r.right - w)) + 'px';
   picker.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : r.bottom + 6) + 'px';
   setTimeout(() => document.addEventListener('mousedown', outsidePicker), 0);
 }

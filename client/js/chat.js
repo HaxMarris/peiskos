@@ -371,7 +371,7 @@ function startEdit(m, contentEl, value = emojiToNames(m.content), focus = true) 
   ta.value = value;
   editing = { id: m.id, ta };
   // Grows with what's in it (a long message wraps onto many lines), up to half the window.
-  const fit = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight + 4, Math.max(120, innerHeight * 0.5))}px`; };
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight + 4, Math.max(120, pageHeight() * 0.5))}px`; };
   ta.rows = 1;
   ta.addEventListener('input', fit);
   const hint = document.createElement('div');

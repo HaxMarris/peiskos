@@ -201,8 +201,8 @@ function placeSwitcher() {
   const sw = $('#switcher');
   if (sw.classList.contains('hidden')) return;
   if (isPhone()) { sw.style.left = sw.style.top = ''; return; }
-  const r = sw.anchor.getBoundingClientRect();
-  sw.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - sw.offsetWidth - 8))}px`;
+  const r = boxOf(sw.anchor);
+  sw.style.left = `${Math.max(8, Math.min(r.left, pageWidth() - sw.offsetWidth - 8))}px`;
   sw.style.top = `${r.bottom + 8}px`;
 }
 

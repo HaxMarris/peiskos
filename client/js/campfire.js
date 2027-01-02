@@ -383,9 +383,9 @@ function showPeek(anchor, id) {
   peek.dataset.id = id;
   document.body.append(peek);
   fillPeek(peek, id);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = 260;
-  peek.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  peek.style.left = `${Math.max(8, Math.min(pageWidth() - w - 8, r.left + r.width / 2 - w / 2))}px`;
   const above = r.top - peek.offsetHeight - 8;
   peek.style.top = `${above > 8 ? above : r.bottom + 8}px`;
 }
@@ -1358,9 +1358,9 @@ function openVolume(anchor, userId, name, s = null, c = null) {
     pop.append(gift);
   }
   document.body.append(pop);
-  const r = anchor.getBoundingClientRect();
-  pop.style.left = `${Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)}px`;
-  pop.style.top = `${Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8)}px`;
+  const r = boxOf(anchor);
+  pop.style.left = `${Math.min(r.left, pageWidth() - pop.offsetWidth - 8)}px`;
+  pop.style.top = `${Math.min(r.bottom + 6, pageHeight() - pop.offsetHeight - 8)}px`;
   const apply = (value) => {
     $('#volume-range').value = value;
     $('#volume-value').textContent = `${value}%`;

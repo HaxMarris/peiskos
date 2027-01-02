@@ -261,7 +261,7 @@ function toggleMeMenu(anchor) {
   menu.classList.remove('hidden');
   anchor.setAttribute('aria-expanded', 'true');
   if (!isPhone()) {
-    const r = anchor.getBoundingClientRect();
+    const r = boxOf(anchor);
     menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
     menu.style.top = `${r.bottom + 8}px`;
   } else menu.style.left = menu.style.top = '';
@@ -757,11 +757,11 @@ function showHoverCard(anchor, userId) {
   card.append(top, actions);
   document.body.append(card);
   // Beside what you pointed at, kept on screen.
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = card.offsetWidth, h = card.offsetHeight;
-  const left = r.right + 8 + w < innerWidth ? r.right + 8 : Math.max(8, r.left - w - 8);
+  const left = r.right + 8 + w < pageWidth() ? r.right + 8 : Math.max(8, r.left - w - 8);
   card.style.left = `${left}px`;
-  card.style.top = `${Math.min(Math.max(8, r.top - 8), innerHeight - h - 8)}px`;
+  card.style.top = `${Math.min(Math.max(8, r.top - 8), pageHeight() - h - 8)}px`;
   card.onmouseleave = (e) => { if (!anchor.contains(e.relatedTarget)) closeHoverCard(); };
 }
 document.addEventListener('mouseover', (e) => {
