@@ -4,6 +4,7 @@
 // voice.ts is what talks to LiveKit; app.ts keeps the seats themselves (setVoice).
 import type { Db } from './db.ts';
 import { HttpError, readLimited, send } from './http.ts';
+import { every } from './timers.ts';
 import { closeRoom, openRooms, readWebhook, removeFromRoom, roomIdentities, type VoiceOptions } from './voice.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { WebSocket } from 'ws';
@@ -175,8 +176,7 @@ export function firesInLiveKit(ctx: FiresContext) {
     }
     await Promise.all([...ids].map((id) => checkFire(id)));
   };
-  const fireSweepTimer = setInterval(sweepFires, 60_000);
-  fireSweepTimer.unref();
+  const fireSweepTimer = every(60_000, 'match the fires with LiveKit', sweepFires);
   const LIVEKIT_EVENTS = new Set(['room_started', 'room_finished', 'participant_joined', 'participant_left', 'participant_connection_aborted']);
   const handleLiveKitWebhook = async (req: IncomingMessage, res: ServerResponse) => {
     if (!opts.voice) throw new HttpError(404, 'Not found');

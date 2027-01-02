@@ -4,6 +4,7 @@
 import { randomInt } from 'node:crypto';
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
+import { every } from './timers.ts';
 
 const HOUR = 3600_000;
 
@@ -65,10 +66,10 @@ export function voiceTimeTracker(db: Db) {
     const r = db.prepare('INSERT INTO voice_time (user_id, server_id, channel_id, started_at, ended_at) VALUES (?, ?, ?, ?, ?)').run(userId, serverId, channelId, t, t);
     open.set(userId, Number(r.lastInsertRowid));
   };
-  setInterval(() => {
+  every(60_000, 'save time spent at the fires', () => {
     const t = Date.now();
     for (const id of open.values()) db.prepare('UPDATE voice_time SET ended_at = ? WHERE id = ?').run(t, id);
-  }, 60_000).unref();
+  });
   return { start, stop };
 }
 

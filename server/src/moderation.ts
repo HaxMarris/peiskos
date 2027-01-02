@@ -2,6 +2,7 @@
 // delete, the word filter, reports, and how big an upload each role may send.
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
+import { safely } from './timers.ts';
 import { fallbackContact } from './legal.ts';
 import { looksLikeEmail, sendMail } from './mail.ts';
 import { setCanSpeak, type VoiceOptions } from './voice.ts';
@@ -33,6 +34,8 @@ export interface ModerationContext {
   threadChanged: (thread: Channel) => void;
   visibleMessage: (user: User, id: number) => { channel: Channel; authorId: number; };
   visibleRoom: (id: number, userId: number) => Channel;
+  /** Whether they can speak in the hearth changed: the map call lets them back in with that (hearthland.ts). */
+  rejoinMapCall: (serverId: number, userId: number) => void;
   voiceStateEvent: (channelId: number) => { type: string; channelId: number; userIds: number[]; muted: number[]; deafened: number[]; serverMuted: number[]; speaking: number[]; };
 }
 
@@ -85,8 +88,9 @@ export function moderation(ctx: ModerationContext) {
     const hours = Math.round(minutes / 60);
     return hours < 48 ? `${hours} more hour${hours === 1 ? '' : 's'}` : `${Math.round(hours / 24)} more days`;
   };
-  /** Tells LiveKit whether someone at a fire can speak, after a timeout starts or ends. */
+  /** Tells LiveKit whether someone at a fire can speak, after a mute or a timeout starts or ends. */
   const voiceRightsChanged = (serverId: number, userId: number) => {
+    ctx.rejoinMapCall(serverId, userId);
     const channel = channelById(liveFire(userId) ?? -1);
     if (channel?.serverId !== serverId) return;
     tellLiveKit(`change whether user ${userId} can speak`, (v) => setCanSpeak(v, `room-${channel.id}`, String(userId), !serverMuted(serverId, userId)));
@@ -97,12 +101,12 @@ export function moderation(ctx: ModerationContext) {
     clearTimeout(timeoutTimers.get(key));
     timeoutTimers.delete(key);
     if (until <= now()) return;
-    const t = setTimeout(() => {
+    const t = setTimeout(safely('end a timeout', () => {
       timeoutTimers.delete(key);
       if (timeoutUntil(serverId, userId) > now()) return;
       voiceRightsChanged(serverId, userId);
       sendServerUpdate(serverId);
-    }, Math.min(until - now() + 500, 2 ** 31 - 1));
+    }), Math.min(until - now() + 500, 2 ** 31 - 1));
     t.unref();
     timeoutTimers.set(key, t);
   };
@@ -375,6 +379,6 @@ export function moderation(ctx: ModerationContext) {
 
   return {
     moderationSummary, isBurrow, filterCheck, fileReport, audit, cleanUploadMb, roleName, timeoutLeft,
-    uploadLimitFor, openAdminReports, BURROW_FIELDS, cleanWordFilter,
+    uploadLimitFor, openAdminReports, BURROW_FIELDS, cleanWordFilter, voiceRightsChanged,
   };
 }
