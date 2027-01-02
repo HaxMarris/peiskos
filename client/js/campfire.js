@@ -422,7 +422,8 @@ function toggleDrawing(t) {
 }
 /** Where the picture sits inside a tile (the video keeps its shape, so there can be bars around it). */
 function videoBox(t) {
-  const r = t.el.getBoundingClientRect();
+  // The drawing layer covers the video, which on a phone stops short of the tile (the volume strip).
+  const r = (t.draw?.clientHeight ? t.draw : t.el).getBoundingClientRect();
   const vw = t.media?.videoWidth, vh = t.media?.videoHeight;
   if (!vw || !vh) return { x: 0, y: 0, w: r.width, h: r.height, r };
   const scale = Math.min(r.width / vw, r.height / vh);
@@ -500,7 +501,7 @@ function paintStrokes(t) {
   if (!canvas) return;
   const list = strokes.get(t.id) ?? [];
   const dpr = devicePixelRatio || 1;
-  const w = Math.round(t.el.clientWidth * dpr), h = Math.round(t.el.clientHeight * dpr);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
