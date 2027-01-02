@@ -533,15 +533,24 @@ function haptic(style = 'LIGHT') {
 // opening the app never flashes a blank screen.
 if (isPhoneApp) {
   const hex = (color) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = color; return c.fillStyle; };
+  // On an iPhone the fire's painting reaches under the clock, dimmed, so the clock is light there.
+  const sceneOnTop = () => phonePlatform === 'ios' && matchMedia('(max-width: 760px)').matches
+    && !!$('.fire-ring-wrap[data-sky]')?.clientHeight && !$('.fire-space').classList.contains('chat-open');
   const syncStatusBar = () => {
     const theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    native('StatusBar', 'setStyle', { style: theme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
+    native('StatusBar', 'setStyle', { style: theme === 'dark' || sceneOnTop() ? 'DARK' : 'LIGHT' }).catch(() => {});
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     if (phonePlatform === 'android' && bg) native('StatusBar', 'setBackgroundColor', { color: hex(bg) }).catch(() => {});
   };
   syncStatusBar();
   new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncStatusBar);
+  if (phonePlatform === 'ios') {
+    // The fire showing or going changes its size; its fireside chat and its sky are attributes.
+    new ResizeObserver(syncStatusBar).observe($('.fire-ring-wrap'));
+    new MutationObserver(syncStatusBar).observe($('.fire-space'), { subtree: true, attributeFilter: ['data-sky'], attributes: true });
+    new MutationObserver(syncStatusBar).observe($('.fire-space'), { attributeFilter: ['class'] });
+  }
   const hideSplash = () => requestAnimationFrame(() => native('SplashScreen', 'hide', { fadeOutDuration: 250 }).catch(() => {}));
   if (document.readyState === 'complete') hideSplash();
   else window.addEventListener('load', hideSplash, { once: true });
@@ -794,6 +803,23 @@ function openAppPushAlert() {
   if (open) jumpTo(open.channelId, open.messageId);
 }
 
+// ---------------------------------------------------------------- sliders under a finger
+//
+// A swipe up or down that starts on a slider scrolls (style.css), but the slider has already jumped
+// to the finger by then. Put it back.
+
+let slid = null;
+document.addEventListener('pointerdown', (e) => {
+  slid = e.pointerType === 'touch' && e.target.matches?.('input[type="range"]') ? { input: e.target, was: e.target.value } : null;
+}, true);
+document.addEventListener('pointercancel', () => {
+  const s = slid;
+  slid = null;
+  if (!s || s.input.value === s.was) return;
+  s.input.value = s.was;
+  for (const type of ['input', 'change']) s.input.dispatchEvent(new Event(type, { bubbles: true }));
+}, true);
+
 // ---------------------------------------------------------------- swipes on phones
 //
 // Swipe a message to the right to reply to it. Swipe in from the left edge of a room to go back
@@ -821,6 +847,8 @@ document.addEventListener('touchstart', (e) => {
   // A second finger ends the swipe. Its touchend comes with the swipe already gone, so the room
   // would otherwise stay pushed aside with the rooms showing down its edge.
   if (!isPhone() || e.touches.length !== 1) return dropSwipe();
+  // A slider is dragged sideways too.
+  if (e.target.closest?.('input[type="range"], .stream-audio')) return dropSwipe();
   const t = e.touches[0];
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');

@@ -13,6 +13,7 @@ export interface ReadingContext {
   messageChanged: (id: number, channel: Channel) => Json | undefined;
   messagesByIds: (ids: number[]) => Json[];
   now: () => number;
+  once: <T>(what: string, work: () => T) => T;
   route: (method: string, path: string, handler: Handler, auth?: boolean) => number;
   sendPresence: (userId: number) => void;
   sendServerUpdate: (serverId: number) => void;
@@ -28,7 +29,7 @@ export interface ReadingContext {
 
 export function readState(ctx: ReadingContext) {
   const {
-    can, db, isBurrow, isGroupDm, meJson, messageChanged, messagesByIds, now, route, sendPresence,
+    can, db, isBurrow, isGroupDm, meJson, messageChanged, messagesByIds, now, once, route, sendPresence,
     sendServerUpdate, sendTo, serverKind, updateMyPresence, updateProfile, userById, userChanged,
     visibleMessage, visibleRoom,
   } = ctx;
@@ -43,22 +44,38 @@ export function readState(ctx: ReadingContext) {
       | undefined;
     if (row) return row.last_read_id;
     // A room you've never opened: what was said before you joined counts as read.
+    const before = once(`joined:${serverId}:${userId}`, () => newestWhenJoined(serverId, userId));
+    return (db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE channel_id = ? AND id <= ?').get(channelId, before) as { id: number }).id;
+  };
+  /**
+   * The newest message anywhere when someone joined a hearth. Ids go up with time, so that marks the
+   * spot in every room. (Looking for it in the room itself read everything said there since.)
+   */
+  const newestWhenJoined = (serverId: number, userId: number) => {
     const joined = (db.prepare('SELECT joined_at FROM members WHERE server_id = ? AND user_id = ?').get(serverId, userId) as { joined_at: number } | undefined)?.joined_at ?? 0;
-    return (db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE channel_id = ? AND created_at < ?').get(channelId, joined) as { id: number }).id;
+    return (db.prepare('SELECT id FROM messages WHERE created_at < ? ORDER BY created_at DESC, id DESC LIMIT 1').get(joined) as { id: number } | undefined)?.id ?? 0;
   };
 
   /** Where someone stopped reading a room, how many messages came after, and how many of those are for them. */
   const readInfo = (channelId: number, serverId: number, userId: number) => {
     const lastReadId = lastReadOf(userId, channelId, serverId);
-    const count = (sql: string, ...args: (number | string)[]) =>
-      (db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages m WHERE m.channel_id = ? AND m.id > ? AND m.author_id != ? ${sql} LIMIT ${UNREAD_CAP})`)
-        .get(channelId, lastReadId, userId, ...args) as { n: number }).n;
-    const unread = count('');
+    const newest = once(`newest:${channelId}`, () => (db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE channel_id = ?').get(channelId) as { id: number }).id);
+    if (newest <= lastReadId) return { lastReadId, unread: 0, mentions: 0 };
+    const { unread, first } = db.prepare(
+      `SELECT COUNT(*) AS unread, MIN(id) AS first FROM (SELECT id FROM messages WHERE channel_id = ? AND id > ? AND author_id != ? ORDER BY id LIMIT ${UNREAD_CAP})`,
+    ).get(channelId, lastReadId, userId) as { unread: number; first: number | null };
     if (!unread) return { lastReadId, unread, mentions: 0 };
-    const dm = serverKind(serverId) === 'dm';
     // In a DM everything is for you; elsewhere it's @mentions (your name, @everyone, your roles) and replies to you.
-    const mentions = dm ? unread : count('AND EXISTS (SELECT 1 FROM mentions x WHERE x.message_id = m.id AND x.user_id = ?)', userId);
-    return { lastReadId, unread, mentions };
+    if (serverKind(serverId) === 'dm') return { lastReadId, unread, mentions: unread };
+    // With a few unread, look at each. With a long way to catch up, go through the person's own
+    // mentions since instead, which are far fewer than the room's messages (CROSS JOIN keeps that order).
+    const mentions = (unread < UNREAD_CAP
+      ? db.prepare(`SELECT COUNT(*) AS n FROM messages m WHERE m.channel_id = ? AND m.id >= ? AND m.author_id != ?
+                    AND EXISTS (SELECT 1 FROM mentions x WHERE x.message_id = m.id AND x.user_id = ?)`).get(channelId, first, userId, userId)
+      : db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM mentions x CROSS JOIN messages m ON m.id = x.message_id
+                    WHERE x.user_id = ? AND x.message_id >= ? AND m.channel_id = ? AND m.author_id != x.user_id LIMIT ${UNREAD_CAP})`).get(userId, first, channelId)
+    ) as { n: number };
+    return { lastReadId, unread, mentions: mentions.n };
   };
 
   const readReceiptsOn = (userId: number) =>

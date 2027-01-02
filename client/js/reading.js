@@ -1004,6 +1004,8 @@ function roleMentionRe() {
 
 function formatContent(text) {
   if (!text) return '';
+  // These two mark the pieces kept aside below, so a message can't be allowed to hold its own.
+  text = text.replace(/[\u0000\u0001]/g, '');
   const keep = [];
   const stash = (html) => `\u0000${keep.push(html) - 1}\u0001`;
   const link = (u) => stash(`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);

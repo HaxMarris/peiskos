@@ -27,6 +27,7 @@ export interface LoginContext {
   filePath: (id: string) => string;
   /** Their voice off every clip at the fire (tapes.ts). */
   forgetVoice: (userId: number) => Promise<unknown>;
+  forgetFireside: (userId: number, deleteThem: boolean) => void;
   friendsOf: (userId: number) => { friends: { status: string; custom: { text: string; emoji: string; until: number | null; } | null; activity: { name: string; since: number; } | null; online: boolean; id: number; username: string; displayName: string | null; avatar: string | null; }[]; incoming: { status: string; custom: { text: string; emoji: string; until: number | null; } | null; activity: { name: string; since: number; } | null; online: boolean; id: number; username: string; displayName: string | null; avatar: string | null; }[]; outgoing: { status: string; custom: { text: string; emoji: string; until: number | null; } | null; activity: { name: string; since: number; } | null; online: boolean; id: number; username: string; displayName: string | null; avatar: string | null; }[]; blocked: User[]; };
   hashCode: (code: string) => string;
   holdName: (name: string, userId: number) => void;
@@ -360,7 +361,7 @@ export function login(ctx: LoginContext) {
     await confirmIdentity(user, body);
     const busy = busyHearths(user.id);
     if (busy.length)
-      throw new HttpError(409, `Hand over or delete ${busy.map((s) => s.name).join(', ')} first: you're the host${busy.length > 1 ? ' of those burrows' : ''}.`);
+      throw new HttpError(409, `Hand over or delete ${busy.map((s) => s.name).join(', ')} first: you're the host${busy.length > 1 ? ' of those hearths' : ''}.`);
     deleteAccount(user, body.deleteMessages === true);
     return { ok: true };
   });
@@ -399,6 +400,7 @@ export function login(ctx: LoginContext) {
         if (channel) broadcastToChannel(channel, { type: 'messages_purged', channelId: id, userId: user.id });
       }
     }
+    ctx.forgetFireside(user.id, deleteMessages);
     // Out of every burrow and group. One-to-one conversations stay, so the other person keeps theirs.
     for (const p of places) {
       if (p.kind === 'burrow') removeMember(p.id, user.id);
@@ -418,7 +420,7 @@ export function login(ctx: LoginContext) {
     for (const serverId of new Set(sealed.map((c) => c.serverId))) sendServerUpdate(serverId);
     // Holiday gifts they left or had waiting (gifts.ts).
     db.prepare('DELETE FROM gifts WHERE from_id = ? OR to_id = ?').run(user.id, user.id);
-    for (const table of ['friends_a', 'friends_b', 'blocks', 'blocks_by', 'passkeys', 'push_subs', 'scheduled_messages', 'saved_messages', 'drafts', 'calendar_feeds', 'lanterns']) {
+    for (const table of ['friends_a', 'friends_b', 'blocks', 'blocks_by', 'passkeys', 'push_subs', 'scheduled_messages', 'saved_messages', 'drafts', 'calendar_feeds', 'lanterns', 'around_tonight']) {
       const [t, col] =
         table === 'friends_a' ? ['friends', 'user_a'] : table === 'friends_b' ? ['friends', 'user_b'] : table === 'blocks_by' ? ['blocks', 'blocked_id'] : [table, 'user_id'];
       try { db.prepare(`DELETE FROM ${t} WHERE ${col} = ?`).run(user.id); } catch { /* a table this server doesn't have */ }
@@ -426,7 +428,8 @@ export function login(ctx: LoginContext) {
     db.prepare(
       `UPDATE users SET username = ?, display_name = 'Deleted user', password_hash = '!', avatar = NULL, banner = NULL, bio = '', accent = NULL, birthday = NULL, fire_item = NULL, look = NULL,
          email = NULL, email_verified = 0, email_code = NULL, reset_code = NULL, reset_link = NULL, totp_secret = NULL, totp_pending = NULL,
-         recovery_codes = '[]', status_text = NULL, status_emoji = NULL, deleted_at = ? WHERE id = ?`,
+         recovery_codes = '[]', status_text = NULL, status_emoji = NULL, status_until = NULL,
+         quiet_start = NULL, quiet_end = NULL, time_zone = NULL, deleted_at = ? WHERE id = ?`,
     ).run(`deleted-${user.id}-${randomBytes(4).toString('hex')}`, now(), user.id);
     holdName(user.username, -1);
     for (const p of places) if (p.kind === 'dm' && p.dm_key) sendServerUpdate(p.id);

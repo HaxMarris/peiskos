@@ -398,6 +398,7 @@ which also reaches the off-site copies:
 ```sh
 docker compose exec burrow node --no-warnings server/src/restore.ts             # lists them
 docker compose exec burrow node --no-warnings server/src/restore.ts 2026-10-05  # picks one
+docker compose exec burrow node --no-warnings server/src/restore.ts before-update  # just before the last update that changed the database
 docker compose restart burrow                                                   # finishes it
 ```
 

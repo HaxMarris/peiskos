@@ -422,7 +422,8 @@ function toggleDrawing(t) {
 }
 /** Where the picture sits inside a tile (the video keeps its shape, so there can be bars around it). */
 function videoBox(t) {
-  const r = t.el.getBoundingClientRect();
+  // The drawing layer covers the video, which on a phone stops short of the tile (the volume strip).
+  const r = (t.draw?.clientHeight ? t.draw : t.el).getBoundingClientRect();
   const vw = t.media?.videoWidth, vh = t.media?.videoHeight;
   if (!vw || !vh) return { x: 0, y: 0, w: r.width, h: r.height, r };
   const scale = Math.min(r.width / vw, r.height / vh);
@@ -500,7 +501,7 @@ function paintStrokes(t) {
   if (!canvas) return;
   const list = strokes.get(t.id) ?? [];
   const dpr = devicePixelRatio || 1;
-  const w = Math.round(t.el.clientWidth * dpr), h = Math.round(t.el.clientHeight * dpr);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
@@ -775,6 +776,23 @@ function anchorSeats(ring) {
     const face = el.querySelector('.seat-face-wrap, .seat-face');
     el.style.setProperty('--above', `${face ? face.offsetTop : 0}px`);
   });
+}
+
+/** How far the sky reaches above and below the circle, to fill the fire, and how much of that the buttons take. */
+function fitFireScene() {
+  const main = $('.fire-main'), wrap = $('.fire-ring-wrap'), controls = main.querySelector('.fire-controls');
+  if (!wrap.clientHeight) return;
+  const all = main.getBoundingClientRect(), circle = wrap.getBoundingClientRect();
+  wrap.style.setProperty('--head', `${Math.max(0, Math.round(circle.top - all.top))}px`);
+  wrap.style.setProperty('--foot', `${Math.max(0, Math.round(all.bottom - circle.bottom))}px`);
+  wrap.style.setProperty('--bar', `${controls?.offsetHeight ?? 0}px`);
+  backdropFit();
+}
+{
+  // The top bar, a panel or the phone's tray changing height takes it from the circle, so these two are enough.
+  const around = new ResizeObserver(fitFireScene);
+  around.observe($('.fire-ring-wrap'));
+  around.observe($('.fire-controls'));
 }
 
 // The window or the chat beside the fire changed size: the circle is sized again and everyone moves with it.

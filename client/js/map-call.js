@@ -46,7 +46,11 @@ function mapCallTick() {
   const want = mapCallWanted();
   const mc = state.mapCall;
   if (!want) { if (mc) stopMapCall(); return; }
-  if (!mc || mc.serverId !== hl.serverId) { startMapCall(hl.serverId); return; }
+  if (!mc || mc.serverId !== hl.serverId) {
+    // Only someone the server has on the map can join, so not while it's out of reach.
+    if (state.ws?.readyState === WebSocket.OPEN) startMapCall(hl.serverId);
+    return;
+  }
   if (!mc.connected) return;
   syncMapMic(mc);
   mapCallMix(mc);
@@ -99,8 +103,9 @@ async function syncMapMic(mc) {
   const LK = window.LivekitClient;
   const fireTrack = state.voice?.room?.localParticipant.getTrackPublication(LK.Track.Source.Microphone)?.track;
   // At a fire with no mic there (it wouldn't open, or a moderator muted you): send nothing here
-  // either, or the map would hear you while you show as muted.
-  const source = fireTrack ? (fireTrack.processor?.processedTrack ?? fireTrack.mediaStreamTrack) : state.voice ? null : 'own';
+  // either, or the map would hear you while you show as muted. Walking while muted for everyone or
+  // timed out, you only listen.
+  const source = state.servers.get(mc.serverId)?.serverMuted ? null : fireTrack ? (fireTrack.processor?.processedTrack ?? fireTrack.mediaStreamTrack) : state.voice ? null : 'own';
   if (source === null ? !mc.mic : mc.micSource === source && mc.mic) return;
   if (source && source === mc.micFailed && performance.now() < mc.micRetryAt) return;
   mc.micBusy = true;

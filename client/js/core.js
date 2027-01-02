@@ -1219,7 +1219,7 @@ function handleEvent(ev) {
       renderScheduledNote();
       break;
     case 'scheduled_failed':
-      toast(`A scheduled message couldn't be sent: ${ev.error}`, { timeout: 0 });
+      toast(`A scheduled message couldn't be sent: ${ev.error}`, { timeout: 0, action: 'Copy its text', onAction: () => copied(ev.content) });
       break;
     case 'fire_gathered':
       // Friends sat down at a fire you're not at.

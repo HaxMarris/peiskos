@@ -10,6 +10,13 @@ class PeiskosBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VoiceCallPlugin())
         bridge?.registerPluginInstance(SharePlugin())
+        // Built for iOS 26 and up, iOS fades the edges of anything that scrolls into the web view's
+        // background colour, which is cream: a gray haze behind the clock in the dark theme and over
+        // the fire's painting. The page keeps clear of the clock and home bar itself.
+        if #available(iOS 26.0, *) {
+            bridge?.webView?.scrollView.topEdgeEffect.isHidden = true
+            bridge?.webView?.scrollView.bottomEdgeEffect.isHidden = true
+        }
     }
 
     // iOS slows a page down once it's off screen, so with Peiskos in the background or the phone

@@ -214,9 +214,10 @@ function openCapsuleList(serverId, { channelId, fireId } = {}) {
         return b;
       };
       if (capsuleReady(c) && atFire) button(fire ? 'Open it for everyone here' : 'Open it', 'btn', async (e) => {
-        e.currentTarget.disabled = true;
+        const b = e.currentTarget; // gone from the event once anything has been waited for
+        b.disabled = true;
         try { await api(`/api/capsules/${c.id}/open`, { method: 'POST', body: {} }); if (!fire) closeModal(); }
-        catch (err) { alertError(err); e.currentTarget.disabled = false; }
+        catch (err) { alertError(err); b.disabled = false; }
       });
       else if (capsuleReady(c) && state.voiceEnabled) button(`Join ${fire.name}`, 'btn', () => { closeModal(); joinVoice(fire.id); });
       if (!capsuleReady(c) && canDropCapsule(s, c)) button('Throw away', 'btn secondary danger', async () => {
