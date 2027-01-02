@@ -399,3 +399,33 @@ test('on a phone: Return starts a new line, and the browser\'s Back goes back in
   await until(() => page.evaluate(() => $('#app').dataset.view === 'rooms'), 'the rooms');
   noErrors(seats);
 });
+
+test('a message that arrives while the room is still loading stays', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya', 'Theo']);
+  const made = await call(server.base, `/api/servers/${hearth.id}/channels`, { token: hearth.people[0].token, body: { name: 'photos', kind: 'text' } });
+  const other = made.channels.find((c) => c.name === 'photos').id;
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await openApp(server.base, hearth.people[0]);
+  seats.push(maya);
+  const { page } = maya;
+  await openRoom(maya, hearth.id, 'general');
+  // The room's messages are fetched, but the answer is held back until a new one has come in.
+  let fetched, release;
+  const held = new Promise((done) => { fetched = done; });
+  const go = new Promise((done) => { release = done; });
+  await page.route(`**/api/channels/${other}/messages?*`, async (route) => {
+    const response = await route.fetch();
+    fetched();
+    await go;
+    await route.fulfill({ response });
+  });
+  await page.evaluate((id) => { window.opened = selectChannel(id); }, other);
+  await held;
+  await call(server.base, `/api/channels/${other}/messages`, { token: hearth.people[1].token, body: { content: 'Just in time' } });
+  await until(() => line(maya, 'Just in time').count(), 'the message');
+  release();
+  await page.evaluate(() => window.opened);
+  assert.equal(await line(maya, 'Just in time').count(), 1);
+  noErrors(seats);
+});
