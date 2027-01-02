@@ -100,7 +100,7 @@ function leaveVoiceIfGone() {
 }
 
 function roomSettingsButton(c) {
-  const b = iconButton('', 'Room settings', (e) => { e.stopPropagation(); openRoomSettings(c); });
+  const b = iconButton('', `Settings for ${c.name}`, (e) => { e.stopPropagation(); openRoomSettings(c); });
   b.classList.add('room-gear');
   b.innerHTML = GEAR_ICON;
   return b;
@@ -255,7 +255,7 @@ function openRoles(serverId) {
     <ul class="role-list">${s.roles.map((r, i) => {
       const mine = r.position > myRank;
       return `<li>
-        ${roleDot(r.color)}<span class="role-name" style="color:${escapeHtml(r.color)}">${escapeHtml(r.name)}</span>
+        ${roleDot(r.color)}<span class="role-name named" style="--name:${escapeHtml(r.color)}">${escapeHtml(r.name)}</span>
         <span class="small muted">${counts(r)} ${counts(r) === 1 ? 'person' : 'people'}</span>
         <span class="spacer"></span>
         ${mine ? `<button class="icon-btn" data-move="up" data-id="${r.id}" title="Move up" ${i === 0 || s.roles[i - 1].position <= myRank ? 'disabled' : ''}>▲</button>

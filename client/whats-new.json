@@ -2,6 +2,15 @@
   "about": "What changed, in words for friends, newest first. Add a line to the top entry as things merge; start a new entry (the next id) after a release. Each release's notes start with the entries it adds, and the app shows people the ones they haven't seen.",
   "entries": [
     {
+      "id": 7,
+      "items": [
+        "Larger text sizes (Your account › Settings) fit the screen: dialogs, menus and the phone's tabs no longer run off the edge.",
+        "On phones, Home keeps the top bar and the tabs. Today lists what's on today, and tomorrow's events are under Coming up.",
+        "Menus work with the arrow keys, and Escape puts you back where you were. On a computer, right-click a message for its menu.",
+        "Text in every theme color has enough contrast to read."
+      ]
+    },
+    {
       "id": 6,
       "items": [
         "All nine fire backgrounds are repainted, by day and by night. The fire, the seats, the card table and the login page match them, and names at the fire sit on dark tags so they're easy to read.",

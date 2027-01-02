@@ -1038,7 +1038,7 @@ function formatContent(text) {
       return pre + stash(p ? `<span class="mention" title="@${u}">@${escapeHtml(nameOfPerson(p))}</span>` : `<span class="mention">@${u}</span>`);
     });
   const escaped = escapeHtml(text)
-    .replace(/```(?:([\w+#.-]{1,20})\n|\n)?([\s\S]*?)```/g, (_, lang, code) => stash(`<pre><code>${highlight(code.replace(/\n$/, ''), lang)}</code></pre>`))
+    .replace(/```(?:([\w+#.-]{1,20})\n|\n)?([\s\S]*?)```/g, (_, lang, code) => stash(`<pre tabindex="0"><code>${highlight(code.replace(/\n$/, ''), lang)}</code></pre>`))
     .replace(/`([^`\n]+)`/g, (_, code) => stash(`<code>${code}</code>`));
   const lines = escaped.split('\n');
   const out = []; // [html, isBlock]

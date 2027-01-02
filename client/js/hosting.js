@@ -210,8 +210,8 @@ function adminSignups(pane) {
     <p class="small muted">For someone who isn't joining a hearth yet. Each link is for one person (or a few), and stops working once it's used or runs out. Anyone in a hearth can also invite people to it, which signs them up too.</p>
     <form id="signup-new" class="signup-new">
       <input id="signup-note" maxlength="60" placeholder="Who it's for (only you see this)" />
-      <select id="signup-uses"><option value="1">1 person</option><option value="5">5 people</option><option value="20">20 people</option></select>
-      <select id="signup-days"><option value="7">for a week</option><option value="1">for a day</option><option value="30">for a month</option><option value="">forever</option></select>
+      <select id="signup-uses" aria-label="How many people can use it"><option value="1">1 person</option><option value="5">5 people</option><option value="20">20 people</option></select>
+      <select id="signup-days" aria-label="How long it works"><option value="7">for a week</option><option value="1">for a day</option><option value="30">for a month</option><option value="">forever</option></select>
       <button type="submit" class="btn">Make a link</button>
     </form>
     <ul class="signup-links">${s.links.map(linkRow).join('') || `<li>${emptyNote('No links yet')}</li>`}</ul>`;
@@ -454,7 +454,7 @@ async function openBots(serverId) {
     <ul class="bot-list" id="webhook-list"></ul>
     <form id="webhook-new" class="bot-new">
       <input id="webhook-name" maxlength="32" placeholder="Name, e.g. GitHub" required />
-      <select id="webhook-room">${s.channels.filter((c) => c.kind === 'text' && !c.archived).map((c) => `<option value="${c.id}" ${c.id === state.channelId ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('')}</select>
+      <select id="webhook-room" aria-label="Room it posts in">${s.channels.filter((c) => c.kind === 'text' && !c.archived).map((c) => `<option value="${c.id}" ${c.id === state.channelId ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('')}</select>
       <button type="submit" class="btn">Add webhook</button>
     </form>
     <h3>Bots</h3>

@@ -1093,9 +1093,9 @@ button.seat-face { cursor: pointer; }
 .att-spoiler { position: relative; border-radius: var(--radius-md); overflow: hidden; max-width: 100%; }
 .att-spoiler:not(.shown) > :first-child { filter: blur(28px); pointer-events: none; }
 .spoiler-cover { position: absolute; inset: 0; border: 0; background: rgba(0, 0, 0, .25); color: #fff; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
-.tok-k { color: #7a5aa6; font-weight: 700; }
-.tok-s { color: #3f7d4a; }
-.tok-n { color: #b0527a; }
+.tok-k { color: #70509c; font-weight: 700; }
+.tok-s { color: #33703f; }
+.tok-n { color: #a04369; }
 .tok-c { color: var(--muted); font-style: italic; }
 :root[data-theme="dark"] .tok-k { color: #c3a6ea; } :root[data-theme="dark"] .tok-s { color: #9fd49a; } :root[data-theme="dark"] .tok-n { color: #f0a0c0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tok-k { color: #c3a6ea; } :root:not([data-theme="light"]) .tok-s { color: #9fd49a; } :root:not([data-theme="light"]) .tok-n { color: #f0a0c0; } }
@@ -2223,6 +2223,7 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 .decor-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border: 2px solid transparent; border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
 .decor-pick:hover:not(:disabled) { border-color: var(--line); }
 .decor-pick.chosen { border-color: var(--accent); background: var(--accent-soft); }
+.decor-pick.chosen .muted { color: var(--text); }
 .decor-pick:disabled { cursor: default; opacity: .55; }
 .decor-pick.premium .decor-art svg { filter: drop-shadow(0 0 3px rgba(255, 207, 90, .75)); }
 .decor-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; }
@@ -2487,6 +2488,7 @@ html.ios-app .toasts { margin-bottom: var(--kb, 0px); }
 #channel-list li.dm.unread .dm-preview { color: var(--text); font-weight: 700; }
 .dm-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .dm-time { font-size: 12px; font-weight: 600; color: var(--muted); }
+#channel-list li.dm.active :is(.dm-preview, .dm-time) { color: var(--text); }
 #channel-list li.dm.unread .dm-time { color: var(--accent-text); }
 #channel-list li.dm .dm-side .ping-count { margin-left: 0; }
 #channel-list li.dm .dm-close { margin-left: -4px; }

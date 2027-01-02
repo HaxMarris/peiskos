@@ -484,7 +484,7 @@ function openEditBurrow(serverId) {
     </div>` : ''}
     ${host && others.length ? `<h3>Hand the hearth over</h3>
     <p class="small muted">Someone else becomes the host and can do everything. You stay in the hearth with your roles.</p>
-    <div class="transfer-row"><select id="transfer-to">${others.map((m) => `<option value="${m.id}">${escapeHtml(nameOfPerson(m))}</option>`).join('')}</select>
+    <div class="transfer-row"><select id="transfer-to" aria-label="New host">${others.map((m) => `<option value="${m.id}">${escapeHtml(nameOfPerson(m))}</option>`).join('')}</select>
       <button type="button" class="btn danger" id="transfer-go">Hand over</button></div>` : ''}`);
   const done = (updated) => { handleEvent({ type: 'server_updated', server: updated }); };
   $('#burrow-form').onsubmit = async (e) => {
