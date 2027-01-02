@@ -5,7 +5,7 @@ import { endLiveStreams, openDb } from './db.ts';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createApp, type RestartState } from './app.ts';
-import { finishRestore, scheduleBackups } from './backup.ts';
+import { copyBeforeUpdate, finishRestore, scheduleBackups } from './backup.ts';
 import { s3FromEnv } from './s3.ts';
 import { parseCertList } from './app-links.ts';
 
@@ -28,10 +28,16 @@ const dbFile = process.env.DB_FILE ?? resolve(here, '../data/chat.db');
 const replaced = finishRestore(dbFile);
 if (replaced) console.log(`Restored a backup. The database it replaced is kept as ${replaced}.`);
 
-const db = openDb(dbFile);
-endLiveStreams(db);
 const backupDir = process.env.BACKUP_DIR ?? join(dirname(dbFile), 'backups');
 const backupKeep = Number(process.env.BACKUP_KEEP ?? 7);
+if (backupKeep > 0) {
+  try {
+    const copy = copyBeforeUpdate(dbFile, backupDir);
+    if (copy) console.log(`This update changes the database. A copy from before it: ${copy}`);
+  } catch (err) { console.error("Couldn't copy the database before updating it:", (err as Error).message); }
+}
+const db = openDb(dbFile);
+endLiveStreams(db);
 const uploadDir = process.env.UPLOAD_DIR ?? join(dirname(dbFile), 'uploads');
 const offsite = s3FromEnv();
 if (backupKeep > 0) scheduleBackups(db, backupDir, backupKeep, offsite ? { cfg: offsite, uploadDir } : undefined);

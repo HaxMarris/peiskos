@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb } from '../src/db.ts';
-import { backupNow, sentOffsite } from '../src/backup.ts';
+import { backupNow, beforeUpdateCopy, copyBeforeUpdate, sentOffsite } from '../src/backup.ts';
 
 test('daily backups are readable copies and only the newest are kept', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'burrow-backup-'));
@@ -83,4 +83,48 @@ test('off-site copies are cleared out once old, or a month after the file is del
   } finally {
     s3.close();
   }
+});
+
+test("backing up again keeps today's copy until the new one is whole", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'peiskos-backup-'));
+  const db = openDb(':memory:');
+  const day = new Date(Date.UTC(2026, 9, 1));
+  const file = await backupNow(db, dir, 3, day);
+  // A folder in the way makes the new copy fail.
+  mkdirSync(join(dir, 'burrow-2026-10-01.db.part-journal'));
+  await assert.rejects(backupNow(db, dir, 3, day, true));
+  rmdirSync(join(dir, 'burrow-2026-10-01.db.part-journal'));
+  assert.deepEqual(readdirSync(dir), ['burrow-2026-10-01.db']);
+  db.prepare("INSERT INTO users (username, password_hash, created_at) VALUES ('max', 'x', 0)").run();
+  await backupNow(db, dir, 3, day, true);
+  const copy = new DatabaseSync(file, { readOnly: true });
+  assert.ok(copy.prepare("SELECT 1 FROM users WHERE username = 'max'").get());
+  copy.close();
+  db.close();
+});
+
+test('an update that changes the database copies it first', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'peiskos-update-'));
+  const backups = join(dir, 'backups');
+  const dbFile = join(dir, 'chat.db');
+  assert.equal(copyBeforeUpdate(dbFile, backups), null); // a first start has nothing to copy
+  const db = openDb(dbFile);
+  db.prepare("INSERT INTO users (username, password_hash, created_at) VALUES ('max', 'x', 0)").run();
+  const { user_version: steps } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+  db.close();
+  assert.equal(copyBeforeUpdate(dbFile, backups), null); // nothing in this update changes it
+  const file = copyBeforeUpdate(dbFile, backups, steps + 1)!;
+  assert.equal(file, beforeUpdateCopy(backups));
+  const copy = new DatabaseSync(file, { readOnly: true });
+  assert.ok(copy.prepare("SELECT 1 FROM users WHERE username = 'max'").get());
+  assert.equal((copy.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, steps);
+  copy.close();
+  // It goes with the daily ones once it's older than they're kept.
+  const again = openDb(dbFile);
+  await backupNow(again, backups, 3);
+  assert.ok(beforeUpdateCopy(backups));
+  utimesSync(file, 0, 0);
+  await backupNow(again, backups, 3);
+  assert.equal(beforeUpdateCopy(backups), null);
+  again.close();
 });

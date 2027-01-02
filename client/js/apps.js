@@ -533,15 +533,24 @@ function haptic(style = 'LIGHT') {
 // opening the app never flashes a blank screen.
 if (isPhoneApp) {
   const hex = (color) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = color; return c.fillStyle; };
+  // On an iPhone the fire's painting reaches under the clock, dimmed, so the clock is light there.
+  const sceneOnTop = () => phonePlatform === 'ios' && matchMedia('(max-width: 760px)').matches
+    && !!$('.fire-ring-wrap[data-sky]')?.clientHeight && !$('.fire-space').classList.contains('chat-open');
   const syncStatusBar = () => {
     const theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    native('StatusBar', 'setStyle', { style: theme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
+    native('StatusBar', 'setStyle', { style: theme === 'dark' || sceneOnTop() ? 'DARK' : 'LIGHT' }).catch(() => {});
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     if (phonePlatform === 'android' && bg) native('StatusBar', 'setBackgroundColor', { color: hex(bg) }).catch(() => {});
   };
   syncStatusBar();
   new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncStatusBar);
+  if (phonePlatform === 'ios') {
+    // The fire showing or going changes its size; its fireside chat and its sky are attributes.
+    new ResizeObserver(syncStatusBar).observe($('.fire-ring-wrap'));
+    new MutationObserver(syncStatusBar).observe($('.fire-space'), { subtree: true, attributeFilter: ['data-sky'], attributes: true });
+    new MutationObserver(syncStatusBar).observe($('.fire-space'), { attributeFilter: ['class'] });
+  }
   const hideSplash = () => requestAnimationFrame(() => native('SplashScreen', 'hide', { fadeOutDuration: 250 }).catch(() => {}));
   if (document.readyState === 'complete') hideSplash();
   else window.addEventListener('load', hideSplash, { once: true });

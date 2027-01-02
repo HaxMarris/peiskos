@@ -2,6 +2,8 @@
 //
 //   docker compose exec burrow node --no-warnings server/src/restore.ts            lists the backups
 //   docker compose exec burrow node --no-warnings server/src/restore.ts 2026-10-09 restores that day's
+//   docker compose exec burrow node --no-warnings server/src/restore.ts before-update restores the copy
+//                                                  made just before the last update that changed the database
 //   docker compose restart burrow                                                  finishes it
 //
 // The backup is picked up the next time Peiskos starts; the database it replaces is kept next to
@@ -10,7 +12,7 @@
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
-import { localBackups, offsiteBackups, queueRestore } from './backup.ts';
+import { beforeUpdateCopy, localBackups, offsiteBackups, queueRestore } from './backup.ts';
 import { getFile, listFiles, s3FromEnv } from './s3.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,7 +21,8 @@ const backupDir = process.env.BACKUP_DIR ?? join(dirname(dbFile), 'backups');
 const uploadDir = process.env.UPLOAD_DIR ?? join(dirname(dbFile), 'uploads');
 const cfg = s3FromEnv();
 const args = process.argv.slice(2);
-const day = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
+const day = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a) || a === 'before-update');
+const beforeUpdate = beforeUpdateCopy(backupDir);
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 
 const local = localBackups(backupDir);
@@ -28,6 +31,7 @@ const remote = cfg ? await offsiteBackups(cfg).catch((err) => { console.log(`Cou
 if (!day) {
   console.log(local.length ? 'Backups on this machine:' : 'No backups on this machine yet.');
   for (const b of local) console.log(`  ${b.name.slice(7, 17)}  ${mb(b.size)}`);
+  if (beforeUpdate) console.log(`  before-update  ${mb(statSync(beforeUpdate).size)}  (${new Date(statSync(beforeUpdate).mtimeMs).toISOString().slice(0, 16).replace('T', ' ')} UTC, just before an update)`);
   if (cfg) {
     console.log(remote.length ? '\nOff-site backups:' : '\nNo off-site backups yet.');
     for (const b of remote) console.log(`  ${b.name.slice(10, 20)}  ${mb(b.size)}`);
@@ -37,7 +41,7 @@ if (!day) {
 }
 
 const name = `burrow-${day}.db`;
-let source = local.find((b) => b.name === name) ? join(backupDir, name) : null;
+let source = day === 'before-update' ? beforeUpdate : local.find((b) => b.name === name) ? join(backupDir, name) : null;
 if (!source && remote.some((b) => b.name === `db/${name}`)) {
   mkdirSync(backupDir, { recursive: true });
   source = join(backupDir, `offsite-${name}`);
@@ -45,7 +49,7 @@ if (!source && remote.some((b) => b.name === `db/${name}`)) {
   await getFile(cfg!, `db/${name}`, source);
 }
 if (!source) {
-  console.log(`There's no backup from ${day}. Run this without a date to see the ones there are.`);
+  console.log(`There's no ${day} backup. Run this without a date to see the ones there are.`);
   process.exit(1);
 }
 
@@ -68,4 +72,4 @@ if (args.includes('--uploads')) {
 queueRestore(dbFile, source);
 // The downloaded copy has been queued (copied), so it doesn't stay in backups/ for good.
 if (source.endsWith(`offsite-${name}`)) rmSync(source, { force: true });
-console.log(`Ready: Peiskos goes back to ${day} the next time it starts. Restart it now with:\n\n  docker compose restart burrow\n`);
+console.log(`Ready: Peiskos goes back to ${day === 'before-update' ? 'how it was before the update' : day} the next time it starts. Restart it now with:\n\n  docker compose restart burrow\n`);

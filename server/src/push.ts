@@ -58,9 +58,9 @@ export function vapidHeader(endpoint: string, keys: VapidKeys, subject: string) 
 
 /**
  * Sends one push. Resolves to 'sent', 'gone' (the device unsubscribed: forget it) or 'failed'.
- * Pushes wait at the push service for up to a day if the device is off.
+ * Pushes wait at the push service for up to a day (`ttl`, in seconds) if the device is off.
  */
-export async function sendPush(sub: PushSubscription, message: unknown, keys: VapidKeys, subject: string, urgency: 'high' | 'normal' = 'high') {
+export async function sendPush(sub: PushSubscription, message: unknown, keys: VapidKeys, subject: string, urgency: 'high' | 'normal' = 'high', ttl = 24 * 3600) {
   try {
     const res = await fetch(sub.endpoint, {
       method: 'POST',
@@ -68,7 +68,7 @@ export async function sendPush(sub: PushSubscription, message: unknown, keys: Va
         authorization: vapidHeader(sub.endpoint, keys, subject),
         'content-encoding': 'aes128gcm',
         'content-type': 'application/octet-stream',
-        ttl: String(24 * 3600),
+        ttl: String(ttl),
         urgency,
       },
       body: encryptPayload(sub, Buffer.from(JSON.stringify(message))),

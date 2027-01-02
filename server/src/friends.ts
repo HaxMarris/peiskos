@@ -64,6 +64,10 @@ export function friendships(ctx: FriendsContext) {
     if ((db.prepare('SELECT deleted_at FROM users WHERE id = ?').get(other) as { deleted_at: number | null } | undefined)?.deleted_at)
       throw new HttpError(403, 'This account was deleted');
   };
+  /** The same, for what an app sends without being asked (that someone's typing): no error, it just stops. */
+  const dmOpen = (serverId: number, userId: number) => {
+    try { dmBlockCheck(serverId, userId); return true; } catch { return false; }
+  };
 
   const personJson = (id: number) => {
     const u = userById(id)!;
@@ -153,6 +157,6 @@ export function friendships(ctx: FriendsContext) {
   });
 
   return {
-    dmBlockCheck, areFriends, blockedEitherWay, blocked, friendIds, blockedBy, pendingIds, friendState, friendsOf,
+    dmBlockCheck, dmOpen, areFriends, blockedEitherWay, blocked, friendIds, blockedBy, pendingIds, friendState, friendsOf,
   };
 }

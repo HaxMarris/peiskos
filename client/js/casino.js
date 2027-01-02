@@ -107,6 +107,7 @@ const sendCasino = (channelId) => state.ws?.readyState === WebSocket.OPEN && sta
 function casinoReconnected() {
   if (casino.channelId !== null && state.voice?.channelId === casino.channelId) sendCasino(casino.channelId);
   if (casino.data) loadCasino(true);
+  refreshTourneys();
 }
 
 async function loadCasino(fresh = false) {

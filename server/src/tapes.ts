@@ -8,7 +8,7 @@
 // transcript knows who said what) and mixes a clip from it with ffmpeg.
 // (In the code and database a time clips are on at a fire is a "tape".)
 import { randomBytes } from 'node:crypto';
-import { createReadStream, openAsBlob } from 'node:fs';
+import { openAsBlob } from 'node:fs';
 import { appendFile, mkdir, readdir, rename, stat, statfs, unlink } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { setPriority } from 'node:os';
@@ -16,7 +16,8 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Channel, Handler, User } from './app.ts';
 import type { Db } from './db.ts';
-import { bearer, HttpError, type Json, readLimited, send } from './http.ts';
+import { bearer, HttpError, type Json, readLimited, send, sendFile } from './http.ts';
+import { every } from './timers.ts';
 
 export interface TapeOptions {
   /** Longest a tape runs before it stops by itself (default 3 hours). */
@@ -470,20 +471,8 @@ export function fireTapes(ctx: TapesContext) {
       'content-type': 'audio/mp4',
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': 'private, max-age=31536000, immutable',
-      'accept-ranges': 'bytes',
     };
-    const range = String(req.headers.range ?? '').match(/^bytes=(\d*)-(\d*)$/);
-    if (range && (range[1] || range[2])) {
-      const start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), info.size - 1) : info.size - 1;
-      if (start >= info.size || start > end) return void res.writeHead(416, { 'content-range': `bytes */${info.size}` }).end();
-      res.writeHead(206, { ...headers, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${info.size}` });
-      if (req.method === 'HEAD') return void res.end();
-      return void createReadStream(fileOf(name), { start, end }).pipe(res);
-    }
-    res.writeHead(200, { ...headers, 'content-length': info.size });
-    if (req.method === 'HEAD') return void res.end();
-    createReadStream(fileOf(name)).pipe(res);
+    sendFile(req, res, fileOf(name), info.size, headers);
   };
 
   /** The tapes' own requests that aren't JSON. True when it was one of them. */
@@ -709,11 +698,10 @@ export function fireTapes(ctx: TapesContext) {
       transcribing = false;
     }
   };
-  const transcribeTimer = setInterval(async () => {
+  const transcribeTimer = every(5 * 60_000, 'write out what was said in a clip', async () => {
     // One after another while it's night and there's more waiting.
     while (await transcribeNext()) { /* next */ }
-  }, 5 * 60_000);
-  transcribeTimer.unref();
+  });
 
   // ---- clearing out
   /** Files nothing points to any more go. */
@@ -728,8 +716,7 @@ export function fireTapes(ctx: TapesContext) {
       if (info && Date.now() - info.mtimeMs > 3600_000) remove(name);
     }
   };
-  const sweepTimer = setInterval(() => void sweep().catch(() => {}), 3600_000);
-  sweepTimer.unref();
+  const sweepTimer = every(3600_000, 'clear out old clip files', sweep);
 
   // Peiskos stopped while fires were taped: those tapes end where they got to.
   for (const t of db.prepare("SELECT id FROM tapes WHERE state IN ('taping', 'mixing')").all() as { id: number }[]) {

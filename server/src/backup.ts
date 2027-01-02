@@ -1,6 +1,7 @@
-import { backup, type DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readdirSync, rmSync, existsSync, statSync, readFileSync, writeFileSync, renameSync, copyFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { MIGRATIONS } from './db.ts';
 import { putFile, listFiles, deleteFile, type S3Config } from './s3.ts';
 
 const NAME = /^burrow-(\d{4}-\d{2}-\d{2})\.db$/;
@@ -20,19 +21,58 @@ export function backupNow(db: DatabaseSync, dir: string, keep: number, today = n
 async function backupOnce(db: DatabaseSync, dir: string, keep: number, today: Date, force: boolean) {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `burrow-${today.toISOString().slice(0, 10)}.db`);
-  if (force) rmSync(file, { force: true });
-  if (!existsSync(file)) {
+  if (force || !existsSync(file)) {
     // Copied under another name first: a copy cut off halfway (a restart, a crash) is never taken
-    // for that day's backup, and the next run starts it again.
+    // for that day's backup, and the next run starts it again. It only takes the place of an earlier
+    // copy from the same day once it's whole.
     const part = `${file}.part`;
-    for (const f of [part, `${part}-journal`]) rmSync(f, { force: true });
-    await backup(db, part);
-    renameSync(part, file);
+    const tidy = () => { for (const f of [part, `${part}-journal`]) rmSync(f, { force: true }); };
+    tidy();
+    try {
+      await backup(db, part);
+      renameSync(part, file);
+    } catch (err) {
+      tidy(); // half a copy only takes up room, which may be why it failed
+      throw err;
+    }
   }
   const copies = readdirSync(dir).filter((f) => NAME.test(f)).sort();
   for (const old of copies.slice(0, Math.max(0, copies.length - keep))) rmSync(join(dir, old));
+  const before = beforeUpdateCopy(dir);
+  if (before && today.getTime() - statSync(before).mtimeMs > keep * DAY) rmSync(before, { force: true });
   return file;
 }
+
+const BEFORE_UPDATE = 'before-update.db';
+
+/**
+ * An update that changes the database gets a copy of it first, kept beside the daily backups (the
+ * newest could be most of a day old). `restore.ts before-update` puts it back. Only the latest one
+ * is kept, and no longer than the daily ones. Called before the database opens for good.
+ */
+export function copyBeforeUpdate(dbFile: string, dir: string, steps = MIGRATIONS.length) {
+  if (!existsSync(dbFile)) return null;
+  const file = join(dir, BEFORE_UPDATE);
+  const part = `${file}.part`;
+  const db = new DatabaseSync(dbFile);
+  try {
+    const done = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+    if (done >= steps) return null;
+    mkdirSync(dir, { recursive: true });
+    rmSync(part, { force: true });
+    db.prepare('VACUUM INTO ?').run(part);
+    renameSync(part, file);
+    return file;
+  } catch (err) {
+    rmSync(part, { force: true });
+    throw err;
+  } finally {
+    db.close();
+  }
+}
+
+/** The copy made before the last update that changed the database, if it's still kept. */
+export const beforeUpdateCopy = (dir: string) => (existsSync(join(dir, BEFORE_UPDATE)) ? join(dir, BEFORE_UPDATE) : null);
 
 /** The backups kept on this machine, newest first. */
 export function localBackups(dir: string) {
