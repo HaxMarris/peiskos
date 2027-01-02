@@ -2,6 +2,12 @@
   "about": "What changed, in words for friends, newest first. Add a line to the top entry as things merge; start a new entry (the next id) after a release. Each release's notes start with the entries it adds, and the app shows people the ones they haven't seen.",
   "entries": [
     {
+      "id": 7,
+      "items": [
+        "A video at the fire now floats over the scene instead of squashing it, and keeps clear of everyone's seats."
+      ]
+    },
+    {
       "id": 6,
       "items": [
         "All nine fire backgrounds are repainted, by day and by night. The fire, the seats, the card table and the login page match them, and names at the fire sit on dark tags so they're easy to read.",

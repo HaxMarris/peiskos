@@ -777,8 +777,8 @@ function anchorSeats(ring) {
   });
 }
 
-// The window or the chat beside the fire changed size: the circle is sized again and everyone moves with it.
-new ResizeObserver(() => {
+/** Sizes the circle again for the space it has now, and moves everyone with it. */
+function layoutFire() {
   const ring = $('#fire-ring');
   const all = ring.querySelectorAll('.seat');
   if (!all.length) return;
@@ -786,7 +786,10 @@ new ResizeObserver(() => {
   all.forEach((el) => place(el, Number(el.dataset.i)));
   anchorSeats(ring);
   fireEventPlace(ring);
-}).observe($('.fire-ring-wrap'));
+}
+
+// The window or the chat beside the fire changed size.
+new ResizeObserver(() => { layoutFire(); fitListenCard(); }).observe($('.fire-ring-wrap'));
 
 function renderFire() {
   const voice = state.voice;
@@ -928,6 +931,7 @@ function renderFire() {
   giftScene(s, ch);
   holidayFireTree(ring);
   leagueBannerScene(ring, s);
+  fitListenCard();
   renderNearbyAtFire(ch);
 }
 
