@@ -54,7 +54,7 @@ function buildPlinko() {
           <span class="slot-sub">The edges pay most</span>
         </div>
         <div class="pk-board"><canvas id="pk-canvas" role="img" aria-label="Plinko board"></canvas>
-          <div class="pk-recent" id="pk-recent" aria-live="polite" aria-label="Last landings"></div></div>
+          <div class="pk-recent" id="pk-recent" role="group" aria-live="polite" aria-label="Last landings"></div></div>
       </div>
       <div class="pk-controls">
         <div class="slot-leds pk-leds">

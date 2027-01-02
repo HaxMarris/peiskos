@@ -200,7 +200,7 @@ function holidayTreePlace(ring, el) {
   const g = parseFloat(ground.style.top) || ring.clientHeight * 0.68;
   const w = ground.offsetWidth, h = ground.offsetHeight;
   // The ring can be wider than the stage it's in; the tree stays where it can be seen.
-  el.style.left = `${Math.max(Math.max(0, -ring.offsetLeft) + el.getBoundingClientRect().width / 2 + 8, ring.clientWidth / 2 - w * (ground.classList.contains('fire-snowfield') ? 0.42 : 0.5))}px`;
+  el.style.left = `${Math.max(Math.max(0, -ring.offsetLeft) + boxOf(el).width / 2 + 8, ring.clientWidth / 2 - w * (ground.classList.contains('fire-snowfield') ? 0.42 : 0.5))}px`;
   el.style.top = `${g - h * 0.12}px`;
 }
 

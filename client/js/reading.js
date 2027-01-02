@@ -151,13 +151,15 @@ function renderChatHeader() {
 let readTimer = 0;
 function markReadSoon() {
   clearTimeout(readTimer);
-  readTimer = setTimeout(markReadNow, 300);
+  readTimer = setTimeout(() => markReadNow(), 300);
 }
-function markReadNow() {
+/** Unless `anyway`, messages below where you've scrolled to stay new until you get to them. */
+function markReadNow(anyway = false) {
   const id = state.channelId;
   const where = roomById(id);
   const newest = state.messages.at(-1);
   if (!where || !newest || !state.reachedEnd || document.hidden || state.holdUnread === id || state.stageOpen) return;
+  if (!anyway && !readingSpot().atBottom) return;
   if (isPhone() && $('#app').dataset.view !== 'chat') return;
   const c = where.c;
   if (newest.id <= (c.lastReadId ?? 0) && !c.unread) return;
@@ -167,6 +169,7 @@ function markReadNow() {
   api(`/api/channels/${id}/read`, { method: 'POST', body: { lastReadId: newest.id } }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) markReadSoon(); });
+messagesEl.addEventListener('scroll', () => { if (roomById(state.channelId)?.c.unread && readingSpot().atBottom) markReadSoon(); }, { passive: true });
 
 // "Mark unread": this message and everything after it count as new again, until you leave the room.
 async function markUnreadFrom(m) {
@@ -209,7 +212,7 @@ $('#unread-clear').onclick = () => {
   state.holdUnread = null;
   renderMessages();
   updateUnreadBar();
-  if (state.reachedEnd) markReadNow();
+  if (state.reachedEnd) markReadNow(true);
   else {
     const where = roomById(state.channelId);
     api(`/api/channels/${state.channelId}/read`, { method: 'POST', body: { lastReadId: Number.MAX_SAFE_INTEGER } })
@@ -255,13 +258,32 @@ async function jumpTo(channelId, messageId) {
 }
 
 // After jumping back in time, newer messages load as you scroll down, and the bar takes you back to the present.
+// Scrolled up with the newest loaded, it says how many came in below, or just offers the way down.
+let arrivedBelow = 0;
 function renderPresentBar() {
-  $('#present-bar').classList.toggle('hidden', state.reachedEnd || !state.channelId);
+  const bar = $('#present-bar');
+  const { atBottom } = readingSpot();
+  if (atBottom || !state.reachedEnd) arrivedBelow = 0;
+  const below = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+  const show = !!state.channelId && (!state.reachedEnd || (!atBottom && messagesLive() && (arrivedBelow > 0 || below > messagesEl.clientHeight)));
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  const html = !state.reachedEnd ? `You're looking at older messages <b>Jump to present</b>`
+    : arrivedBelow ? `<b>${arrivedBelow === 1 ? '1 new message' : `${arrivedBelow} new messages`}</b>` : '<b>Jump to newest</b>';
+  bar.classList.toggle('fresh', state.reachedEnd && arrivedBelow > 0);
+  if (bar.dataset.html !== html) bar.innerHTML = bar.dataset.html = html;
 }
 function loadPresent() {
   if (state.channelId) selectChannel(state.channelId, { present: true });
 }
-$('#present-bar').onclick = loadPresent;
+$('#present-bar').onclick = () => {
+  if (!state.reachedEnd) return loadPresent();
+  scrollMessagesTo(Infinity);
+  renderPresentBar();
+  // The button goes away, so the keyboard carries on in the messages.
+  messagesEl.focus({ preventScroll: true });
+};
+messagesEl.addEventListener('scroll', renderPresentBar, { passive: true });
 
 async function loadNewer() {
   if (state.reachedEnd || state.loadingNewer || !state.messages.length) return;
@@ -420,8 +442,10 @@ const emptyNote = (title, text = '', kind = '') => `<div class="empty-note${kind
 
 // ---- small pop-up menus and notes
 
-function openMenu(anchor, items) {
+/** `side` is the edge of the anchor the menu lines up with. */
+function openMenu(anchor, items, { side = 'right' } = {}) {
   closeMenu();
+  menuOpener = anchor.nodeType ? anchor : document.activeElement;
   const menu = document.createElement('div');
   menu.id = 'pop-menu';
   menu.className = 'pop-menu';
@@ -432,29 +456,50 @@ function openMenu(anchor, items) {
     b.setAttribute('role', 'menuitem');
     b.textContent = item.label;
     if (item.danger) b.classList.add('danger-item');
-    b.onclick = () => { closeMenu(); item.run(); };
+    b.onclick = () => { closeMenu(true); item.run(); };
     menu.append(b);
   }
+  menu.addEventListener('keydown', menuKeys);
   document.body.append(menu);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = menu.offsetWidth, h = menu.offsetHeight;
-  menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
-  menu.style.top = (r.bottom + 6 + h < window.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+  menu.style.left = Math.max(8, Math.min(pageWidth() - w - 8, side === 'left' ? r.left : r.right - w)) + 'px';
+  menu.style.top = (r.bottom + 6 + h < pageHeight() - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
   menu.querySelector('button')?.focus({ preventScroll: true });
   setTimeout(() => document.addEventListener('mousedown', outsideMenu), 0);
 }
 function outsideMenu(e) { if (!e.target.closest('#pop-menu')) closeMenu(); }
-function closeMenu() {
-  fadeOut($('#pop-menu'), 'menu');
-  $('#pop-menu')?.remove();
+let menuOpener = null;
+/** `back` puts the keyboard back where it was before the menu: after Escape, or picking something. */
+function closeMenu(back = false) {
+  const menu = $('#pop-menu');
+  if (!menu) return;
+  const inside = menu.contains(document.activeElement);
+  fadeOut(menu, 'menu');
+  menu.remove();
+  if (back === true && inside) menuOpener?.focus?.({ preventScroll: true });
   document.removeEventListener('mousedown', outsideMenu);
 }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-messagesEl.addEventListener('scroll', closeMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(true); });
+messagesEl.addEventListener('scroll', () => { if (scrolledByHand()) closeMenu(); });
+/** Arrow keys, Home and End move through a menu's choices. */
+function menuKeys(e) {
+  const step = { ArrowDown: 1, ArrowUp: -1, Home: 'first', End: 'last' }[e.key];
+  if (!step) return;
+  const items = [...e.currentTarget.querySelectorAll('button')].filter((b) => !b.disabled && b.offsetParent);
+  if (!items.length) return;
+  e.preventDefault();
+  const at = items.indexOf(document.activeElement);
+  const to = step === 'first' ? 0 : step === 'last' ? items.length - 1 : (at + step + items.length) % items.length;
+  items[to].focus();
+}
 
 /** Returns the notice, so what put it up can take it down once it's no longer true. */
 function toast(text, { action, onAction, timeout = 5000, kind = '' } = {}) {
+  // The same words again take the place of the last ones, rather than piling up.
+  if (!action) [...$('#toasts').children].find((o) => o.said === text)?.remove();
   const t = document.createElement('div');
+  if (!action) t.said = text;
   t.className = 'toast' + (kind ? ' ' + kind : '');
   if (kind === 'error') t.setAttribute('role', 'alert');
   const span = document.createElement('span');
@@ -544,6 +589,18 @@ function messageCard(m, place, { onOpen, buttons = [], note = '' } = {}) {
 function openMessageMenu(anchor, m) {
   openMenu(anchor, messageMenuItems(m));
 }
+// Right-clicking a message opens the same menu. Links, pictures, buttons and selected text keep the
+// browser's own, and so does Shift.
+messagesEl.addEventListener('contextmenu', (e) => {
+  if (isPhone() || e.shiftKey || e.pointerType === 'touch' || e.defaultPrevented) return;
+  const line = e.target.closest('.line[data-id]');
+  if (!line || e.target.closest('a, button, input, textarea, select, img, video, audio, canvas, [contenteditable]')) return;
+  if (!getSelection().isCollapsed) return;
+  const m = state.messages.find((x) => x.id === Number(line.dataset.id));
+  if (!m) return;
+  e.preventDefault();
+  openMenu({ getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY - 6, bottom: e.clientY - 6 }) }, messageMenuItems(m), { side: 'left' });
+});
 
 /** What a message's ⋯ menu offers (also the phone's hold-a-message sheet). */
 function messageMenuItems(m) {
@@ -1005,7 +1062,7 @@ function formatContent(text) {
       return pre + stash(p ? `<span class="mention" title="@${u}">@${escapeHtml(nameOfPerson(p))}</span>` : `<span class="mention">@${u}</span>`);
     });
   const escaped = escapeHtml(text)
-    .replace(/```(?:([\w+#.-]{1,20})\n|\n)?([\s\S]*?)```/g, (_, lang, code) => stash(`<pre><code>${highlight(code.replace(/\n$/, ''), lang)}</code></pre>`))
+    .replace(/```(?:([\w+#.-]{1,20})\n|\n)?([\s\S]*?)```/g, (_, lang, code) => stash(`<pre tabindex="0"><code>${highlight(code.replace(/\n$/, ''), lang)}</code></pre>`))
     .replace(/`([^`\n]+)`/g, (_, code) => stash(`<code>${code}</code>`));
   const lines = escaped.split('\n');
   const out = []; // [html, isBlock]

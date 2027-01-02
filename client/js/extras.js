@@ -345,12 +345,12 @@ async function openFireDecor() {
   };
   const canToast = mine.hours >= mine.marshmallowHours;
   modal(`<h2>By the fire</h2>
-    <p class="muted">You've spent <b>${hoursText(mine.hours)}</b> at fires. More time there unlocks more to keep by your seat, which everyone at the fire sees.</p>
+    <p class="muted">You've spent <b>${hoursText(mine.hours)}</b> at fires.${mine.items.some((i) => i.hours > mine.hours) ? ' More time there unlocks more.' : ''} Everyone at the fire sees what you keep by your seat.</p>
     <div class="decor-grid" id="decor-items">
       <button type="button" class="decor-pick${mine.item || petOut ? '' : ' chosen'}" data-item="" aria-pressed="${!mine.item && !petOut}"><span class="decor-art">·</span><span>Nothing</span><span class="small muted">Just you</span></button>
       ${mine.items.map(item).join('')}
     </div>
-    ${state.voice && fireServer() && !isDm(fireServer()) ? `<div class="admin-row"><button type="button" class="btn secondary" id="decor-recap">Show ${recapYear()} at the fire</button>
+    ${state.voice && fireServer() && !isDm(fireServer()) && hasYear(fireServer(), recapYear()) ? `<div class="admin-row"><button type="button" class="btn secondary" id="decor-recap">Show ${recapYear()} at the fire</button>
       <span class="small muted">Everyone here swipes through ${escapeHtml(fireServer().name)}'s year with you.</span></div>` : ''}
     <div class="admin-row"><button type="button" class="btn secondary" id="decor-toast" ${canToast && state.voice ? '' : 'disabled'}>${paintedIcon('marshmallow')} Toast a marshmallow</button>
       <span class="small muted">${canToast ? (state.voice ? 'Or click the fire.' : 'Sit down at a fire first.') : `Marshmallows unlock after ${mine.marshmallowHours} hours at the fire.`}</span></div>
@@ -569,8 +569,8 @@ function renderToday(s) {
   const puzzle = puzzleTodayHtml(s);
   if (puzzle) extra.push(puzzle);
   const month = new Date().getMonth();
-  if (month === 11 || month === 0) {
-    const year = month === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  const year = recapYear();
+  if ((month === 11 || month === 0) && hasYear(s, year)) {
     extra.push(`<button type="button" class="today-review" data-year="${year}">${escapeHtml(s.name)}: ${year} at the fire</button>`);
   }
   box.classList.toggle('hidden', !parts.length);
@@ -807,7 +807,8 @@ function firstWeekSteps() {
     { id: 'say', label: 'Say hi in a room', done: store.get(saidKey()) === '1', run: () => hearth && selectServer(hearth.id).then(() => showView('chat')) },
     state.voiceEnabled && { id: 'fire', label: 'Sit down at a fire', done: store.get('firstWeekFire') === '1', run: () => hearth && selectServer(hearth.id) },
     { id: 'friend', label: 'Add a friend', done: (state.friends?.friends?.length ?? 0) > 0, run: () => openFriends() },
-    'Notification' in window && { id: 'alerts', label: 'Turn on alerts', done: Notification.permission !== 'default', run: () => Notification.requestPermission().then(renderHome) },
+    // Blocked in the browser isn't done, and can't be turned on from here: leave the step out.
+    'Notification' in window && Notification.permission !== 'denied' && { id: 'alerts', label: 'Turn on alerts', done: Notification.permission === 'granted', run: () => Notification.requestPermission().then(renderHome) },
   ].filter(Boolean);
 }
 function firstWeekHtml() {
@@ -868,18 +869,19 @@ function renderHome() {
   const unread = rooms.filter(({ s, c }) => !c.mentions && isUnread(c) && roomLoud(s, c))
     .map((r) => row(`data-room="${r.c.id}"`, placeName(r), `${r.c.unread > 99 ? '99+' : r.c.unread} new`));
 
-  // Today: events starting in the next day, and birthdays.
+  // Today: events that start before midnight, and birthdays.
   const soon = Date.now() + 24 * 3600e3;
+  const midnight = new Date().setHours(24, 0, 0, 0);
   const today = [
-    ...hearths.flatMap((s) => (s.events ?? []).filter((e) => e.startsAt <= soon).map((e) =>
+    ...hearths.flatMap((s) => (s.events ?? []).filter((e) => e.startsAt < midnight).map((e) =>
       row(`data-event="${s.id}:${e.id}"`, escapeHtml(e.title), `${e.startsAt <= Date.now() ? 'Happening now' : escapeHtml(formatTime(new Date(e.startsAt), { short: true }))} · ${escapeHtml(s.name)}`))),
     ...[...new Map(hearths.flatMap((s) => s.members.filter((m) => !m.deleted && m.id !== state.me.id && isBirthdayToday(m.birthday)).map((m) => [m.id, m]))).values()]
       .map((m) => row(`data-person="${m.id}"`, `${escapeHtml(nameOfPerson(m))}'s birthday`, 'Today')),
   ];
 
-  // Coming up: what you're going to (or might) in the next two weeks, after today's.
+  // Coming up: everything in the next 24 hours, and what you're going to (or might) in the two weeks after.
   const comingUp = hearths.flatMap((s) => (s.events ?? [])
-    .filter((e) => e.startsAt > soon && e.startsAt < Date.now() + 14 * 864e5 && ['going', 'maybe'].includes(e.rsvps.find((r) => r.userId === state.me.id)?.status))
+    .filter((e) => e.startsAt >= midnight && e.startsAt < Date.now() + 14 * 864e5 && (e.startsAt <= soon || ['going', 'maybe'].includes(e.rsvps.find((r) => r.userId === state.me.id)?.status)))
     .map((e) => ({ s, e })))
     .sort((a, b) => a.e.startsAt - b.e.startsAt)
     .map(({ s, e }) => row(`data-event="${s.id}:${e.id}"`, escapeHtml(e.title), `${escapeHtml(countdown(e.startsAt))} · ${escapeHtml(s.name)}`));
