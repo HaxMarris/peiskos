@@ -46,8 +46,9 @@ test('a reaction floats up from your seat and a poke flares the fire for everyon
   // The picker stays open for another; then Maya pokes the fire.
   // Where the foot of the flames is drawn: a poke makes them jump, but they stay on the logs.
   const foot = (page) => page.evaluate(() => {
-    const group = document.querySelector('#fire-ring .fire-flames > g');
-    const at = new DOMPoint(100, 196).matrixTransform(group.parentNode.getScreenCTM());
+    // The animated group itself, so whatever the poke does to it counts.
+    const group = document.querySelector('#fire-ring .fire-flames');
+    const at = new DOMPoint(100, 196).matrixTransform(group.getScreenCTM());
     return [Math.round(at.x), Math.round(at.y)];
   });
   const still = await foot(theo.page);
@@ -56,8 +57,8 @@ test('a reaction floats up from your seat and a poke flares the fire for everyon
   await theo.page.locator('#fire-ring.poked .poke-burst span').first().waitFor();
   await theo.page.waitForTimeout(260);
   const poked = await foot(theo.page);
-  // The flare is at its biggest about now; a pixel or two of rounding is fine.
-  assert.ok(Math.hypot(poked[0] - still[0], poked[1] - still[1]) <= 12, `flames moved from ${still} to ${poked}`);
+  // The flare is at its biggest about now; only rounding may differ.
+  assert.ok(Math.hypot(poked[0] - still[0], poked[1] - still[1]) <= 2, `flames moved from ${still} to ${poked}`);
   await shot(theo.page, 'poke');
   await sees(maya.page.locator('.fire-note').last(), 'You poked the fire');
   // Resting a moment before the next poke.
