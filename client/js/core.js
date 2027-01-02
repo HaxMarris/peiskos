@@ -17,6 +17,14 @@ for (const [name, fn] of Object.entries({
 let gatheredNote = null; // the "friends are at the fire" notice, while it's up
 let gamePop = null; // { kind, win, doc, ... } while one is out
 const $ = (sel) => document.querySelector(sel) ?? gamePop?.doc.querySelector(sel) ?? null;
+// With a larger text size (theme.js zooms the page) an element's box and the window's size come in
+// other pixels than style.left and offsetWidth. Anything placed by hand goes through these three.
+const pageWidth = () => innerWidth / (window.uiZoom?.page ?? 1);
+const pageHeight = () => innerHeight / (window.uiZoom?.page ?? 1);
+function boxOf(el) {
+  const r = el.getBoundingClientRect(), z = window.uiZoom?.box ?? 1;
+  return { left: r.left / z, right: r.right / z, top: r.top / z, bottom: r.bottom / z, width: (r.right - r.left) / z, height: (r.bottom - r.top) / z };
+}
 const docListeners = [];
 function onDocs(type, fn, options) {
   docListeners.push([type, fn, options]);
@@ -313,13 +321,18 @@ function showAndroidDownload() {
     .catch(() => {});
 }
 
+const SIGNUP_HINT = 'You log in with your username, and friends can find you by it. You can show another name later.';
 async function renderAuthMode() {
   const registering = authPhase.is('register');
   $('#auth-title').textContent = registering ? 'Create your account' : 'Welcome back';
-  $('#auth-subtitle').textContent = registering ? 'Pick a username your friends will see.' : '';
+  $('#auth-subtitle').textContent = registering ? SIGNUP_HINT : '';
   $('#auth-submit').textContent = registering ? 'Create account' : 'Log in';
-  $('#auth-toggle').textContent = registering ? 'Already have an account? Log in' : 'Need an account? Register';
+  $('#auth-toggle').textContent = registering ? 'Already have an account? Log in' : 'Need an account? Create one';
   $('#password').autocomplete = registering ? 'new-password' : 'current-password';
+  $('#password').placeholder = registering ? 'At least 8 characters' : '';
+  // Older passwords can be shorter, so only new ones are held to it.
+  if (registering) $('#password').minLength = 8;
+  else $('#password').removeAttribute('minlength');
   $('#auth-error').textContent = '';
   const invited = registering && !!state.pendingInvite && authInviteOk === state.pendingInvite;
   let linksOnly = false;
@@ -336,7 +349,7 @@ async function renderAuthMode() {
   if (registering !== authPhase.is('register')) return;
   // Where signing up needs an invite, one can be pasted (the apps aren't opened by every link).
   $('#reg-code-row').classList.toggle('hidden', !linksOnly);
-  if (registering && (signupLink || invited)) $('#auth-subtitle').textContent = "You've been invited. Pick a username your friends will see.";
+  if (registering && (signupLink || invited)) $('#auth-subtitle').textContent = `You've been invited. ${SIGNUP_HINT}`;
   if (linksOnly) $('#auth-subtitle').textContent = 'Signing up here needs an invite to a hearth, or a signup link from whoever runs this Peiskos.';
   // Where the server can send email: an address when signing up, and "Forgot your password?" when logging in.
   $('#email-row').classList.toggle('hidden', !registering || !canEmail);
@@ -613,6 +626,9 @@ async function logout(callServer = true) {
   state.channelId = null;
   state.messages = [];
   setReply(null);
+  cancelRecording();
+  dropTrays();
+  lastSearch = null;
   $('#messages').replaceChildren();
   showAuth();
 }

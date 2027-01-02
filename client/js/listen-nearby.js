@@ -305,8 +305,8 @@ function openNearbyPop() {
   }
   pop.onclick = (e) => e.stopPropagation();
   document.body.append(pop);
-  const r = $('#fire-heard').getBoundingClientRect();
-  pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+  const r = boxOf($('#fire-heard'));
+  pop.style.left = `${Math.max(8, Math.min(r.left, pageWidth() - pop.offsetWidth - 8))}px`;
   pop.style.top = `${r.bottom + 8}px`;
   $('#fire-heard').setAttribute('aria-expanded', 'true');
 }

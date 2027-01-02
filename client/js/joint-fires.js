@@ -132,6 +132,7 @@ function guestModTools(pop, s, c, id) {
   b.className = 'btn danger';
   b.textContent = 'Remove from this fire';
   b.onclick = async () => {
+    if (!(await askConfirm('Remove this guest from the fire?', { ok: 'Remove', danger: true }))) return;
     try { await api(`/api/channels/${c.id}/guests/${id}/remove`, { method: 'POST', body: {} }); closeVolume(); }
     catch (err) { alertError(err); }
   };

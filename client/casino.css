@@ -113,7 +113,7 @@
 .poker-moves { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .poker-moves .btn { min-width: 110px; padding: 12px 22px; font-size: 15px; }
 .poker-raise { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
-.poker-raise input[type="range"] { width: min(320px, 70vw); accent-color: var(--accent); }
+.poker-raise input[type="range"] { width: min(320px, calc(70 * var(--vw))); accent-color: var(--accent); }
 .poker-seat-moves { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; font-size: 14px; }
 .poker-log { list-style: none; margin: 0; padding: 0; text-align: center; display: flex; flex-direction: column; gap: 2px; }
 .poker-log li:first-child { color: var(--text); font-weight: 700; }
@@ -230,7 +230,7 @@
 /* On a laptop screen the whole cabinet, Spin button included, fits without scrolling: the reels shrink
    with the window's height, and the marquee and button get a little smaller. */
 @media (min-width: 761px) and (max-height: 940px) {
-  .slots { --row: clamp(52px, calc((100dvh - 620px) / 3), 84px); gap: 10px; padding-top: 0; }
+  .slots { --row: clamp(52px, calc((100 * var(--dvh) - 620px) / 3), 84px); gap: 10px; padding-top: 0; }
   .slot-machine { gap: 8px; }
   .slot-marquee { padding: 10px 12px 8px; }
   .slot-title { font-size: 24px; }
@@ -466,6 +466,9 @@
 .table-rack { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .table-rack .bet-chip[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 3px; transform: translateY(-3px); }
 .table-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; }
+/* Undo, Clear and the like: as big to hit as ½ and 2×. */
+:is(.table-actions, .ld-moves, .ld-picker, .poker-raise, .poker-seat-moves) .link-btn { min-height: 34px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-2); }
+@media (pointer: coarse) { :is(.table-actions, .ld-moves, .ld-picker, .bet-picker, .poker-raise, .poker-seat-moves) .link-btn { min-height: 40px; } .table-actions { gap: 10px; } }
 .table-actions .link-btn:disabled { opacity: .45; cursor: default; text-decoration: none; }
 
 /* A chip sitting on the layout: everyone's total on that spot; yours has the ember ring. */
@@ -572,6 +575,27 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .cr-num b { font-size: 19px; }
   .table-controls { gap: 6px; }
 }
+/* The smaller laptop screens: the tables give up height so Deal, Spin, Roll and the seats stay in view. */
+@media (min-width: 761px) and (max-height: 800px) {
+  .poker-table { width: min(100%, 940px, max(600px, calc((100 * var(--dvh) - 378px) * 1.85))); }
+  .bj { gap: 10px; padding-top: 4px; }
+  .bj-table { min-height: clamp(290px, calc(100 * var(--dvh) - 420px), 380px); gap: 8px; padding: 12px 16px 20px; }
+  .bj-side { gap: 4px; }
+  .bj-controls { gap: 8px; }
+  .bj-controls .deal-btn { padding-top: 8px; padding-bottom: 8px; }
+  .slots { gap: 6px; }
+  .slot-marquee { padding: 6px 12px 5px; }
+  .slot-bezel { padding: 6px; }
+  .rl, .cr { gap: 5px; }
+  .rl-felt, .cr-felt { border-width: 7px; padding: 6px 12px; }
+  .cr-top { gap: 2px; margin-bottom: 4px; }
+  .cr-dice { min-height: 34px; }
+  .cr .die { width: 34px; height: 34px; }
+  .cr-spot { min-height: 32px; gap: 0; }
+  .cr-spot .small { line-height: 1.15; }
+  .tr .tr-form { padding-block: 12px; gap: 8px; }
+  .cr .table-controls { flex-flow: row wrap; justify-content: center; gap: 4px 20px; }
+}
 @media (max-width: 760px) {
   .rl-felt, .cr-felt { border-width: 8px; padding: 10px; border-radius: 20px; }
   .rl-wheel-wrap { width: 110px; height: 110px; }
@@ -642,7 +666,7 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
 .pk { align-items: center; gap: 22px 28px; }
 /* Plinko sits in a cabinet like the slot machine's: walnut and brass round a dark board. */
 .pk-cabinet { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; border-radius: 30px 30px 22px 22px; margin: 8px 0 6px;
-  width: min(100%, 540px, calc((100vh - 410px) / .86 + 28px)); min-width: min(100%, 320px);
+  width: min(100%, 540px, calc((100 * var(--vh) - 410px) / .86 + 28px)); min-width: min(100%, 320px);
   background: linear-gradient(90deg, rgba(0, 0, 0, .35), transparent 12%, transparent 88%, rgba(0, 0, 0, .35)), linear-gradient(170deg, #5a1a14, #34100c 50%, #1d0907);
   box-shadow: 0 0 0 5px #c9963e, 0 0 0 7px #6b4413, inset 0 2px 0 rgba(255, 255, 255, .15), 0 24px 50px rgba(30, 10, 4, .45); }
 .pk-marquee { padding: 12px 12px 10px; }
@@ -748,7 +772,7 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .leader-float b { font-size: 11px; }
   .casino-body { padding: 4px 12px 8px; }
   .casino-note { padding: 4px 12px 8px; }
-  .poker-stage { padding: 30px 30px 52px; }
+  .poker-stage { padding: 44px 30px 52px; }
   .poker-table { aspect-ratio: 1 / 1.3; }
   .poker-felt { inset: 8% 10%; border-width: 10px; border-radius: 46% / 32%; }
   .poker-board { gap: 3px; }
@@ -938,3 +962,23 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   background: linear-gradient(90deg, #3fb37f 0 7%, #8fcf5a 7% 15%, #e8c94a 15% 38%, #ee8a3c 38% 45%, #e0533e 45%); }
 .float-bar i { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: #fbf4ec; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
 .vstrip .item-float { font-size: 10px; }
+
+/* On a phone the button that plays stays in view: the boards give way a little on a tall one, and on a
+   short one it sits along the bottom while the rest scrolls. */
+@media (max-width: 760px) {
+  .pk, .mn { flex-direction: column; align-items: center; flex-wrap: nowrap; gap: 12px; }
+  .pk { gap: 9px; }
+  .pk-board { aspect-ratio: 1 / .86; }
+  .pk-marquee { display: none; } /* the tab above already says Plinko, and the board needs the room */
+  .pk-leds { padding: 4px 8px; }
+  .pk-controls, .mn-side, .cr .table-controls { display: contents; }
+  .mn-board { width: min(100%, max(240px, calc(100 * var(--dvh) - 530px))); margin: 12px 12px 6px; }
+  .mn-status { min-height: 0; }
+  .mn-status b { font-size: 24px; }
+  .mn-count { flex-direction: row; }
+  .casino-pane .deal-btn { position: sticky; bottom: 4px; z-index: 4; box-shadow: 0 0 0 4px var(--bg); }
+  .casino-pane :is(.pk, .mn, .cr) .deal-btn { width: min(100%, 420px); flex: none; }
+}
+@media (max-width: 760px) and (max-height: 720px) {
+  .slots { --row: 52px; gap: 8px; }
+}

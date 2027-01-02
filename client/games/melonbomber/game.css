@@ -283,7 +283,14 @@
     position:absolute; bottom:14px; left:0; right:0;
     display:flex; justify-content:space-between; align-items:flex-end;
     padding: 0 18px;
-    pointer-events:none;
+    pointer-events:none; z-index:3;
+  }
+  /* Held upright there's room under the board, so the buttons go there and cover none of it. */
+  @media (orientation: portrait){
+    #touchControls{ position:static; width:100%; margin-top:16px; }
+  }
+  @media (orientation: portrait) and (max-width: 820px), (orientation: portrait) and (pointer: coarse){
+    canvas{ max-height:calc(100vh - 340px); }
   }
   .dpad{
     display:grid;
