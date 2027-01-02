@@ -3384,7 +3384,7 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
     .fire-lock { background: none; padding: 0; }
   }
   @container fire-head (max-width: 380px) {
-    .fire-main .stage-head .back-btn { display: grid; }
+    .fire-main .stage-head .back-btn { display: grid; margin-left: -20px; }
     #stage-close { display: none; }
   }
 }
