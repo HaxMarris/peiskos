@@ -10,16 +10,22 @@ export interface CalendarContext {
   canSee: (channel: Channel, userId: number) => boolean;
   channelById: (id: number) => Channel | undefined;
   db: Db;
+  inQuietHours: (userId: number) => boolean;
   isMember: (serverId: number, userId: number) => boolean;
+  notifyPrefsOf: (userId: number, serverId: number) => Map<number, { level: string | null; mutedUntil: number | null }>;
   now: () => number;
+  online: Set<number>;
   opts: AppOptions;
+  pushTo: (userId: number, message: Json) => void;
   route: (method: string, path: string, handler: Handler, auth?: boolean) => number;
   sendTo: (userIds: Iterable<number>, event: Json) => void;
+  statusRow: (userId: number) => { status: string } | undefined;
+  userIdle: (userId: number) => boolean;
 }
 
 export function calendarFeed(ctx: CalendarContext) {
   const {
-    canSee, channelById, db, isMember, now, opts, route, sendTo,
+    canSee, channelById, db, inQuietHours, isMember, notifyPrefsOf, now, online, opts, pushTo, route, sendTo, statusRow, userIdle,
   } = ctx;
 
   // ---- calendar feed: your hearths' events in Google, Apple or Outlook calendar ----
@@ -79,7 +85,10 @@ export function calendarFeed(ctx: CalendarContext) {
     res.end(body);
   };
 
-  /** Tells the people going (or maybe going) that an event starts soon. */
+  /**
+   * Tells the people going (or maybe going) that an event starts soon: a note in the app, and a push
+   * to whoever isn't looking at it. Muted hearths, ones set to nothing and do not disturb get no push.
+   */
   const remindEvents = () => {
     const due = db
       .prepare('SELECT id, server_id, title, starts_at, channel_id FROM events WHERE reminded = 0 AND starts_at - ? <= ? AND starts_at > ?')
@@ -90,6 +99,25 @@ export function calendarFeed(ctx: CalendarContext) {
         .map((r) => r.user_id)
         .filter((id) => isMember(e.server_id, id));
       sendTo(people, { type: 'event_reminder', serverId: e.server_id, event: { id: e.id, title: e.title, startsAt: e.starts_at, channelId: e.channel_id } });
+      const hearth = (db.prepare('SELECT name FROM servers WHERE id = ?').get(e.server_id) as { name: string } | undefined)?.name ?? '';
+      const minutes = Math.round((e.starts_at - now()) / 60_000);
+      const when = minutes > 0 ? `Starts in ${minutes} minute${minutes === 1 ? '' : 's'}` : 'Starting now';
+      const room = e.channel_id === null ? undefined : channelById(e.channel_id);
+      for (const id of people) {
+        if (online.has(id) && !userIdle(id)) continue;
+        const pref = notifyPrefsOf(id, e.server_id).get(0);
+        if (pref?.mutedUntil || pref?.level === 'none' || statusRow(id)?.status === 'dnd') continue;
+        pushTo(id, {
+          title: e.title,
+          body: `${when} in ${hearth}`,
+          private: 'An event is starting soon',
+          tag: `event-${e.id}`,
+          // A tap opens the event's room. A fire has no messages to open at, so that opens Peiskos.
+          ...(room?.kind === 'text' && canSee(room, id) ? { channelId: room.id } : {}),
+          silent: inQuietHours(id),
+          ttl: EVENT_REMIND_MS / 1000, // a phone that was off hears nothing once it has started
+        });
+      }
     }
   };
 

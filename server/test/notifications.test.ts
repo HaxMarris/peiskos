@@ -10,7 +10,7 @@ import { createApp } from '../src/app.ts';
 
 // A stand-in push service: it keeps what it's sent, decrypted with the device's own keys.
 type Device = { endpoint: string; ecdh: ReturnType<typeof createECDH>; pub: Buffer; auth: Buffer };
-const pushes: { path: string; authorization: string; message: any }[] = [];
+const pushes: { path: string; authorization: string; ttl: string; message: any }[] = [];
 const devices = new Map<string, Device>();
 let pushStatus = 201;
 const hkdf = (salt: Buffer, ikm: Buffer, info: string | Buffer, n: number) => {
@@ -28,7 +28,7 @@ const fakePush = createServer((req, res) => {
     const dec = createDecipheriv('aes-128-gcm', hkdf(salt, ikm, 'Content-Encoding: aes128gcm\0', 16), hkdf(salt, ikm, 'Content-Encoding: nonce\0', 12));
     dec.setAuthTag(ct.subarray(ct.length - 16));
     const plain = Buffer.concat([dec.update(ct.subarray(0, ct.length - 16)), dec.final()]);
-    pushes.push({ path: req.url!, authorization: String(req.headers.authorization), message: JSON.parse(plain.subarray(0, plain.length - 1).toString()) });
+    pushes.push({ path: req.url!, authorization: String(req.headers.authorization), ttl: String(req.headers.ttl), message: JSON.parse(plain.subarray(0, plain.length - 1).toString()) });
     res.writeHead(pushStatus).end();
   });
 });
@@ -63,7 +63,8 @@ const mailText = (raw: string) => {
   return { head, subject: /Subject: (.*)/.exec(head)![1], text: part('text/plain'), html: part('text/html') };
 };
 
-let app: Server;
+let app: ReturnType<typeof createApp>;
+const db = openDb(':memory:');
 let base = '';
 let pushHost = '';
 
@@ -72,7 +73,7 @@ before(async () => {
   await new Promise<void>((r) => fakeSmtp.listen(0, r));
   pushHost = `localhost:${(fakePush.address() as AddressInfo).port}`;
   app = createApp({
-    db: openDb(':memory:'),
+    db,
     publicDir: '/nonexistent',
     pushHosts: [pushHost],
     mail: { url: `smtp://localhost:${(fakeSmtp.address() as AddressInfo).port}`, from: 'Burrow <burrow@example.com>' },
@@ -479,4 +480,71 @@ test("reset codes can't be guessed by asking for new ones from many addresses", 
   assert.equal((await guess(4)).status, 429);
   // ...but Kit, where they've logged in before, can still use theirs.
   assert.equal((await call('/api/password/reset', { body: { username: kit.user.username, code: '000000', newPassword: 'new-password' } })).status, 400);
+});
+
+test('event reminders go to the phones of people going who aren\'t looking at Peiskos', async () => {
+  const [ann, bob, carol, dave, eve] = await people('ann', 'bob', 'carol', 'dave', 'eve');
+  const b = await burrow(ann, bob, carol, dave, eve);
+  const phone: Record<string, string> = {};
+  for (const [name, p] of Object.entries({ ann, bob, carol, dave, eve })) phone[name] = await subscribe(p.token);
+  const event = async (channelId: number | null = b.room) =>
+    (await call(`/api/servers/${b.id}/events`, { body: { title: 'Game night', startsAt: Date.now() + 3600_000, channelId }, token: ann.token })).data.events.at(-1).id as number;
+  const rsvp = (who: any, id: number, status: string) => call(`/api/events/${id}/rsvp`, { body: { status }, token: who.token });
+  const remind = async (id: number, inMs = 10 * 60_000) => {
+    pushes.length = 0;
+    db.prepare('UPDATE events SET starts_at = ?, reminded = 0 WHERE id = ?').run(Date.now() + inMs, id);
+    app.checkClock();
+    await wait(150);
+    return pushes.map((p) => Object.keys(phone).find((n) => phone[n] === p.path)).sort();
+  };
+
+  const first = await event();
+  await rsvp(bob, first, 'maybe');
+  await rsvp(carol, first, 'no');
+  await rsvp(dave, first, 'going');
+  // Dave has Peiskos open, so he hears in the app. Eve never answered.
+  const daveWs = await socket(dave.token);
+  assert.deepEqual(await remind(first), ['ann', 'bob']);
+  await daveWs.next((e) => e.type === 'event_reminder');
+  const { message, ttl } = pushes[0];
+  assert.equal(message.title, 'Game night');
+  assert.equal(message.body, 'Starts in 10 minutes in Den');
+  assert.equal(message.channelId, b.room);
+  assert.equal(message.silent, false);
+  assert.equal(ttl, '900');
+  // Once only.
+  pushes.length = 0;
+  app.checkClock();
+  await wait(100);
+  assert.equal(pushes.length, 0);
+
+  // Left open but idle, it goes to his phone as well.
+  daveWs.send({ type: 'idle', idle: true });
+  await wait(50);
+  assert.deepEqual(await remind(first), ['ann', 'bob', 'dave']);
+  daveWs.ws.close();
+
+  // No push for a muted hearth, one set to nothing, or do not disturb. Only @mentions still gets it.
+  await call('/api/notify', { body: { serverId: b.id, channelId: 0, level: null, mutedUntil: -1 }, token: ann.token });
+  await call('/api/me', { method: 'PATCH', body: { status: 'dnd' }, token: dave.token });
+  await call('/api/notify', { body: { serverId: b.id, channelId: 0, level: 'mentions', mutedUntil: null }, token: bob.token });
+  assert.deepEqual(await remind(first), ['bob']);
+  await call('/api/notify', { body: { serverId: b.id, channelId: 0, level: 'none', mutedUntil: null }, token: bob.token });
+  assert.deepEqual(await remind(first), []);
+
+  // Names kept out of alerts, and quiet hours without a sound.
+  await call('/api/notify', { body: { serverId: b.id, channelId: 0, level: null, mutedUntil: null }, token: bob.token });
+  await call('/api/me', { method: 'PATCH', body: { alertText: false, quietHours: { start: 0, end: 1439, timeZone: 'UTC' } }, token: bob.token });
+  assert.deepEqual(await remind(first, -1000), ['bob']);
+  assert.deepEqual([pushes[0].message.title, pushes[0].message.body, pushes[0].message.silent], ['Peiskos', 'An event is starting soon', true]);
+
+  // At a fire, a tap just opens Peiskos.
+  const fire = Number(db.prepare("INSERT INTO channels (server_id, name, kind, created_at) VALUES (?, 'Campfire', 'voice', 0)").run(b.id).lastInsertRowid);
+  const second = await event(fire);
+  await rsvp(bob, second, 'going');
+  await rsvp(eve, second, 'going');
+  assert.deepEqual(await remind(second, 60_000), ['bob', 'eve']);
+  const eves = pushes.find((p) => p.path === phone.eve)!.message;
+  assert.equal(eves.body, 'Starts in 1 minute in Den');
+  assert.equal(eves.channelId, undefined);
 });
