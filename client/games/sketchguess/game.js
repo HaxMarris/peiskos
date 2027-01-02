@@ -459,6 +459,5 @@ Peiskos.on('init', (resume) => {
 
 $('btnStart').onclick = hostStart;
 $('btnLeave').onclick = () => {
-  if (Peiskos.isHost && G && G.phase !== 'lobby' && G.phase !== 'over' && !confirm('End the game for everyone?')) return;
   Peiskos.leave();
 };

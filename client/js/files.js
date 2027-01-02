@@ -466,6 +466,50 @@ const UPLOAD_LABELS = {
   uploaded: (p) => formatSize(p.file.size),
 };
 
+// Files attached and the message being answered stay with their room, like a draft, until you come
+// back. Uploads carry on meanwhile: each file already goes to the room it was added in.
+const trays = new Map(); // room -> { files, replyTo }
+function keepTray() {
+  const id = state.channelId;
+  finishRecording(false, { keep: true });
+  if (id && (state.pending.length || state.replyTo)) trays.set(id, { files: state.pending, replyTo: state.replyTo });
+  state.pending = [];
+  renderPending();
+  setReply(null);
+}
+function takeTray(id) {
+  const tray = trays.get(id);
+  if (!tray) return;
+  trays.delete(id);
+  state.pending = tray.files;
+  renderPending();
+  setReply(tray.replyTo, { focus: false });
+}
+/** Files (and a reply) for a room's message box, whether or not that room is open. */
+function addToTray(id, files, replyTo = null) {
+  if (id === state.channelId) {
+    state.pending.push(...files);
+    return renderPending();
+  }
+  const tray = trays.get(id) ?? { files: [], replyTo: null };
+  trays.set(id, { files: [...files, ...tray.files], replyTo: tray.replyTo ?? replyTo });
+}
+const isAttached = (p) => state.pending.includes(p) || [...trays.values()].some((t) => t.files.includes(p));
+/** Logging out: nothing attached carries over to the next account. */
+function dropTrays() {
+  for (const p of [...state.pending, ...[...trays.values()].flatMap((t) => t.files)]) dropFile(p);
+  trays.clear();
+  state.pending = [];
+  renderPending();
+}
+function dropFile(p) {
+  p.cancelled = true;
+  p.upload.to('cancelled');
+  p.xhr?.abort();
+  p.cancelShrink?.();
+  if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+}
+
 function renderPending() {
   const tray = $('#pending-files');
   tray.classList.toggle('hidden', !state.pending.length);
@@ -535,11 +579,7 @@ function renderPending() {
     x.title = 'Remove';
     x.textContent = '×';
     x.onclick = () => {
-      p.cancelled = true;
-      p.upload.to('cancelled');
-      p.xhr?.abort();
-      p.cancelShrink?.();
-      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+      dropFile(p);
       state.pending = state.pending.filter((q) => q !== p);
       renderPending();
     };
@@ -654,10 +694,71 @@ async function animatedWebp(url) {
   }
 }
 
+/** Pinch or double-tap the picture in `view` to zoom in, and drag it around while it's bigger. */
+function zoomPicture(view) {
+  const img = view.querySelector('img');
+  let scale = 1, x = 0, y = 0;
+  let from = null; // where the fingers and the picture were when this gesture began
+  let tap = null;
+  const draw = () => {
+    scale = Math.min(6, Math.max(1, scale));
+    const overX = Math.max(0, (img.offsetWidth * scale - view.clientWidth) / 2);
+    const overY = Math.max(0, (img.offsetHeight * scale - view.clientHeight) / 2);
+    x = Math.min(overX, Math.max(-overX, x));
+    y = Math.min(overY, Math.max(-overY, y));
+    img.style.transform = scale === 1 ? '' : `translate(${x}px, ${y}px) scale(${scale})`;
+    view.classList.toggle('zoomed', scale > 1);
+  };
+  // The middle of the fingers, from the middle of the view, and how far apart they are.
+  const read = (touches) => {
+    const r = view.getBoundingClientRect(), z = window.uiZoom?.box ?? 1; // a larger text size moves the picture in bigger pixels
+    const [a, b = a] = touches;
+    return {
+      x: ((a.clientX + b.clientX) / 2 - r.left - r.width / 2) / z,
+      y: ((a.clientY + b.clientY) / 2 - r.top - r.height / 2) / z,
+      apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      fingers: touches.length,
+    };
+  };
+  const begin = (touches) => { from = touches.length ? { ...read(touches), px: x, py: y, scale } : null; };
+  const zoomAt = (at, to) => {
+    const next = Math.min(6, Math.max(1, to));
+    x = at.x - ((at.x - x) * next) / scale;
+    y = at.y - ((at.y - y) * next) / scale;
+    scale = next;
+    draw();
+  };
+  view.addEventListener('touchstart', (e) => {
+    begin(e.touches);
+    const now = e.timeStamp;
+    if (e.touches.length !== 1) return (tap = null);
+    const at = read(e.touches);
+    if (tap && now - tap.at < 300 && Math.hypot(at.x - tap.x, at.y - tap.y) < 30) {
+      tap = null;
+      e.preventDefault();
+      zoomAt(at, scale > 1 ? 1 : 2.5);
+      begin(e.touches);
+    } else tap = { ...at, at: now };
+  }, { passive: false });
+  view.addEventListener('touchmove', (e) => {
+    if (!from || (scale === 1 && e.touches.length < 2)) return; // one finger at full size: pulling the sheet down
+    e.preventDefault();
+    const now = read(e.touches);
+    if (now.fingers !== from.fingers) return begin(e.touches);
+    scale = from.apart ? Math.min(6, Math.max(1, (from.scale * now.apart) / from.apart)) : from.scale;
+    x = now.x - ((from.x - from.px) * scale) / from.scale;
+    y = now.y - ((from.y - from.py) * scale) / from.scale;
+    draw();
+  }, { passive: false });
+  view.addEventListener('touchend', (e) => begin(e.touches));
+  view.addEventListener('touchcancel', (e) => begin(e.touches));
+}
+
 function openImage(a, url) {
-  modal(`<div class="lightbox"><img src="${escapeHtml(a.thumb ? state.serverUrl + a.thumb : url)}" alt="${escapeHtml(a.alt || a.name)}" />${a.alt ? `<p class="small muted lightbox-alt">${escapeHtml(a.alt)}</p>` : ''}
+  modal(`<div class="lightbox"><div class="lightbox-view"><img src="${escapeHtml(a.thumb ? state.serverUrl + a.thumb : url)}" alt="${escapeHtml(a.alt || a.name)}" /></div>${a.alt ? `<p class="small muted lightbox-alt">${escapeHtml(a.alt)}</p>` : ''}
     <div class="modal-row"><button type="button" class="btn secondary" id="lightbox-copy">Copy</button><button type="button" class="btn secondary" id="lightbox-save">${isPhone() ? 'Save or share' : 'Save'}</button><a class="btn secondary" href="${escapeHtml(url)}" target="_blank" rel="noopener">Open original</a></div></div>`);
-  $('#modal-card').classList.add('wide');
+  $('#modal-card').classList.add('wide', 'photo-modal');
+  zoomPicture($('#modal-card .lightbox-view'));
   $('#lightbox-copy').onclick = () => copyPicture(url);
   $('#lightbox-save').onclick = () => savePicture(a, url);
   pictureMenuOn($('#modal-card .lightbox img'), a, url);

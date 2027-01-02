@@ -247,7 +247,7 @@ function openArrange(serverId) {
       ${order.filter((o) => o.groupId === null).map(roomRow).join('')}
       ${groups.map(section).join('')}
     </ul>
-    ${voice.length > 1 ? `<h3>Voice rooms</h3><p class="muted small">The first one is the Campfire.</p>
+    ${voice.length > 1 ? `<h3>Fires</h3><p class="muted small">The first one is the Campfire.</p>
       <ul class="arrange-list">${voice.map((c, i) => `<li><span class="arrange-name">${escapeHtml(c.name)}</span>
         <button class="icon-btn" data-vup="${c.id}" ${i === 0 ? 'disabled' : ''} title="Move up">▲</button>
         <button class="icon-btn" data-vdown="${c.id}" ${i === voice.length - 1 ? 'disabled' : ''} title="Move down">▼</button></li>`).join('')}</ul>` : ''}
@@ -484,7 +484,7 @@ function openEditBurrow(serverId) {
     </div>` : ''}
     ${host && others.length ? `<h3>Hand the hearth over</h3>
     <p class="small muted">Someone else becomes the host and can do everything. You stay in the hearth with your roles.</p>
-    <div class="transfer-row"><select id="transfer-to">${others.map((m) => `<option value="${m.id}">${escapeHtml(nameOfPerson(m))}</option>`).join('')}</select>
+    <div class="transfer-row"><select id="transfer-to" aria-label="New host">${others.map((m) => `<option value="${m.id}">${escapeHtml(nameOfPerson(m))}</option>`).join('')}</select>
       <button type="button" class="btn danger" id="transfer-go">Hand over</button></div>` : ''}`);
   const done = (updated) => { handleEvent({ type: 'server_updated', server: updated }); };
   $('#burrow-form').onsubmit = async (e) => {

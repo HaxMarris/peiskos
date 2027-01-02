@@ -858,7 +858,7 @@ function voiceSettings() {
       <label>Your voice quality
         <select id="voice-quality">${Object.entries(VOICE_QUALITY).map(([k, q]) => `<option value="${k}" ${voicePrefs.quality === k ? 'selected' : ''}>${q.label}</option>`).join('')}</select>
       </label>
-      <span class="small muted">Voice quality changes the next time you join a voice room.</span>
+      <span class="small muted">Voice quality changes the next time you join a fire.</span>
     </div>`;
 }
 

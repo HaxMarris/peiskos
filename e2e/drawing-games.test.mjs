@@ -211,8 +211,8 @@ test('Sketchpad: everyone draws on one page, undo is your own, late joiners get 
   // The host ending it ends it for everyone.
   await drag(ines, [0.3, 0.3], [0.6, 0.6]);
   await everyoneHas(seats, 1);
-  maya.page.once('dialog', (d) => d.accept());
   await maya.game().locator('#btnLeave').click();
+  await maya.page.locator('#ask-yes').click();
   for (const s of [theo, ines]) {
     await sees(s.toast(), 'Maya ended the game.');
     await until(async () => (await s.page.locator('#game-frame iframe').count()) === 0, 'the game closing');
