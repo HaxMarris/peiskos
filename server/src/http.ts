@@ -3,6 +3,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { BlockList, isIP } from 'node:net';
+import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 export type Json = Record<string, unknown>;
@@ -120,6 +122,27 @@ export const send = (res: ServerResponse, status: number, data: unknown) => {
   res.writeHead(status, headers);
   res.end(body);
 };
+
+/**
+ * Sends a file from disk, or the piece of it a player asked for (Range), so videos start and skip
+ * ahead without downloading it all. The file is closed when whoever is downloading it goes away, and
+ * one that can't be read after all (deleted a moment ago) only ends this answer.
+ */
+export function sendFile(req: IncomingMessage, res: ServerResponse, file: string, size: number, headers: Record<string, string | number>) {
+  const answer = (status: number, more: Record<string, string | number>, piece?: { start: number; end: number }) => {
+    res.writeHead(status, { ...headers, 'accept-ranges': 'bytes', ...more });
+    if (req.method === 'HEAD') return void res.end();
+    pipeline(createReadStream(file, piece), res, (err) => {
+      if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(`Couldn't send ${file}:`, err.message);
+    });
+  };
+  const range = String(req.headers.range ?? '').match(/^bytes=(\d*)-(\d*)$/);
+  if (!range || (!range[1] && !range[2])) return answer(200, { 'content-length': size });
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start >= size || start > end) return void res.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+  answer(206, { 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${size}` }, { start, end });
+}
 
 /** Reads a raw request body (an upload) into memory, failing with `tooBig` past `max` bytes. */
 export async function readLimited(req: IncomingMessage, max: number, tooBig: Error) {

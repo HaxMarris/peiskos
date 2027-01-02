@@ -8,6 +8,7 @@
 // logged once by its migration, so a hearth's fishing from before counts too.
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
+import { every } from './timers.ts';
 import { BOARD_TIME_ZONE } from './fishing.ts';
 
 type Handler = (ctx: { user: { id: number }; params: string[]; body: Json; url: URL }) => unknown;
@@ -155,10 +156,9 @@ export function camp(ctx: CampContext) {
   });
 
   // Fire hours go up by the minute, so the hearths with someone at a fire are checked now and then.
-  const timer = setInterval(() => {
+  const timer = every(5 * 60_000, "check the camps' goals", () => {
     for (const id of new Set(ctx.busyHearths())) check(id);
-  }, 5 * 60_000);
-  timer.unref();
+  });
 
   return {
     check,

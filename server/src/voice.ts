@@ -74,15 +74,16 @@ export function listenToken(opts: VoiceOptions, user: { id: number; username: st
 
 /**
  * A pass into a hearth's map call (hearthland.ts): a microphone and the voice key exchange, under
- * an identity of its own so they can sit in a fire's call at the same time.
+ * an identity of its own so they can sit in a fire's call at the same time. Someone a moderator
+ * muted or timed out only listens.
  */
-export function mapCallToken(opts: VoiceOptions, user: { id: number; username: string }, room: string, ttlSeconds = 5 * 60) {
+export function mapCallToken(opts: VoiceOptions, user: { id: number; username: string }, room: string, canSpeak: boolean, ttlSeconds = 5 * 60) {
   return sign(
     opts,
     {
       sub: `map-${user.id}`,
       name: user.username,
-      video: { room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, canPublishSources: ['microphone'] },
+      video: { room, roomJoin: true, canPublish: canSpeak, canSubscribe: true, canPublishData: true, canPublishSources: canSpeak ? ['microphone'] : [] },
     },
     ttlSeconds,
   );

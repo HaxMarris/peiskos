@@ -50,5 +50,9 @@ test('a recap shown at the fire moves for everyone watching', async (t) => {
   await sees(theo.page.locator('#recap-together-note'), /^$/);
   await theo.page.locator('#recap-close').click();
   assert.equal(await theo.page.locator('#recap').count(), 0);
+
+  // Showing it again is a new show, so Theo is offered it again.
+  await maya.page.locator('#recap-share').click();
+  await sees(theo.page.locator('#toasts'), 'is showing');
   noErrors(seats);
 });

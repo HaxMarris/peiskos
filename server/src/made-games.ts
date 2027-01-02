@@ -9,10 +9,10 @@
 // Anyone in a hearth can make one and play the others. Whoever made a game can change it. Its
 // maker, or anyone who can manage messages there (the host and moderators), can remove it, which
 // also ends it at any fire it's being played at.
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from './db.ts';
-import { HttpError, type Json } from './http.ts';
+import { HttpError, sameText, type Json } from './http.ts';
 import { MAX_MADE_CARDS, MAX_MADE_CODE, MAX_MADE_GAMES, MAX_MADE_TITLE } from './limits.ts';
 
 /** The formats, with what each card holds. */
@@ -239,7 +239,7 @@ export function madeGames(ctx: MadeGamesContext) {
   const servePage = (req: IncomingMessage, res: ServerResponse, id: number, url: URL) => {
     const [gid, uid, exp, sig = ''] = String(url.searchParams.get('t') ?? '').split('.');
     const want = sign(`${gid}.${uid}.${exp}`);
-    const good = Number(gid) === id && sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want)) && Number(exp) > ctx.now();
+    const good = Number(gid) === id && sameText(sig, want) && Number(exp) > ctx.now();
     const row = good ? get(id) : undefined;
     if (!row || row.kind !== 'code' || !ctx.isMember(row.server_id, Number(uid))) {
       return res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('This game isn\'t here any more.');

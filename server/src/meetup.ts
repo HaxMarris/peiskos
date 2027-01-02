@@ -8,6 +8,7 @@
 // while they're open on screen, so a share that stops updating is dropped after MEETUP_STALE_MS.
 import type { Db } from './db.ts';
 import { HttpError, type Json } from './http.ts';
+import { every } from './timers.ts';
 import type { Handler, User } from './app.ts';
 
 export const MEETUP_BEFORE_MS = 2 * 3600_000;
@@ -127,8 +128,7 @@ export function meetup(ctx: MeetupContext) {
   const sweep = () => {
     for (const eventId of [...shares.keys()]) if (tidy(eventId)) send(eventId);
   };
-  const sweeper = setInterval(sweep, 60_000);
-  sweeper.unref();
+  const sweeper = every(60_000, 'end meet-ups that are over', sweep);
 
   /** The event, if you can take part in its meet-up now. */
   const openFor = (eventId: number, user: User) => {
