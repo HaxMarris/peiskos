@@ -46,7 +46,11 @@ function mapCallTick() {
   const want = mapCallWanted();
   const mc = state.mapCall;
   if (!want) { if (mc) stopMapCall(); return; }
-  if (!mc || mc.serverId !== hl.serverId) { startMapCall(hl.serverId); return; }
+  if (!mc || mc.serverId !== hl.serverId) {
+    // Only someone the server has on the map can join, so not while it's out of reach.
+    if (state.ws?.readyState === WebSocket.OPEN) startMapCall(hl.serverId);
+    return;
+  }
   if (!mc.connected) return;
   syncMapMic(mc);
   mapCallMix(mc);

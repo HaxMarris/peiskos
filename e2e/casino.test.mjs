@@ -276,3 +276,27 @@ test('a case battle: both pay, both open the same case, and the higher total tak
   await hasChips(maya, 9900);
   noErrors(seats);
 });
+
+test('tournaments: the form keeps what you typed when the list changes, and a dropped connection catches up', async (t) => {
+  const { hearth, seats } = await fireWith(t, server.base, ['Maya', 'Theo']);
+  const [maya, theo] = seats;
+  await openCasino(maya, 'tourneys');
+  const api = `/api/servers/${hearth.id}/casino/tournaments`;
+  const setUp = (hours) => call(server.base, api, { token: theo.token, body: { game: 'slots', channelId: hearth.fireId, startsAt: Date.now() + hours * 3600e3, buyIn: 500 } });
+  const cards = maya.page.locator('.tr-card');
+  await maya.page.locator('#tr-buyin').fill('700');
+  await setUp(2);
+  await until(async () => (await cards.count()) === 1, "Theo's tournament");
+  assert.equal(await maya.page.locator('#tr-buyin').inputValue(), '700');
+  assert.equal(await maya.page.evaluate(() => document.activeElement.id), 'tr-buyin');
+
+  // Called off while Maya's connection is down: gone from her list once she's back.
+  const [{ id }] = await call(server.base, api, { token: theo.token });
+  await maya.page.evaluate(() => { window.realConnect = connect; connect = () => {}; state.ws.close(); });
+  await maya.page.waitForFunction(() => state.ws.readyState === 3);
+  await call(server.base, `${api}/${id}`, { token: theo.token, body: { action: 'cancel' } });
+  assert.equal(await cards.count(), 1);
+  await maya.page.evaluate(() => { connect = window.realConnect; connect(); });
+  await until(async () => (await cards.count()) === 0, 'the list to catch up');
+  noErrors(seats);
+});

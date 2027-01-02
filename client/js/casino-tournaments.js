@@ -17,6 +17,11 @@ function loadTourneys(h) {
     .finally(() => tourneys.loading.delete(h));
 }
 
+/** Back after dropping off: what happened to them meanwhile. */
+function refreshTourneys() {
+  for (const h of tourneys.lists.keys()) api(`/api/servers/${h}/casino/tournaments`).then((list) => onCasinoTournaments({ serverId: h, list })).catch(() => {});
+}
+
 function onCasinoTournaments(ev, first = false) {
   const before = tourneys.lists.get(ev.serverId);
   tourneys.lists.set(ev.serverId, ev.list);
@@ -126,7 +131,10 @@ function renderTourneys() {
   soon.setMinutes(Math.ceil(soon.getMinutes() / 15) * 15, 0, 0);
   const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   const keepForm = box.querySelector('#tr-form');
-  const formValues = keepForm ? { when: keepForm.querySelector('#tr-when').value } : null;
+  // Drawn again each time a tournament changes, so what you're filling in stays as you left it.
+  const formValues = keepForm ? { when: keepForm.querySelector('#tr-when').value, buyIn: keepForm.querySelector('#tr-buyin').value } : null;
+  const focused = box.ownerDocument.activeElement; // the casino may be popped out into its own window
+  const typing = keepForm?.contains(focused) ? focused.id : '';
   box.innerHTML = `
     <section class="tr-list">
       <h3>Coming up</h3>
@@ -142,11 +150,12 @@ function renderTourneys() {
         : 'Ten minutes, 1,000 credits each on the slot machine. Most credits at the end wins. Up to 20 players, from anywhere.'}
         Winner takes the pool; with 5 or more players, second gets 35%.</p>
       <label class="tr-field"><span>Starts</span><input type="datetime-local" id="tr-when" required value="${formValues?.when ?? local(soon)}" /></label>
-      <label class="tr-field"><span>Buy-in</span><input type="number" id="tr-buyin" min="100" max="250000" step="100" required value="${tourneys.buyIn}" inputmode="numeric" /></label>
+      <label class="tr-field"><span>Buy-in</span><input type="number" id="tr-buyin" min="100" max="250000" step="100" required value="${escapeHtml(formValues?.buyIn ?? String(tourneys.buyIn))}" inputmode="numeric" /></label>
       <p class="small muted">At ${escapeHtml(roomById(casino.channelId)?.c.name ?? 'this fire')}. You're signed up when you set it up.</p>
       <button type="submit" class="btn">Set it up</button>
     </form>`;
   box.querySelector('#tr-form').onsubmit = submitTourney;
+  if (typing) $(`#${typing}`)?.focus({ preventScroll: true });
   tickTourneys();
 }
 
