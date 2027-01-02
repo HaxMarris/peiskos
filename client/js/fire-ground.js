@@ -1,5 +1,5 @@
 // The fire on the ground: what's around and under it. The logs, the stone ring, the seats people sit on and the
-// casino lounge's card table are painted pictures in client/art, made from the drawings in art/drawings.js;
+// casino lounge's rug and card table are painted pictures in client/art, made from the drawings in art/drawings.js;
 // campfire.js says where they go.
 // Part of Peiskos's client: plain scripts that index.html loads in order, sharing one global scope.
 'use strict';
@@ -42,16 +42,50 @@ function fireFlame(look) {
   $('#fire-ring .fire-flame').setAttribute('href', artUrl(look === 'blue' ? 'flame-blue' : 'flame'));
 }
 
-/** The casino table, with cards and chips in front of each seat. */
-function fireTable({ W, g, rx, ry, total, phone }) {
-  const tx = rx * .8, ty = ry * .66, w = tx * 2 + 40, h = ty * 2 + Math.max(12, ry * .2) + 40;
-  const s = Math.max(1, rx / 260);
-  let cards = '';
+/**
+ * The casino's rug and card table are drawn in the room's own perspective (art/drawings.js). These are their boxes
+ * round the fire: x and y from it, w and h, where 100 is how deep the oval of seats is, and `half`, how far the thing
+ * itself reaches to each side at the fire. Keep them the same as in art/pieces.js.
+ */
+const TABLE_ART = { wide: { x: -300, y: -80, w: 600, h: 250, half: 273, end: 180 }, tall: { x: -140, y: -80, w: 280, h: 250, half: 112 } };
+const RUG_ART = { wide: { x: -560, y: -130, w: 1120, h: 330, half: 400 }, tall: { x: -240, y: -130, w: 480, h: 330, half: 160 } };
+
+/** The casino lounge's rug and card table, with cards and chips in front of each seat. */
+function fireTable({ W, H, g, rx, ry, total }) {
+  const u = ry / 100, tx = rx * 0.78;
+  const px = (n) => `${n.toFixed(1)}px`;
+  // A narrow screen gets the round table, a wide one the long table.
+  const shape = tx / u < 170 ? 'tall' : 'wide';
+  // The rug reaches past the seats at the sides, but its near corners stay on the screen. Stretching it sideways
+  // keeps its ends in line with the floorboards.
+  const rug = RUG_ART[shape];
+  const rk = Math.min(rx * 1.2, W * 0.385) / rug.half;
+  // Cut off where the circle's space ends, so it can't lie over the chat bar under it.
+  const top = g + rug.y * u;
+  const rugAt = `left:${px(W / 2 + rug.x * rk)};top:${px(top)};width:${px(rug.w * rk)};height:${px(Math.min(rug.h * u, H - top))};background-size:100% ${px(rug.h * u)}`;
+  // The long table is only stretched in its straight middle, so its ends stay round however wide the screen is.
+  const t = TABLE_ART[shape];
+  const w = shape === 'wide' ? t.w * u + (tx - t.half * u) * 2 : (t.w * tx) / t.half;
+  const src = artUrl(`table-${shape}`);
+  const look = shape === 'wide'
+    ? `border-image:url('${src}') 0 ${((t.end / t.w) * 100).toFixed(2)}% fill / 0 ${px(Math.min(t.end * u, w / 2))} stretch`
+    : `background-image:url('${src}')`;
+  // Hands get smaller when the table is crowded.
+  const s = Math.max(0.5, Math.min(1.25, u * 1.1)) * (total > 8 ? 0.8 : 1) * (shape === 'tall' ? 0.8 : 1);
+  const mid = -t.y * u;
+  let hands = '';
   for (let i = 0; i < total; i++) {
-    const a = seatAngle(i, total);
-    cards += `<img src="${artUrl('cards')}" alt="" style="left:${(w / 2 + Math.cos(a) * tx * .72 + 8 * s).toFixed(1)}px;top:${(ty + 20 + Math.sin(a) * ty * .7 + 2 * s).toFixed(1)}px;width:${(60 * s).toFixed(1)}px">`;
+    const a = seatAngle(i, total), c = Math.cos(a), d = Math.sin(a);
+    const x = w / 2 + c * tx * 0.68, y = mid + d * u * (d < 0 ? 36 : 43);
+    // Which way they face: along the long sides straight across the table, at the ends along it.
+    const turn = Math.atan2(d, c * 0.6) - Math.PI / 2;
+    const at = (dx, dy) => `left:${px(x + dx)};top:${px(y + dy)}`;
+    hands += `<img class="cards" src="${artUrl('cards')}" alt="" style="${at(0, 0)};width:${px(52 * s)};--turn:${turn.toFixed(2)}rad">`;
+    // Twelve stacks don't fit on the round table.
+    if (shape === 'wide' || total <= 8) hands += `<img src="${artUrl('chips')}" alt="" style="${at(Math.cos(turn) * 38 * s, Math.sin(turn) * 22 * s - 4 * s)};width:${px(36 * s)}">`;
   }
-  return `<div class="fire-table" style="left:${(W / 2 - w / 2).toFixed(1)}px;top:${(g - ty - 20).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;background-image:url('${artUrl(phone ? 'table-tall' : 'table-wide')}')">${cards}</div>`;
+  return `<div class="fire-rug" style="${rugAt};background-image:url('${artUrl(`rug-${shape}`)}')"></div>`
+    + `<div class="fire-table" style="left:${px(W / 2 - w / 2)};top:${px(g - mid)};width:${px(w)};height:${px(t.h * u)};${look}">${hands}</div>`;
 }
 
 /**
@@ -67,7 +101,7 @@ function fireGroundLayout(ring, geo) {
   if (key === fireGround.key && ring.querySelector('.fire-pool')) return;
   fireGround.key = key;
   backdropFit();
-  ring.querySelectorAll('.fire-pool, .fire-pit, .fire-table, .fire-snowfield').forEach((e) => e.remove());
+  ring.querySelectorAll('.fire-pool, .fire-pit, .fire-rug, .fire-table, .fire-snowfield').forEach((e) => e.remove());
   const { g, rx, ry, fire, phone, backdrop } = geo;
   holidaySnowfield(ring, g, rx, ry, backdrop);
   ring.insertAdjacentHTML('beforeend', `<div class="fire-pool" style="top:${g}px;width:${rx * 2.7}px;height:${ry * 2.9}px"></div>`);

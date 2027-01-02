@@ -228,9 +228,9 @@ function renderPuzzleCard(m) {
 function puzzleTodayHtml(s) {
   const z = s.puzzle;
   if (!z?.on) return '';
-  const status = z.solved ? `Solved in ${puzzleTapsText(z.solved.taps)}` : 'Not solved yet';
+  const status = z.solved ? `Solved in ${puzzleTapsText(z.solved.taps)}` : 'Daily puzzle, not solved yet';
   const streak = z.streak > 1 ? `<span class="puzzle-streak">${PUZZLE_FLAME}${z.streak}</span>` : '';
-  return `<button type="button" class="today-puzzle${z.solved ? ' done' : ''}"><span class="today-puzzle-name">Kindling #${z.number}</span><span class="small muted">${status}</span>${streak}</button>`;
+  return `<button type="button" class="today-puzzle${z.solved ? ' done' : ''}"><span class="today-puzzle-text"><span class="today-puzzle-name">Kindling #${z.number}</span><span class="small muted">${status}</span></span>${streak}</button>`;
 }
 
 /** Solved here or on another device: every hearth's copy shows it. */

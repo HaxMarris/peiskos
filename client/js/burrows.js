@@ -25,7 +25,7 @@ function renderServers() {
   dmPill.innerHTML = `<span class="tile dm-tile">${CHAT_ICON}</span><span class="pill-name">Messages</span>`;
   dmPill.title = 'Direct messages';
   dmPill.onclick = openDms;
-  if (state.inDms) dmPill.setAttribute('aria-current', 'true');
+  if (state.inDms && !state.atHome) dmPill.setAttribute('aria-current', 'true');
 
   // With favorites, the bar holds those (plus the burrow you're in), and the rest go under "more".
   const favs = favoriteIds();
@@ -73,19 +73,21 @@ function renderServers() {
 
   // The phone's burrow button.
   const tile = $('#switch-tile');
-  if (state.inDms || !s) {
-    tile.className = 'tile dm-tile';
-    tile.innerHTML = CHAT_ICON;
+  if (state.atHome || state.inDms || !s) {
+    const house = state.atHome || !state.inDms;
+    tile.className = `tile ${house ? 'home' : 'dm'}-tile`;
+    tile.innerHTML = house ? HOME_ICON : CHAT_ICON;
     tile.style.background = '';
   } else {
     tile.replaceWith(burrowTile(s, 'switch-tile'));
   }
-  $('#switch-name').textContent = state.inDms ? 'Messages' : s?.name ?? 'Hearths';
+  $('#switch-name').textContent = state.atHome ? 'Home' : state.inDms ? 'Messages' : s?.name ?? 'Hearths';
   const elsewhere = state.serverOrder.some((id) => id !== state.serverId && hasUnread(state.servers.get(id)));
   $('#burrow-switch').classList.toggle('unread', elsewhere || (!state.inDms && dmUnread));
 
-  $('#tab-burrows').classList.toggle('on', !state.inDms);
-  $('#tab-messages').classList.toggle('on', state.inDms);
+  // Home is reached from the list of hearths, and is neither tab.
+  $('#tab-burrows').classList.toggle('on', !state.inDms && !state.atHome);
+  $('#tab-messages').classList.toggle('on', state.inDms && !state.atHome);
   $('#tab-messages').classList.toggle('unread', !state.inDms && dmUnread);
 
   if ($('#switcher').dataset.open) renderSwitcher();
@@ -201,8 +203,8 @@ function placeSwitcher() {
   const sw = $('#switcher');
   if (sw.classList.contains('hidden')) return;
   if (isPhone()) { sw.style.left = sw.style.top = ''; return; }
-  const r = sw.anchor.getBoundingClientRect();
-  sw.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - sw.offsetWidth - 8))}px`;
+  const r = boxOf(sw.anchor);
+  sw.style.left = `${Math.max(8, Math.min(r.left, pageWidth() - sw.offsetWidth - 8))}px`;
   sw.style.top = `${r.bottom + 8}px`;
 }
 
@@ -212,7 +214,7 @@ function renderSwitcher() {
   const full = favs.length >= MAX_FAVORITES;
   const row = (id) => {
     const s = state.servers.get(id);
-    const on = id === state.serverId && !state.inDms;
+    const on = id === state.serverId && !state.inDms && !state.atHome;
     const fav = favs.includes(id);
     const el = document.createElement('div');
     el.className = 'switch-row' + (on ? ' on' : '');
@@ -235,7 +237,7 @@ function renderSwitcher() {
     star.setAttribute('aria-pressed', String(fav));
     star.disabled = !fav && full;
     star.title = fav ? `Take ${s.name} out of your favorites`
-      : full ? `You can have up to ${MAX_FAVORITES} favorites. Unstar one first.` : `Keep ${s.name} in your top bar`;
+      : full ? `You can have up to ${MAX_FAVORITES} favorites. Unstar one first.` : `Keep ${s.name} ${isPhone() ? 'at the top of this list' : 'in your top bar'}`;
     star.setAttribute('aria-label', star.title);
     star.onclick = () => toggleFavorite(id);
     const folder = document.createElement('button');
@@ -266,7 +268,7 @@ function renderSwitcher() {
   else {
     const hint = document.createElement('p');
     hint.className = 'switch-hint';
-    hint.textContent = `Star up to ${MAX_FAVORITES} hearths to keep them in your top bar.`;
+    hint.textContent = `Star up to ${MAX_FAVORITES} hearths to keep them ${isPhone() ? 'at the top of this list' : 'in your top bar'}.`;
     rows.push(hint);
   }
   for (const f of state.folders) {
@@ -280,7 +282,7 @@ function renderSwitcher() {
   foot.innerHTML = '<button class="btn" data-act="new">New hearth</button><button class="btn secondary" data-act="join">Use an invite</button>';
   foot.querySelectorAll('button').forEach((b) => (b.onclick = () => { closeSwitcher(); openAddServer(b.dataset.act); }));
   // Phones have no room for the burrow's heading, so its settings live here.
-  if (sw.dataset.open === 'all' && !state.inDms && state.servers.has(state.serverId)) {
+  if (sw.dataset.open === 'all' && !state.inDms && !state.atHome && state.servers.has(state.serverId)) {
     const settings = document.createElement('button');
     settings.className = 'btn secondary settings';
     settings.textContent = `${state.servers.get(state.serverId).name} settings and invite`;
@@ -565,14 +567,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   if (changing) keepRoomView();
   if (changing) {
     saveDraft();
-    // Files upload into a specific room, so switching rooms drops any not yet sent.
-    if (state.pending.length) {
-      state.pending.forEach((p) => { p.cancelled = true; p.upload.to('cancelled'); p.xhr?.abort(); p.cancelShrink?.(); if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); });
-      state.pending = [];
-      renderPending();
-    }
-    setReply(null);
-    cancelRecording();
+    keepTray();
     state.holdUnread = null;
   }
   state.channelId = id;
@@ -591,7 +586,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   renderMembers();
   $('#composer-input').disabled = !ch;
   $('#send-btn').disabled = !ch;
-  if (changing) loadDraft();
+  if (changing) { loadDraft(); takeTray(id); }
   renderScheduledNote();
   renderCapsuleNote();
   // Back into the room that's already showing (on phones, after the room list): keep what's drawn
@@ -601,6 +596,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   state.messages = [];
   state.reachedStart = false;
   state.reachedEnd = true;
+  if (changing) arrivedBelow = 0;
   if (!shown) state.threadParent = null;
   renderTyping();
   updateUnreadBar();
@@ -623,6 +619,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
     renderPresentBar();
     updateUnreadBar();
   }
+  const had = state.messages.at(-1)?.id ?? 0;
   let msgs;
   // A slow load shows message-shaped placeholders instead of the last room or nothing.
   const placeholders = setTimeout(() => { if (state.channelId === id && !state.messages.length) showMessagePlaceholders(); }, 150);
@@ -638,19 +635,24 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   finally { clearTimeout(placeholders); messagesEl.removeAttribute('aria-busy'); }
   if (parentLoad) await parentLoad.catch(() => {});
   if (state.channelId !== id) return;
+  // A message that came in while this was loading may not be in the answer: it's kept after it.
+  if (target == null) {
+    const loaded = msgs.at(-1)?.id ?? 0;
+    const arrived = state.messages.filter((m) => m.id > had && m.id > loaded);
+    if (arrived.length) msgs = [...msgs, ...arrived];
+  }
   if (mem) {
     // Bring the remembered room up to date without moving you. When nothing changed, what's drawn
     // stays: a redraw would restart every GIF and nudge the list.
     const atBottom = state.reachedEnd && readingSpot().atBottom;
-    const last = state.messages.at(-1);
-    if (atBottom || !msgs.length || !last) {
+    if (atBottom || !msgs.length || !had) {
       const same = sameMessages(state.messages.slice(-msgs.length), msgs) && state.messages.length <= 50;
       state.messages = msgs;
       state.reachedStart = msgs.length < 50;
       state.reachedEnd = true;
       if (!same) renderMessages({ stick: true });
       else scrollMessagesTo(Infinity);
-    } else if (msgs[0].id <= last.id) {
+    } else if (msgs[0].id <= had) {
       // The fresh page overlaps what's here: older messages stay, the rest is replaced (edits, deletes, new ones).
       const fresh = [...state.messages.filter((m) => m.id < msgs[0].id), ...msgs];
       const same = sameMessages(state.messages, fresh);
@@ -659,6 +661,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
       if (!same) renderMessages();
     } else {
       // Lots came in since: they load as you scroll down.
+      state.messages = state.messages.filter((m) => m.id <= had);
       state.reachedEnd = false;
       renderMessages();
     }

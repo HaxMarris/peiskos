@@ -783,7 +783,7 @@ $('#voice-camera').onclick = toggleCamera;
 $('#voice-screen').onclick = () => chooseShare();
 $('#voice-watch').onclick = () => (state.stageOpen ? closeStage() : goToVoice());
 $('#stage-close').onclick = () => closeStage();
-$('#fire-back').onclick = () => { const toMap = mapWaiting(); closeStage(); if (!toMap) showView('rooms'); };
+$('#fire-back').onclick = () => { const toMap = mapWaiting(); closeStage(); if (!toMap && isPhone()) showView('rooms'); };
 $('#fire-mute').onclick = toggleMute;
 $('#fire-deafen').onclick = toggleDeafen;
 $('#fire-camera').onclick = toggleCamera;
@@ -803,7 +803,13 @@ if (!navigator.mediaDevices?.getDisplayMedia && !window.burrowDesktop) $('#fire-
 // On a phone, Share, Sounds, Listen, Games and Settings wait in a tray: drag the buttons up (or
 // tap the handle) to open it, drag down or tap anywhere else to close it.
 function openTray(open) {
-  $('.fire-controls').classList.toggle('open', open);
+  const controls = $('.fire-controls');
+  // It opens over the fire: the room it takes is given back, so the circle doesn't shrink and jump up.
+  controls.style.marginTop = '';
+  controls.classList.remove('open');
+  const shut = open ? controls.offsetHeight : 0;
+  controls.classList.toggle('open', open);
+  if (open) controls.style.marginTop = `${shut - controls.offsetHeight}px`;
   $('#fire-tray-handle').setAttribute('aria-expanded', open);
 }
 {
@@ -823,6 +829,8 @@ function openTray(open) {
   controls.addEventListener('click', (e) => { if (dragged) { dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);
   $('#fire-tray-handle').onclick = () => openTray(!controls.classList.contains('open'));
   document.addEventListener('pointerdown', (e) => { if (!controls.contains(e.target) && !e.target.closest('.volume-pop')) openTray(false); });
+  // Turned on its side there's no tray, and the room it gave back would pull the buttons over the fire.
+  matchMedia('(max-width: 760px)').addEventListener('change', () => openTray(false));
 }
 
 // ---------------------------------------------------------------- camera and screen sharing
@@ -1188,7 +1196,7 @@ function renderStage() {
   const screens = wanted.filter((w) => w.kind === 'screen');
   if (screens.length < 2) sideBySide = false;
   $('#video-layout').classList.toggle('hidden', screens.length < 2);
-  $('#video-layout').textContent = sideBySide ? 'Back to the grid' : 'Screens side by side';
+  $('#video-layout').textContent = sideBySide ? 'Back to the grid' : 'Side by side';
   const isFocus = (w) => (sideBySide ? w.kind === 'screen' : focusKey === w.key);
 
   for (const [key, t] of tiles) {
@@ -1203,10 +1211,18 @@ function renderStage() {
     let t = tiles.get(w.key);
     if (!t) {
       const el = document.createElement('div');
+      let shrinking = 0;
       el.onclick = (e) => {
         if (fullTile() || e.target.closest('.fire-chat, .vtile-tools, .stream-audio') || el.classList.contains('drawing')) return;
+        clearTimeout(shrinking);
         if (sideBySide) { sideBySide = false; focusKey = w.key; }
-        else focusKey = focusKey === w.key ? null : w.key;
+        else if (focusKey !== w.key) focusKey = w.key;
+        // A finger on the stream you're watching leaves it big. A mouse shrinks it, once it's clear
+        // this isn't the first half of a double-click for full screen.
+        else {
+          if (!isPhone() && e.detail < 2) shrinking = setTimeout(() => { if (focusKey === w.key && !fullTile()) { focusKey = null; renderStage(); } }, 280);
+          return;
+        }
         renderStage();
       };
       const label = document.createElement('div');
@@ -1228,7 +1244,7 @@ function renderStage() {
         el.append(t.viewers, t.draw);
       }
       full.onclick = (e) => { e.stopPropagation(); toggleFullscreen(t); };
-      el.ondblclick = (e) => { if (!e.target.closest('.fire-chat, .vtile-tools') && !el.classList.contains('drawing')) toggleFullscreen(t); };
+      el.ondblclick = (e) => { if (!e.target.closest('.fire-chat, .vtile-tools') && !el.classList.contains('drawing')) { clearTimeout(shrinking); toggleFullscreen(t); } };
       tiles.set(w.key, t);
     }
     if (t.track !== w.track) {

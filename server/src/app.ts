@@ -440,7 +440,7 @@ export function createApp(opts: AppOptions) {
   const summaryFor = (serverId: number, viewerId: number) => {
     const server = db
       .prepare(
-        `SELECT id, name, kind, owner_id AS ownerId, invite_code AS inviteCode, dm_key AS dmKey, description, rules,
+        `SELECT id, name, kind, owner_id AS ownerId, invite_code AS inviteCode, dm_key AS dmKey, description, rules, created_at AS createdAt,
                 welcome_channel_id AS welcomeChannelId, afk_channel_id AS afkChannelId, afk_minutes AS afkMinutes, live_channel_id AS liveChannelId,
                 COALESCE(fire_look, 'classic') AS fireLook, COALESCE(sky_look, 'evening') AS skyLook, backdrop,
                 hearthland, map_rev AS mapRev, map_layout IS NOT NULL AS mapOwn,
@@ -450,8 +450,11 @@ export function createApp(opts: AppOptions) {
          FROM servers WHERE id = ?`,
       )
       .get(viewerId, serverId) as Json;
-    // Settled here so older desktop and phone apps get the free scene too.
-    server.backdrop = hearthScene(server.backdrop as string | null, server.skyLook as string);
+    // Settled here so older desktop and phone apps get the free scene too. They hide a chosen sky behind any
+    // scene, so with a sky chosen and nothing put up they're still sent none; `underSky` is what's there.
+    server.underSky = hearthScene(server.backdrop as string | null);
+    if (server.backdrop || server.skyLook === 'evening') server.backdrop = server.underSky;
+    else server.backdrop = null;
     // A conversation with no pair key is a group DM, which can have a name.
     if (server.kind === 'dm') {
       delete server.inviteCode;
@@ -1060,7 +1063,7 @@ export function createApp(opts: AppOptions) {
       if (!local) checkTries([`signup-ip:${ip}`], 20);
       const username = cleanUsername(body.username);
       if (typeof body.password !== 'string' || body.password.length < 8)
-        throw new HttpError(400, 'Password must be at least 8 characters');
+        throw new HttpError(400, 'Password must be at least 8 characters.');
       // A working hearth invite lets someone sign up whatever the signup setting, so friends can bring
       // friends with one link. Otherwise a signup link, or nothing at all, as the host chose on the
       // admin page. A dead invite falls back to those.

@@ -11,11 +11,18 @@ let base = '';
 listening(app, (url) => (base = url));
 const call = caller(() => base);
 
-test("a hearth's own sky is not covered by the free scene", () => {
-  assert.equal(hearthScene(null, 'evening'), 'fjord');
-  assert.equal(hearthScene(null, 'aurora'), null);
-  assert.equal(hearthScene('pines', 'aurora'), 'pines');
-  assert.equal(hearthScene('none', 'evening'), null);
+test('the free scene is behind a fire with nothing put up', () => {
+  assert.equal(hearthScene(null), 'fjord');
+  assert.equal(hearthScene('pines'), 'pines');
+  assert.equal(hearthScene('none'), null);
+});
+
+test('a chosen sky: this app gets the scene under it, older ones get no scene so theirs still shows', async () => {
+  const token = (await call('/api/register', { body: { username: 'skyla', password: 'password1' } })).data.token;
+  const hearth = (await call('/api/servers', { body: { name: 'Sky' }, token })).data;
+  await call(`/api/servers/${hearth.id}/fire`, { method: 'PUT', body: { sky: 'aurora' }, token });
+  const seen = (await call('/api/servers', { token })).data.find((s: any) => s.id === hearth.id);
+  assert.deepEqual([seen.skyLook, seen.backdrop, seen.underSky], ['aurora', null, 'fjord']);
 });
 
 test('Fjord night is free and behind a new hearth’s fires', async () => {

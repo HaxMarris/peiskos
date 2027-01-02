@@ -505,8 +505,8 @@ export function casino(ctx: CasinoContext) {
   const ownsBackdrop = (userId: number, h: number, id: string) =>
     BACKDROPS.some((b) => b.id === id && b.price === 0) || !!db.prepare('SELECT 1 FROM casino_backdrops WHERE user_id = ? AND server_id = ? AND backdrop_id = ?').get(userId, h, id);
   const putUp = (h: number) => {
-    const row = db.prepare('SELECT backdrop, sky_look AS sky FROM servers WHERE id = ?').get(h) as { backdrop: string | null; sky: string | null };
-    return hearthScene(row.backdrop, row.sky);
+    const row = db.prepare('SELECT backdrop FROM servers WHERE id = ?').get(h) as { backdrop: string | null };
+    return hearthScene(row.backdrop);
   };
   const backdropsView = (userId: number, h: number) => ({
     backdrops: BACKDROPS,

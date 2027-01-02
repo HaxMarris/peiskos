@@ -383,9 +383,9 @@ function showPeek(anchor, id) {
   peek.dataset.id = id;
   document.body.append(peek);
   fillPeek(peek, id);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = 260;
-  peek.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  peek.style.left = `${Math.max(8, Math.min(pageWidth() - w - 8, r.left + r.width / 2 - w / 2))}px`;
   const above = r.top - peek.offsetHeight - 8;
   peek.style.top = `${above > 8 ? above : r.bottom + 8}px`;
 }
@@ -422,7 +422,8 @@ function toggleDrawing(t) {
 }
 /** Where the picture sits inside a tile (the video keeps its shape, so there can be bars around it). */
 function videoBox(t) {
-  const r = t.el.getBoundingClientRect();
+  // The drawing layer covers the video, which on a phone stops short of the tile (the volume strip).
+  const r = (t.draw?.clientHeight ? t.draw : t.el).getBoundingClientRect();
   const vw = t.media?.videoWidth, vh = t.media?.videoHeight;
   if (!vw || !vh) return { x: 0, y: 0, w: r.width, h: r.height, r };
   const scale = Math.min(r.width / vw, r.height / vh);
@@ -500,7 +501,7 @@ function paintStrokes(t) {
   if (!canvas) return;
   const list = strokes.get(t.id) ?? [];
   const dpr = devicePixelRatio || 1;
-  const w = Math.round(t.el.clientWidth * dpr), h = Math.round(t.el.clientHeight * dpr);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
@@ -740,8 +741,12 @@ function sizeRing(ring, total, anyoneSharing) {
   const phone = matchMedia('(max-width: 760px)').matches;
   const W = ring.clientWidth, H = ring.clientHeight;
   const backdrop = ring.parentElement.dataset.backdrop || '';
-  const face = Math.round(Math.min(phone ? 60 : 84, Math.max(40, H * (phone ? 0.1 : 0.13))) * (total > 8 ? 0.72 : 1));
-  const below = (phone ? 50 : Math.round(face * 0.42) + 54) + (anyoneSharing ? 38 : 0); // name, status and the watch button
+  // A phone on its side: wide but very short, so the circle is stretched to the height there is.
+  const short = matchMedia('(max-height: 500px) and (pointer: coarse)').matches;
+  const face = Math.round(Math.min(short ? 52 : phone ? 60 : 84, Math.max(40, H * (short ? 0.18 : phone ? 0.1 : 0.13))) * (total > 8 ? 0.72 : 1));
+  // There the watch button sits beside the face (style.css), so it takes no height.
+  const below = short ? Math.round(face * 0.42) + 22
+    : (phone ? 50 : Math.round(face * 0.42) + 54) + (anyoneSharing ? 38 : 0); // name, status and the watch button
   const labelW = phone ? 120 : 170;
   const angle = (i) => seatAngle(i, total);
   const sines = Array.from({ length: total }, (_, i) => Math.sin(angle(i)));
@@ -749,9 +754,13 @@ function sizeRing(ring, total, anyoneSharing) {
   // A bigger circle spreads out wider and deeper, so neighbours' names don't run into each other.
   const more = total > 8 ? 2 : total > 6 ? 1 : 0;
   const rx = Math.max(60, Math.min(W * ((phone ? 0.34 : 0.37) + more * 0.03), (W - labelW * SEAT_FRONT) / 2));
-  const ry = Math.max(30, H * (0.16 + more * 0.025));
+  // On a short screen the far seats' names reach the top and the near seats' the bottom.
+  const up = -Math.min(...sines);
+  const head = (face / 2 + 26) * SEAT_BACK + 6, foot = (face / 2 + below) * SEAT_FRONT + 4;
+  const ry = Math.max(30, short ? (H - head - foot) / (up + down) : H * (0.16 + more * 0.025));
   // Where the fire stands: two thirds of the way down, or higher when the front seats' labels need the room.
-  const g = Math.max(ry + face, Math.min(H * (phone ? 0.7 : 0.68), H - down * ry - (face / 2 + below) * SEAT_FRONT - 4));
+  const g = short ? head + up * ry
+    : Math.max(ry + face, Math.min(H * (phone ? 0.7 : 0.68), H - down * ry - (face / 2 + below) * SEAT_FRONT - 4));
   const fire = Math.min(W * (phone ? 0.68 : 0.55), H * (phone ? 0.42 : 0.62));
   ring.style.setProperty('--face', `${face}px`);
   ring.style.setProperty('--fire', `${fire}px`);
@@ -764,6 +773,7 @@ function sizeRing(ring, total, anyoneSharing) {
   return (el, i) => {
     el.dataset.i = i;
     el.dataset.row = sines[i] < -0.05 ? 'back' : 'front';
+    el.dataset.side = Math.cos(angle(i)) > 0 ? 'right' : 'left';
     el.style.left = `${W / 2 + rx * Math.cos(angle(i))}px`;
     el.style.top = `${g + ry * sines[i]}px`;
     el.style.setProperty('--s', (SEAT_BACK + ((SEAT_FRONT - SEAT_BACK) * (sines[i] + 1)) / 2).toFixed(3));
@@ -781,7 +791,7 @@ function anchorSeats(ring) {
 function fitFireScene() {
   const main = $('.fire-main'), wrap = $('.fire-ring-wrap'), controls = main.querySelector('.fire-controls');
   if (!wrap.clientHeight) return;
-  const all = main.getBoundingClientRect(), circle = wrap.getBoundingClientRect();
+  const all = boxOf(main), circle = boxOf(wrap);
   wrap.style.setProperty('--head', `${Math.max(0, Math.round(circle.top - all.top))}px`);
   wrap.style.setProperty('--foot', `${Math.max(0, Math.round(all.bottom - circle.bottom))}px`);
   wrap.style.setProperty('--bar', `${controls?.offsetHeight ?? 0}px`);
@@ -921,8 +931,8 @@ function renderFire() {
       seat.el.append(watch);
     } else if (!sharing?.screen && watch) watch.remove();
     const watchers = sharing?.screen ? viewersOf(id).length : 0;
-    // A phone's seats are narrow, so the button says less there.
-    const short = matchMedia('(max-width: 760px)').matches;
+    // A phone has little room round a seat, so the button says less there.
+    const short = matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)').matches;
     if (watch) watch.lastChild.textContent = (me ? (short ? 'Yours' : 'Your screen') : (short ? 'Watch' : 'Watch screen'))
       + (watchers ? (short ? ` · ${watchers}` : ` · ${watchers} watching`) : '');
   });
@@ -1375,9 +1385,9 @@ function openVolume(anchor, userId, name, s = null, c = null) {
     pop.append(gift);
   }
   document.body.append(pop);
-  const r = anchor.getBoundingClientRect();
-  pop.style.left = `${Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)}px`;
-  pop.style.top = `${Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8)}px`;
+  const r = boxOf(anchor);
+  pop.style.left = `${Math.min(r.left, pageWidth() - pop.offsetWidth - 8)}px`;
+  pop.style.top = `${Math.min(r.bottom + 6, pageHeight() - pop.offsetHeight - 8)}px`;
   const apply = (value) => {
     $('#volume-range').value = value;
     $('#volume-value').textContent = `${value}%`;

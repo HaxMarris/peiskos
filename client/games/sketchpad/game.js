@@ -110,7 +110,8 @@ function who() {
 }
 
 $('btnLeave').onclick = () => {
-  if (Peiskos.isHost && sc.strokes.size && !confirm('End the sketchpad for everyone? The page goes with it.')) return;
+  // With others here, Peiskos asks.
+  if (Peiskos.isHost && Peiskos.players.length < 2 && sc.strokes.size && !confirm('End the sketchpad? The page goes with it.')) return;
   Peiskos.leave();
 };
 $('btnSave').onclick = () => Peiskos.save(sc.toBlob(), `sketchpad-${new Date().toISOString().slice(0, 10)}.png`);

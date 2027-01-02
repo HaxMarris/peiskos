@@ -102,8 +102,11 @@ test('Melon Bomber: the host starts a match and it plays on a friend\'s screen',
   const clock = () => theo.game().locator('#hudTimer').innerText();
   const was = await clock();
   await until(async () => (await clock()) !== was, "the match clock moving on Theo's screen", 20000);
-  // The host quitting ends it for both.
+  // The host quitting ends it for both, after a question.
   await maya.game().locator('#btnQuit').click();
+  await sees(maya.page.locator('#ask-title'), 'End the game for everyone?');
+  assert.equal(await theo.page.evaluate(() => !!fireGame?.game), true);
+  await maya.page.locator('#ask-yes').click();
   await sees(theo.toast(), 'Maya ended the game.');
   noErrors(seats);
 });
