@@ -2834,8 +2834,12 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 .fire-ring[data-look="blue"] .fire-pool { filter: hue-rotate(185deg); }
 .fire-pit { position: absolute; left: 50%; translate: -50% -50%; pointer-events: none; z-index: 4; }
 .fire-pit.front { z-index: 6; }
-.fire-table { position: absolute; z-index: 3; pointer-events: none; background: center / 100% 100% no-repeat; }
+.fire-rug, .fire-table { position: absolute; pointer-events: none; background: top / 100% 100% no-repeat; }
+.fire-rug { z-index: 1; filter: brightness(calc(.62 + var(--daylight, 1) * .38)); }
+.fire-table { z-index: 3; }
 .fire-table img { position: absolute; translate: -50% -50%; }
+/* Painted from straight above: turned to face the seat, then laid flat on the felt. */
+.fire-table .cards { transform: scaleY(.55) rotate(var(--turn)); }
 .seat-art { position: absolute; left: 50%; top: calc(var(--face-h) * .66); translate: -50% 0; width: calc(var(--face-h) * 1.6); aspect-ratio: 130 / 60; z-index: -1; pointer-events: none; }
 /* The picture has room above the seat, for the ones that rise behind the face. */
 .seat-art img { position: absolute; left: -7.7%; bottom: -8.4%; width: 115.4%; height: auto; max-width: none; filter: brightness(calc(.8 + var(--lit, 1) * .2)); }

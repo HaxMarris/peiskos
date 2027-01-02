@@ -310,6 +310,7 @@ function backdropLiveTick() {
   stage.style.backgroundColor = dlMix(scene.night, scene.day, light);
   stage.querySelector('.bd-warm').style.opacity = ['ocean', 'space', 'lounge'].includes(bdLive.id) ? 0 : (sky.warm * 0.8).toFixed(2);
   bdLive.layer.closest('.fire-ring-wrap')?.style.setProperty('--lit', scene.always ? 1 : bdLive.light);
+  bdLive.layer.closest('.fire-ring-wrap')?.style.setProperty('--daylight', light); // the hour, whatever the scene
   holidaySnowTone();
   const partsKey = [Math.round(sky.light * 8), sky.moon.up, Math.floor(sky.hour), festive()].join();
   const over = stage.querySelector('.bd-over');

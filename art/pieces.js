@@ -143,12 +143,17 @@ const SHAPES = { wide: { W: 1180, H: 700, g: 448, ry: 100, F: 790, S: 1.5 }, tal
 const SCENES = { fjord: sceneFjord, pines: scenePines, cabin: sceneCabin, dunes: sceneDunes, blossom: sceneBlossom, ocean: sceneOcean, volcano: sceneVolcano, space: sceneSpace, lounge: sceneLounge };
 const seat = (n, o) => piece({ w: 150, h: 145, vb: '-10 -80 150 145', svg: FIRE_ART.SEATS[n], S: 2, seed: 77, ...o });
 const logs = (svg, sizes) => piece({ w: 200, h: 90, vb: '0 140 200 90', svg, sizes, S: 2.4, lit: 0 });
-const tableArt = (rx, ry) => { const svg = FIRE_ART.table(rx * 3, 600, 300, rx, ry), [w, h] = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number); return piece({ w: Math.round(w), h: Math.round(h), vb: `0 0 ${w} ${h}`, svg: svg.replace(/^<svg[^>]*>|<\/svg>$/g, ''), S: 2, lit: 0, keep: .35 }); };
+// The casino's table and rug, as boxes round the fire: [x, y, w, h], where 100 is how deep the oval of seats is.
+// fireTable (client/js/fire-ground.js) lays them out with the same boxes (TABLE_ART, RUG_ART).
+const TABLE_ART = { wide: [-300, -80, 600, 250, 148, 125], tall: [-140, -80, 280, 250, 0, 112] }, RUG_ART = { wide: [-560, -130, 1120, 330, 400], tall: [-240, -130, 480, 330, 160] };
+const boxed = ([x, y, w, h], svg, o) => piece({ w, h, vb: `${x} ${y} ${w} ${h}`, svg, lit: 0, ...o });
+const tableArt = (n) => boxed(TABLE_ART[n], FIRE_ART.table(TABLE_ART[n][4], TABLE_ART[n][5], 125), { sizes: [8, 4.6, 2.6], S: 2, keep: .5, crisp: .4 });
+const rugArt = (n) => boxed(RUG_ART[n], FIRE_ART.rug(RUG_ART[n][4]), { sizes: [9, 5, 2.8], S: 1.5, keep: .45, crisp: .4 });
 const PICTURES = { };
 for (const [id, scene] of Object.entries(SCENES)) {
   for (const [shape, s] of Object.entries(SHAPES)) for (const [time, L] of [['day', 1], ['night', 0]]) PICTURES[`fire/${id}-${shape}-${time}`] = [.8, () => scene(painter({ ...s, L }))];
   // the small one in the picker: the top middle of the night (or, for the bright ones, the day) picture
-  PICTURES[`fire/${id}-thumb`] = [.8, async () => { const s = SHAPES.wide, big = await scene(painter({ ...s, L: 1 })), c = document.createElement('canvas'); c.width = 360; c.height = 202; const w = 860 * s.S; c.getContext('2d').drawImage(big, (s.W * s.S - w) / 2, 0, w, w * 202 / 360, 0, 0, 360, 202); return c; }];
+  PICTURES[`fire/${id}-thumb`] = [.8, async () => { const s = SHAPES.wide, big = await scene(painter({ ...s, L: 1 })), c = document.createElement('canvas'); c.width = 360; c.height = 202; const w = 860 * s.S; if (id === 'lounge') for (const [art, [x, y, tw, th]] of [[rugArt, RUG_ART.wide], [tableArt, TABLE_ART.wide]]) big.getContext('2d').drawImage(await art('wide'), s.W / 2 + x * .75, s.g - 60 + y * .75, tw * .75, th * .75); c.getContext('2d').drawImage(big, (s.W * s.S - w) / 2, 0, w, w * 202 / 360, 0, 0, 360, 202); return c; }];
 }
 for (const n of Object.keys(FIRE_ART.SEATS)) PICTURES[`seat-${n}`] = [.86, () => seat(n)];
 Object.assign(PICTURES, {
@@ -156,8 +161,9 @@ Object.assign(PICTURES, {
   'logs-crossed': [.86, () => logs(FIRE_ART.LOGS.crossed().back)], 'logs-birch': [.86, () => logs(FIRE_ART.LOGS.birch().back)],
   'logs-money': [.86, () => logs(FIRE_ART.LOGS.money().back)], 'logs-money-front': [.86, () => logs(FIRE_ART.LOGS.money().front, [5, 3])],
   vent: [.86, () => piece({ w: 200, h: 240, vb: '0 0 200 240', svg: FIRE_ART.vent().back.replace(/<g class="vent-plume[^]*?<\/g>/g, '').replace(/<ellipse class="vent-mouth"[^>]*>/g, ''), S: 2.4, lit: 0, ang: 1.57 })],
-  'table-wide': [.84, () => tableArt(231, 88)], 'table-tall': [.84, () => tableArt(122, 95)],
-  cards: [.86, () => piece({ w: 60, h: 40, vb: '-22 -18 60 40', svg: FIRE_ART.CARDS, sizes: [4, 2.4], S: 3, lit: 0, keep: .7 })],
+  'table-wide': [.84, () => tableArt('wide')], 'table-tall': [.84, () => tableArt('tall')], 'rug-wide': [.8, () => rugArt('wide')], 'rug-tall': [.8, () => rugArt('tall')],
+  cards: [.86, () => piece({ w: 52, h: 44, vb: '-26 -22 52 44', svg: FIRE_ART.CARDS, sizes: [4, 2.4], S: 3, lit: 0, keep: .8, crisp: .5 })],
+  chips: [.86, () => piece({ w: 44, h: 36, vb: '-20 -20 44 36', svg: FIRE_ART.CHIPS, sizes: [4, 2.4], S: 3, lit: 0, keep: .7, crisp: .5 })],
   fir: [.86, () => piece({ w: 150, h: 200, vb: '0 0 150 200', svg: HOLIDAY_FIR, S: 2, lit: .3, ang: 1.2 })],
   flame: [.84, () => flameSheet(16, 1.3, FLAME)], 'flame-blue': [.84, () => flameSheet(16, 1.3, FLAME_BLUE)],
   firelight: [.7, () => firelight(1)], snow: [.8, () => snowfield(1.5)], moon: [.86, () => moon(3)], moonlight: [.8, () => moonlight(2)],
