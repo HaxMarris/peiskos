@@ -282,8 +282,8 @@ test('reading further up, new messages are counted on a button that goes down to
   await openRoom(maya, hearth.id, 'general');
   const room = await maya.page.evaluate(() => state.channelId);
   const say = (content) => call(server.base, `/api/channels/${room}/messages`, { token: hearth.people[1].token, body: { content } });
-  for (let i = 0; i < 30; i++) await say(`Line ${i}`);
-  await until(() => line(maya, 'Line 29').count(), 'the messages');
+  for (let i = 0; i < 60; i++) await say(`Line ${i}`);
+  await until(() => line(maya, 'Line 59').count(), 'the messages');
   const bar = maya.page.locator('#present-bar');
   assert.equal(await bar.isVisible(), false);
   await maya.page.evaluate(() => { messagesEl.scrollTop = 0; });
