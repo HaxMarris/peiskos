@@ -36,15 +36,20 @@ async function savedFirst(req, url) {
   return res;
 }
 
+// Peiskos itself opens at these addresses, all the same page. Other pages (a game at the fire, the
+// privacy page) are kept under their own address, or Peiskos would open to one of them offline.
+const isApp = (url) => url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/invite/');
+
 // The server's copy when it answers, the saved one when it doesn't.
 async function networkFirst(req) {
   const cache = await caches.open(APP_CACHE);
+  const key = req.mode === 'navigate' && isApp(new URL(req.url)) ? '/' : req;
   try {
     const res = await fetch(req);
-    if (res.ok && res.type === 'basic') cache.put(req.mode === 'navigate' ? '/' : req, res.clone()).catch(() => {});
+    if (res.ok && res.type === 'basic') cache.put(key, res.clone()).catch(() => {});
     return res;
   } catch (err) {
-    const saved = await cache.match(req.mode === 'navigate' ? '/' : req, { ignoreSearch: req.mode === 'navigate' });
+    const saved = await cache.match(key, { ignoreSearch: req.mode === 'navigate' });
     if (saved) return saved;
     throw err;
   }
