@@ -716,8 +716,11 @@ function mapOnArrival(s) {
 /** The ws came back: the server forgot where you stand. */
 function mapReconnected() {
   if (hl.open) hlSend(true);
-  // It forgot who was listening too: start again from here.
+  // It forgot who was listening and who was in the map call too: start both again from here. Someone
+  // it doesn't list in the map call isn't given the call's next key, and would hear nobody.
   stopNearby();
+  stopMapCall();
+  mapCallFailedAt = -Infinity;
 }
 
 function hlSend(force = false) {

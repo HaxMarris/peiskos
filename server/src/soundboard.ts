@@ -1,12 +1,11 @@
 // The soundboard: each hearth's short clips, played for everyone at its fires.
 import { randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { AppOptions, Channel, Handler, Perm, Standing, User } from './app.ts';
 import type { Db } from './db.ts';
-import { HttpError, type Json, readLimited, send } from './http.ts';
+import { HttpError, type Json, readLimited, send, sendFile } from './http.ts';
 import { MAX_SOUNDS } from './limits.ts';
 import { MAX_SOUND_BYTES, SOUND_TYPES } from './media.ts';
 
@@ -79,15 +78,12 @@ export function soundboard(ctx: SoundboardContext) {
     const kind = SOUND_TYPES.find((t) => file.endsWith('.' + t.ext))!;
     const info = opts.uploadDir ? await stat(soundPath(file)).catch(() => null) : null;
     if (!info) throw new HttpError(404, 'That sound is gone');
-    res.writeHead(200, {
+    sendFile(req, res, soundPath(file), info.size, {
       'content-type': kind.type,
-      'content-length': info.size,
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': 'public, max-age=31536000, immutable',
     });
-    if (req.method === 'HEAD') return res.end();
-    createReadStream(soundPath(file)).pipe(res);
   };
 
   const managedSound = (id: number, user: User) => {

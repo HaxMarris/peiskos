@@ -9,6 +9,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { Channel, Handler } from './app.ts';
 import { type Db, tokenHash } from './db.ts';
 import { HttpError } from './http.ts';
+import { every } from './timers.ts';
 
 export interface LanternContext {
   canSee: (channel: Channel, userId: number) => boolean;
@@ -109,10 +110,9 @@ export function lanterns(ctx: LanternContext) {
   };
   // Leaving a hearth or losing a private fire isn't announced to this module, so lamps look again
   // now and then. Sitting down and talking are pushed straight away (fireChanged).
-  const refreshTimer = setInterval(() => {
+  const refreshTimer = every(60_000, 'refresh the lanterns', () => {
     for (const lamp of lamps.values()) refresh(lamp);
-  }, 60_000);
-  refreshTimer.unref();
+  });
 
   const json = (row: Row) => ({
     id: row.id,
