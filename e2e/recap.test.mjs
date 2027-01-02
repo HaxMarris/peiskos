@@ -15,10 +15,15 @@ test('a recap shown at the fire moves for everyone watching', async (t) => {
   const hi = await call(server.base, `/api/channels/${room}/messages`, { body: { content: 'pizza at the fire tonight?' }, token: maya.token });
   await call(server.base, `/api/messages/${hi.id}/reactions`, { body: { emoji: '🍕' }, token: theo.token });
 
+  // In January the app looks back at last year, where this new hearth has nothing. Both windows are
+  // told it's June of this year, which is when the messages above are from.
+  const year = new Date().getUTCFullYear();
+  for (const s of seats) await s.page.clock.setFixedTime(new Date(Date.UTC(year, 5, 15)));
+
   // Maya starts it from the fire's decorations.
   await maya.page.locator('#fire-decor').click();
   await maya.page.locator('#decor-recap').click();
-  await sees(maya.page.locator('#recap-card'), String(new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()));
+  await sees(maya.page.locator('#recap-card'), String(year));
   await sees(maya.page.locator('#recap-together-note'), 'Everyone at Campfire sees this');
 
   // Theo is offered it, and opens it on the same card.
