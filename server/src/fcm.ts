@@ -7,7 +7,7 @@
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 
 export type FcmConfig = { serviceAccount: string; tokenUrl?: string; apiUrl?: string };
-export type FcmMessage = { title: string; body: string; tag?: string; badge?: number; silent?: boolean; data?: Record<string, unknown> };
+export type FcmMessage = { title: string; body: string; tag?: string; badge?: number; silent?: boolean; ttl?: number; data?: Record<string, unknown> };
 type Account = { projectId: string; email: string; key: KeyObject; tokenUrl: string };
 
 const b64u = (buf: Buffer) => buf.toString('base64url');
@@ -76,7 +76,7 @@ export function createFcm(config: FcmConfig) {
             data,
             android: {
               priority: 'high',
-              ttl: '86400s',
+              ttl: `${message.ttl ?? 86400}s`,
               notification: {
                 // The two channels the app makes: quiet hours go to the one without sound.
                 channel_id: message.silent ? 'quiet' : 'messages',
