@@ -765,7 +765,10 @@ function renderLobby() {
   for (const p of players) crew.append(el('span', '', p.bot ? `${p.name} (computer)` : p.name));
   lobbyBox.append(crew);
   const keysEl = el('div', 'keys');
-  for (const [k, t] of [['WASD', 'Walk (arrow keys work too; on a phone, drag on the left)'], ['Space', 'Attack the nearest monster'], ['Shift', 'Roll out of the way'], ['Q', 'Kindle a small fire that heals everyone near it'], ['E', 'Light a waystone, open a chest'], ['I', 'Bag: change your gear']]) keysEl.append(el('kbd', '', k), el('span', '', t));
+  const keys = matchMedia('(hover: none) and (pointer: coarse)').matches
+    ? [['Drag', 'Walk: drag anywhere on the left'], ['Attack', 'Hit the nearest monster'], ['Roll', 'Roll out of the way'], ['Kindle', 'A small fire that heals everyone near it'], ['Use', 'Light a waystone, open a chest'], ['Bag', 'Change your gear']]
+    : [['WASD', 'Walk (arrow keys work too)'], ['Space', 'Attack the nearest monster'], ['Shift', 'Roll out of the way'], ['Q', 'Kindle a small fire that heals everyone near it'], ['E', 'Light a waystone, open a chest'], ['I', 'Bag: change your gear']];
+  for (const [k, t] of keys) keysEl.append(el('kbd', '', k), el('span', '', t));
   lobbyBox.append(keysEl, el('p', '', 'Stand next to a friend who is down or frozen to help them.'));
   if (!host()) { lobbyBox.append(el('p', 'wait', `Waiting for ${nameOf(Peiskos.hostId)} to start.`)); return; }
   const opt = (id, text, on, change) => {

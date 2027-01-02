@@ -565,7 +565,8 @@ function setPhoneBadge(count) {
 // (still running, so a call carries on).
 if (phonePlatform === 'android') {
   window.Capacitor.addListener('App', 'backButton', () => {
-    if (!$('#modal').classList.contains('hidden')) return closeModal();
+    if (!$('#ask').classList.contains('hidden')) return answerAsk?.(null);
+    if (!$('#modal').classList.contains('hidden')) return leaveModal();
     const full = [...tiles.values()].find((t) => t.el.classList.contains('app-full'));
     if (full) return toggleFullscreen(full);
     if (!$('#me-menu').classList.contains('hidden')) return closeMeMenu();
@@ -746,6 +747,10 @@ function openAppPushAlert() {
 
 let swipe = null;
 let peekEnd = 0;
+const scrolledSideways = (el) => {
+  for (; el && el !== document.body; el = el.parentElement) if (el.scrollLeft > 0) return true;
+  return false;
+};
 /** Puts back whatever the swipe had moved, without acting on it. */
 function dropSwipe() {
   if (swipe?.line) { swipe.line.classList.remove('dragging'); swipe.line.style.transform = ''; }
@@ -765,7 +770,9 @@ document.addEventListener('touchstart', (e) => {
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');
   // Not on the map: a thumb holding the phone rests near the edge there, and the map has a back button.
-  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full') && !e.target.closest?.('#hearthland, .modal');
+  // Nor while drawing on a stream, or on something scrolled sideways (the roulette board), which goes back first.
+  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full')
+    && !e.target.closest?.('#hearthland, .modal, .vtile.drawing, .rl-felt') && !scrolledSideways(e.target);
   swipe = { x: t.clientX, y: t.clientY, line, header, edge, moved: false };
 }, { passive: true });
 document.addEventListener('touchmove', (e) => {
@@ -883,6 +890,11 @@ function endSheetDrag() {
   d.card.classList.remove('dragging');
   if (d.dy > Math.min(140, d.card.offsetHeight * 0.3) || (d.v > 0.5 && d.dy > 30)) {
     haptic();
+    if (unsavedText()) {
+      d.card.style.transform = '';
+      $('#modal').style.removeProperty('--sheet-drag');
+      return void leaveModal();
+    }
     $('#modal').classList.add('sheet-closing'); // slides the rest of the way down (style.css), then closes
     d.card.style.transform = 'translateY(100%)';
     setTimeout(() => { if ($('#modal').classList.contains('sheet-closing')) closeModal(); }, 180);
@@ -924,7 +936,7 @@ function openMessageSheet(line) {
   haptic('MEDIUM');
   heldUntil = Date.now() + 800;
   const canEdit = m.authorId === state.me.id && !m.poll && !m.forwarded && !m.live && !m.puzzle;
-  modal(`<div class="sheet-reacts">${EMOJI_CHOICES.slice(0, 6).map((e) => `<button type="button" class="sheet-react" data-emoji="${e}">${e}</button>`).join('')}<button type="button" class="sheet-react" id="sheet-more" aria-label="More reactions">${SMILE_ICON}</button></div><div class="sheet-list" id="sheet-list"></div>`, 'msg-sheet');
+  modal(`<h2 class="sheet-of">${escapeHtml(`${nameOf(m.authorId)}: ${plainText(m.content ?? '').slice(0, 120) || 'an attachment'}`)}</h2><div class="sheet-reacts">${EMOJI_CHOICES.slice(0, 6).map((e) => `<button type="button" class="sheet-react" data-emoji="${e}">${e}</button>`).join('')}<button type="button" class="sheet-react" id="sheet-more" aria-label="More reactions">${SMILE_ICON}</button></div><div class="sheet-list" id="sheet-list"></div>`, 'msg-sheet');
   $('#modal-card').querySelectorAll('[data-emoji]').forEach((b) => (b.onclick = () => { closeModal(); toggleReaction(m, b.dataset.emoji); }));
   $('#sheet-more').onclick = () => { closeModal(); openEmojiPicker(line, m); };
   const items = [

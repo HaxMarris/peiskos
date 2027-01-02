@@ -2,6 +2,17 @@
   "about": "What changed, in words for friends, newest first. Add a line to the top entry as things merge; start a new entry (the next id) after a release. Each release's notes start with the entries it adds, and the app shows people the ones they haven't seen.",
   "entries": [
     {
+      "id": 7,
+      "items": [
+        "A half-written poll, list, event or any other form asks before it closes when you click outside it, pull it down or press Escape. An edit you started on a message is still there when you come back to the room.",
+        "Scrolled up in a room, a button takes you back to the newest message and says how many came in.",
+        "On phones, Melon Bomber's buttons sit under the board instead of over it, and the buttons that drop, start and roll in the casino are always in view.",
+        "On phones, photos open across the whole screen: pinch or double-tap to zoom in.",
+        "The emoji picker stays open while you add more than one, and your poker raise stays where you set it when someone else sits down.",
+        "Opening the buttons at the fire on a phone no longer moves the fire, and all of them fit in a narrow window on a computer."
+      ]
+    },
+    {
       "id": 6,
       "items": [
         "All nine fire backgrounds are repainted, by day and by night. The fire, the seats, the card table and the login page match them, and names at the fire sit on dark tags so they're easy to read.",
