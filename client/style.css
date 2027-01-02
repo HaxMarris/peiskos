@@ -1039,7 +1039,8 @@ button.seat-face { cursor: pointer; }
 /* Nothing hovers on a touch screen, so the control stays up, and a finger on it moves the slider, not the page. */
 @media (hover: none) { .stream-audio { opacity: 1; } }
 @media (pointer: coarse) {
-  input[type="range"] { touch-action: none; min-height: 44px; }
+  /* Sideways moves the slider; up and down still scrolls the page or sheet it's in. */
+  input[type="range"] { touch-action: pan-y; min-height: 44px; }
   .stream-audio { touch-action: none; padding-block: 0; }
   .stream-audio button { width: 44px; height: 44px; }
   .stream-audio input { width: 150px; }
@@ -1762,15 +1763,23 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
   .vtile.focus > .stream-audio input { flex: 1; }
   .vtile.focus:has(> .stream-audio) .vtile-name { bottom: 68px; }
   .vtile.focus:has(> .stream-audio) .fire-chat.overlay { height: auto; top: 52px; bottom: 64px; }
-  .vtile.app-full.focus > .stream-audio { bottom: calc(8px + env(safe-area-inset-bottom)); }
   /* A small tile only has room for the mute button. Tap it bigger for the slider. */
-  .stage-grid .vtile:not(.focus) .stream-audio { padding: 2px; right: 4px; bottom: 4px; }
-  .stage-grid .vtile:not(.focus) .stream-audio :is(input, span) { display: none; }
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen) .stream-audio { padding: 2px; right: 4px; bottom: 4px; }
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen) .stream-audio :is(input, span) { display: none; }
 }
 /* A tablet, or a phone on its side: the control is always up there, so the name sits above it. */
 @media (pointer: coarse) and (min-width: 761px) {
   .vtile:has(> .stream-audio) .vtile-name { bottom: 60px; }
   .vtile.chatting .stream-audio { bottom: 8px; }
+}
+/* Full screen on a touch screen: the control is always up, so the picture stops above it, and both
+   keep clear of the home bar. */
+@media (pointer: coarse) {
+  .vtile:is(.app-full, :fullscreen):has(> .stream-audio) :is(video, .vtile-draw) { height: calc(100% - 60px - env(safe-area-inset-bottom)); }
+  .vtile:is(.app-full, :fullscreen) > .stream-audio { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; }
+  .vtile:is(.app-full, :fullscreen) > .stream-audio input { flex: 1; }
+  .vtile:is(.app-full, :fullscreen):has(> .stream-audio) .vtile-name { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .vtile:is(.app-full, :fullscreen):has(> .stream-audio) .fire-chat.overlay { bottom: calc(64px + env(safe-area-inset-bottom)); }
 }
 .vtile.app-full .fire-chat.overlay { right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
 @media (min-width: 761px) { .vtile.app-full .fire-chat.overlay { top: calc(52px + env(safe-area-inset-top)); } }
