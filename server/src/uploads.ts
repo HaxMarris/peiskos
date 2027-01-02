@@ -1,14 +1,15 @@
 // Files people put in: uploads in messages (with their thumbnails), profile and hearth pictures,
 // and GIFs found through KLIPY and kept on this server.
 import { randomBytes } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { AppOptions, Channel, Handler, Perm, Standing, User } from './app.ts';
 import type { Db } from './db.ts';
 import { download, gifSearch } from './gifs.ts';
-import { bearer, HttpError, type Json, readLimited, send } from './http.ts';
+import { bearer, HttpError, type Json, readLimited, send, sendFile } from './http.ts';
+import { every } from './timers.ts';
 import { MAX_ATTACHMENTS } from './limits.ts';
 import { AVATAR_TYPES, INLINE_TYPES, MAX_AVATAR_BYTES } from './media.ts';
 import { withoutBidi } from './text.ts';
@@ -130,7 +131,11 @@ export function uploads(ctx: UploadsContext) {
         if (size > limit || today + size > DAILY_UPLOAD) {
           req.pause();
           reject(size > limit ? tooBig() : overDay());
-        } else out.write(chunk);
+        } else if (!out.write(chunk)) {
+          // Sent faster than the disk takes it: wait, rather than holding the rest in memory.
+          req.pause();
+          out.once('drain', () => req.resume());
+        }
       });
       req.on('end', () => out.end(resolve));
       req.on('error', reject);
@@ -207,24 +212,8 @@ export function uploads(ctx: UploadsContext) {
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': 'private, max-age=31536000, immutable',
-      'accept-ranges': 'bytes',
     };
-    // Videos and long voice messages are fetched a piece at a time, so they start (and skip ahead) without downloading it all.
-    const range = String(req.headers.range ?? '').match(/^bytes=(\d*)-(\d*)$/);
-    if (range && (range[1] || range[2])) {
-      let start = range[1] ? Number(range[1]) : Math.max(0, a.size - Number(range[2]));
-      let end = range[1] && range[2] ? Math.min(Number(range[2]), a.size - 1) : a.size - 1;
-      if (start >= a.size || start > end) {
-        res.writeHead(416, { 'content-range': `bytes */${a.size}` });
-        return res.end();
-      }
-      res.writeHead(206, { ...headers, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${a.size}` });
-      if (req.method === 'HEAD') return res.end();
-      return void createReadStream(filePath(id), { start, end }).pipe(res);
-    }
-    res.writeHead(200, { ...headers, 'content-length': a.size });
-    if (req.method === 'HEAD') return res.end();
-    createReadStream(filePath(id)).pipe(res);
+    sendFile(req, res, filePath(id), a.size, headers);
   };
 
   // ---- profile and burrow pictures ----------------------------------------
@@ -325,15 +314,12 @@ export function uploads(ctx: UploadsContext) {
     const kind = AVATAR_TYPES.find((t) => file.endsWith('.' + t.ext))!;
     const info = opts.uploadDir ? await stat(picturePath(folder, file)).catch(() => null) : null;
     if (!info) throw new HttpError(404, 'That picture is gone');
-    res.writeHead(200, {
+    sendFile(req, res, picturePath(folder, file), info.size, {
       'content-type': kind.type,
-      'content-length': info.size,
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': 'public, max-age=31536000, immutable',
     });
-    if (req.method === 'HEAD') return res.end();
-    createReadStream(picturePath(folder, file)).pipe(res);
   };
 
   // ---- GIFs ---------------------------------------------------------------
@@ -423,14 +409,13 @@ export function uploads(ctx: UploadsContext) {
 
   // Uploads that never made it into a message (or a sealed time capsule) are cleared out after a day.
   if (opts.uploadDir) {
-    const sweep = () => {
+    every(3600_000, 'clear out uploads nobody sent', () => {
       const stale = db
         .prepare('SELECT id FROM attachments WHERE message_id IS NULL AND capsule_id IS NULL AND created_at < ?')
         .all(now() - 24 * 3600_000) as Json[];
       removeFiles(stale);
       db.prepare('DELETE FROM attachments WHERE message_id IS NULL AND capsule_id IS NULL AND created_at < ?').run(now() - 24 * 3600_000);
-    };
-    setInterval(sweep, 3600_000).unref();
+    });
   }
 
   return { DAILY_UPLOAD, avatarPath, filePath, gifs, handleAvatarUpload, handleBurrowPictureUpload, handleMotdPicture, handleThumbUpload, handleUpload, overDay, picturePath, removeBurrowPicture, removeFiles, roomOnDisk, savePicture, serveAttachment, serveGifPreview, servePicture, serveThumb, setAvatarFile, thumbPath, uploadedToday, uploader };

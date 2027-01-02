@@ -31,6 +31,12 @@ test('talk on the map, a friend at a fire in it too, and a private fire out of i
   await sees(walker.page.locator('#map-banner-text'), /You're in the map call/);
   await until(() => sitter.page.evaluate((id) => hl.walkers.get(id)?.talk === true, maya.id), 'Theo to see Maya in the map call');
 
+  // Maya's connection drops and comes back (the server restarted, say): she's listed in the call again,
+  // or nobody would give her its next key.
+  await walker.page.evaluate(() => { window.firstCall = state.mapCall; state.ws.close(); });
+  await walker.page.waitForFunction(() => state.mapCall?.connected && state.mapCall !== window.firstCall);
+  await until(() => sitter.page.evaluate((id) => hl.walkers.get(id)?.talk === true, maya.id), 'Theo to see Maya in the map call again');
+
   // Theo sits at the fire: in the map call too, so people walking past hear the fire.
   await sitter.page.evaluate(() => { const f = hlMapFires()[0].spot; hl.me.x = f.x * HL_T; hl.me.y = (f.y + 2) * HL_T; });
   await sitter.page.waitForFunction((id) => state.voice?.channelId === id, hearth.fireId);
