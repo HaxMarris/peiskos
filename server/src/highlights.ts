@@ -32,8 +32,9 @@ export function highlights(ctx: HighlightsContext) {
     const PAGE = 20;
     const offset = Math.max(0, Math.min(Number(url.searchParams.get('offset')) || 0, 2000));
     const ids = (db.prepare(
-      `SELECT m.id FROM messages m JOIN reactions r ON r.message_id = m.id AND r.emoji = '🔥' AND r.user_id != m.author_id
-       WHERE m.channel_id IN (${rooms.join(',')}) GROUP BY m.id HAVING COUNT(*) >= ? ORDER BY m.id DESC LIMIT ? OFFSET ?`,
+      // Newest 🔥 first (reactions_fire), so it stops at a full page instead of counting every message's.
+      `SELECT r.message_id AS id FROM reactions r CROSS JOIN messages m ON m.id = r.message_id AND m.author_id != r.user_id
+       WHERE r.emoji = '🔥' AND m.channel_id IN (${rooms.join(',')}) GROUP BY r.message_id HAVING COUNT(*) >= ? ORDER BY r.message_id DESC LIMIT ? OFFSET ?`,
     ).all(needs, PAGE + 1, offset) as { id: number }[]).map((r) => r.id);
     const results = messagesByIds(ids.slice(0, PAGE)).map((message) => ({ message, place: placeOf(message.channelId as number, user.id) }));
     return { results, more: ids.length > PAGE, needs };
@@ -49,9 +50,9 @@ export function highlights(ctx: HighlightsContext) {
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
     const rows = db.prepare(
       `SELECT a.*, m.id AS messageId, m.channel_id AS channelId, m.created_at AS createdAt, m.author_id AS authorId
-       FROM attachments a JOIN messages m ON m.id = a.message_id
-       WHERE m.channel_id IN (${rooms.join(',')}) AND (a.type LIKE 'image/%' OR a.type LIKE 'video/%') AND COALESCE(a.spoiler, 0) = 0 AND m.id < ?
-       ORDER BY m.id DESC, a.rowid LIMIT ?`,
+       FROM attachments a CROSS JOIN messages m ON m.id = a.message_id
+       WHERE m.channel_id IN (${rooms.join(',')}) AND (a.type LIKE 'image/%' OR a.type LIKE 'video/%') AND COALESCE(a.spoiler, 0) = 0 AND a.message_id < ?
+       ORDER BY a.message_id DESC, a.rowid LIMIT ?`,
     ).all(before, PAGE + 1) as Json[];
     const items = rows.slice(0, PAGE).map((r) => ({
       ...attachmentJson(r), messageId: r.messageId, channelId: r.channelId, createdAt: r.createdAt, authorId: r.authorId,

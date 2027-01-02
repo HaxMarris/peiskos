@@ -180,3 +180,35 @@ test('low resource mode: turned on in Display, the map still walks, and voices a
   assert.equal(await page.evaluate(() => mapHearing()), null);
   noErrors(seats);
 });
+
+test('the map draws less while nobody moves, and every frame again once you walk', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya']);
+  const [maya] = hearth.people;
+  await call(server.base, `/api/servers/${hearth.id}`, { method: 'PATCH', body: { hearthland: true }, token: maya.token });
+  const seats = [];
+  closeWhenDone(t, seats);
+  const me = await openApp(server.base, maya);
+  seats.push(me);
+  await me.page.locator('#map-row').click();
+  await me.page.waitForFunction(() => hl.world && !hl.placeMe && !hlMoving());
+  // Of 40 screen frames, how many the map was drawn on.
+  const drawn = () => me.page.evaluate(() => new Promise((done) => {
+    let n = 0, count = 0, last = hl.last;
+    const tick = () => { if (hl.last !== last) { count++; last = hl.last; } if (++n < 40) requestAnimationFrame(tick); else done(count); };
+    requestAnimationFrame(tick);
+  }));
+  const still = await drawn();
+  assert.ok(still > 0 && still <= 25, `${still} of 40 frames standing still`);
+  // What the button does is never left over from before, as it would be for a moment on going into a cabin.
+  const fresh = await me.page.evaluate(async () => {
+    const frame = () => new Promise(requestAnimationFrame);
+    let n = 0;
+    for (let i = 0; i < 5; i++) { await frame(); hl.bannerKey = ''; await frame(); await frame(); if (hl.bannerKey) n++; }
+    return n;
+  });
+  assert.equal(fresh, 5);
+  await me.page.evaluate(() => hl.keys.add('l'));
+  const walking = await drawn();
+  assert.ok(walking >= 35, `${walking} of 40 frames walking`);
+  noErrors(seats);
+});

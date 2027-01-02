@@ -873,6 +873,7 @@ $('#map-canvas').addEventListener('pointerdown', (e) => {
 });
 hl.view = { dpr: 1, S: 3, cam: { x: 0, y: 0 } };
 function hlFitView() {
+  hl.last = 0; // changing its size empties the canvas, so the next frame has to draw
   const canvas = $('#map-canvas'), v = hl.view, W = hl.world?.w ?? HL_W, H = hl.world?.h ?? HL_H;
   v.dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(canvas.clientWidth * v.dpr);
@@ -959,15 +960,24 @@ $('#map-first').onchange = (e) => store.set(hlPrefKey, e.target.checked ? 'map' 
 
 // ---- each frame
 
+/** Whether anything on the map is going somewhere, so it has to be drawn smoothly. */
+function hlMoving() {
+  const { keys, route, walkers, camPull, pulled } = hl;
+  return keys.size > 0 || route.length > 0 || hl.placeMe || mapEd.on || !!cabinTools.mode || petsBusy()
+    || [...walkers.values()].some((p) => Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.5)
+    || (!!camPull && !!pulled && Math.abs(pulled.x - camPull.x) + Math.abs(pulled.y - camPull.y) > 0.5); // the view leaning toward a fire
+}
+
 function hlFrame(now) {
   hl.frame = 0;
   if (!hl.open) return;
   hl.frame = requestAnimationFrame(hlFrame);
-  // Low resource mode: 20 frames a second while anyone moves, 2 while the map only flickers.
-  if (lowPower()) {
-    const busy = hl.keys.size || hl.route.length || [...hl.walkers.values()].some((p) => Math.abs(p.tx - p.x) + Math.abs(p.ty - p.y) > 0.5) || petsBusy();
-    if (now - (hl.last || 0) < (busy ? 48 : 500)) return;
-  }
+  // Every frame the screen has while something moves, and 20 a second while only the fires flicker:
+  // the map can stay open for hours, and each frame draws all of it. Low resource mode: 20 and 2.
+  // An emptied banner key means what's on screen is out of date (you just went into a cabin), and the
+  // button under it would still do the last thing, so that's drawn at once.
+  const least = hl.bannerKey === '' ? 0 : hlMoving() ? (lowPower() ? 48 : 0) : (lowPower() ? 500 : 48);
+  if (now - (hl.last || 0) < least) return;
   const dt = Math.min(0.05, (now - (hl.last || now)) / 1000);
   hl.last = now;
   const t = now / 1000;
@@ -1115,6 +1125,7 @@ function hlFrame(now) {
   // clear of the banner along the top. It eases over rather than jumping as you walk in or out.
   const ringFire = !mapEd.on && hl.zone != null ? fires.find((f) => f.c.id === hl.zone) : null;
   const pullX = ringFire ? (ringFire.spot.x * T - me.x) / 2 : 0, pullY = ringFire ? (ringFire.spot.y * T - me.y) / 2 : 0;
+  hl.pulled = { x: pullX, y: pullY };
   if (!hl.camPull || lessMotion()) hl.camPull = { x: pullX, y: pullY };
   else { hl.camPull.x += (pullX - hl.camPull.x) * 0.08; hl.camPull.y += (pullY - hl.camPull.y) * 0.08; }
   const MW = w.w * T, MH = w.h * T, look = hl.look ?? { x: me.x + hl.camPull.x, y: me.y + hl.camPull.y }; // the camp editor can look round without you walking there

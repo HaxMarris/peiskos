@@ -131,7 +131,11 @@ export function uploads(ctx: UploadsContext) {
         if (size > limit || today + size > DAILY_UPLOAD) {
           req.pause();
           reject(size > limit ? tooBig() : overDay());
-        } else out.write(chunk);
+        } else if (!out.write(chunk)) {
+          // Sent faster than the disk takes it: wait, rather than holding the rest in memory.
+          req.pause();
+          out.once('drain', () => req.resume());
+        }
       });
       req.on('end', () => out.end(resolve));
       req.on('error', reject);

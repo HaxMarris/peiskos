@@ -23,7 +23,8 @@ export const MAX_SAVE_BYTES = 256 * 1024;
 
 /** The leaderboard's day runs midnight to midnight, Eastern time. */
 export const BOARD_TIME_ZONE = 'America/New_York';
-export const boardDay = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: BOARD_TIME_ZONE }).format(t);
+const boardDayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: BOARD_TIME_ZONE }); // slow to make, so made once
+export const boardDay = (t = Date.now()) => boardDayFormat.format(t);
 
 /** How a fish is drawn: its colours, its depth as a share of its length, and any markings or odd shape. */
 export type FishLook = { body: string; belly: string; fin: string; h: number; glow?: string; spots?: string; stripes?: string; shape?: 'eel' | 'ray'; sail?: boolean; whiskers?: boolean };
