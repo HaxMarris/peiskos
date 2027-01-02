@@ -3262,6 +3262,21 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 .ear-icon { width: 15px; height: 15px; flex: none; }
 .fire-title > .fire-sub { flex: none; }
 #stage-close { white-space: nowrap; }
+/* With the fireside chat beside it and a larger text size, the fire's header can be very narrow on a computer
+   too. It goes by its own width: the count goes under the name, and then the way back is an arrow, as on phones. */
+@media (min-width: 761px) {
+  .fire-main .stage-head { container: fire-head / inline-size; }
+  @container fire-head (max-width: 520px) {
+    .fire-title { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.2; }
+    .fire-title h1 { font-size: 20px; max-width: 100%; }
+    .fire-sub { font-size: 12px; gap: 0 6px; flex-wrap: wrap; }
+    .fire-lock { background: none; padding: 0; }
+  }
+  @container fire-head (max-width: 380px) {
+    .fire-main .stage-head .back-btn { display: grid; }
+    #stage-close { display: none; }
+  }
+}
 .fire-heard { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border: 0; border-radius: var(--radius-pill); background: var(--heard-tint); color: var(--heard-ink); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
 .fire-heard svg { width: 14px; height: 14px; }
 .fire-heard:hover { filter: brightness(.97); }

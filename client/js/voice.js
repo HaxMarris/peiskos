@@ -783,7 +783,7 @@ $('#voice-camera').onclick = toggleCamera;
 $('#voice-screen').onclick = () => chooseShare();
 $('#voice-watch').onclick = () => (state.stageOpen ? closeStage() : goToVoice());
 $('#stage-close').onclick = () => closeStage();
-$('#fire-back').onclick = () => { const toMap = mapWaiting(); closeStage(); if (!toMap) showView('rooms'); };
+$('#fire-back').onclick = () => { const toMap = mapWaiting(); closeStage(); if (!toMap && isPhone()) showView('rooms'); };
 $('#fire-mute').onclick = toggleMute;
 $('#fire-deafen').onclick = toggleDeafen;
 $('#fire-camera').onclick = toggleCamera;

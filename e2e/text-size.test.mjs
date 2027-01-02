@@ -1,7 +1,7 @@
 // A larger text size zooms the whole page: dialogs, menus and the phone's bars still have to fit the window.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, makeHearth, openApp, closeWhenDone, closeBrowser, noErrors } from './lib.mjs';
+import { startServer, makeHearth, openApp, sitDown, closeWhenDone, closeBrowser, noErrors } from './lib.mjs';
 
 let server;
 before(async () => { server = await startServer(); });
@@ -76,5 +76,26 @@ test('on a phone, Home has a way on to hearths and messages', async (t) => {
   await page.locator('#tab-burrows').click();
   await page.locator('#switch-name', { hasText: hearth.name ?? /\S/ }).waitFor();
   assert.equal(await page.evaluate(() => state.atHome), false);
+  noErrors([seat]);
+});
+
+test('at a larger text size, the fire\'s header fits beside the fireside chat', async (t) => {
+  const hearth = await makeHearth(server.base, ['ada']);
+  const seat = await sitDown(server.base, hearth, hearth.people[0]);
+  closeWhenDone(t, [seat]);
+  const { page } = seat;
+  await page.evaluate(() => { saveDisplay({ textSize: 150 }); document.querySelector('#fire-lock').classList.remove('hidden'); });
+  const overlaps = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll('.fire-main .stage-head > button, #stage-title, #fire-lock, #fire-count')].filter((el) => el.offsetParent);
+    const box = (el) => el.getBoundingClientRect();
+    return parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => Math.min(box(a).right, box(b).right) - Math.max(box(a).left, box(b).left) > 1
+      && Math.min(box(a).bottom, box(b).bottom) - Math.max(box(a).top, box(b).top) > 1).map((b) => `${a.id} over ${b.id}`));
+  });
+  assert.deepEqual(overlaps, []);
+  assert.ok(await page.evaluate(() => document.querySelector('#stage-title').offsetWidth) > 40, 'the name of the fire shows');
+  // The way back is an arrow here, and goes back to the chat as the button does.
+  await page.locator('#fire-back').click();
+  await page.locator('#stage').waitFor({ state: 'hidden' });
+  await page.locator('.composer textarea').waitFor();
   noErrors([seat]);
 });
