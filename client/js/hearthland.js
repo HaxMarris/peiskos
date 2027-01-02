@@ -971,7 +971,9 @@ function hlFrame(now) {
   hl.frame = requestAnimationFrame(hlFrame);
   // Every frame the screen has while something moves, and 20 a second while only the fires flicker:
   // the map can stay open for hours, and each frame draws all of it. Low resource mode: 20 and 2.
-  const least = hlMoving() ? (lowPower() ? 48 : 0) : (lowPower() ? 500 : 48);
+  // An emptied banner key means what's on screen is out of date (you just went into a cabin), and the
+  // button under it would still do the last thing, so that's drawn at once.
+  const least = hl.bannerKey === '' ? 0 : hlMoving() ? (lowPower() ? 48 : 0) : (lowPower() ? 500 : 48);
   if (now - (hl.last || 0) < least) return;
   const dt = Math.min(0.05, (now - (hl.last || now)) / 1000);
   hl.last = now;

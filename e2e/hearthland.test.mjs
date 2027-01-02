@@ -199,6 +199,14 @@ test('the map draws less while nobody moves, and every frame again once you walk
   }));
   const still = await drawn();
   assert.ok(still > 0 && still <= 25, `${still} of 40 frames standing still`);
+  // What the button does is never left over from before, as it would be for a moment on going into a cabin.
+  const fresh = await me.page.evaluate(async () => {
+    const frame = () => new Promise(requestAnimationFrame);
+    let n = 0;
+    for (let i = 0; i < 5; i++) { await frame(); hl.bannerKey = ''; await frame(); await frame(); if (hl.bannerKey) n++; }
+    return n;
+  });
+  assert.equal(fresh, 5);
   await me.page.evaluate(() => hl.keys.add('l'));
   const walking = await drawn();
   assert.ok(walking >= 35, `${walking} of 40 frames walking`);
