@@ -235,11 +235,11 @@ function showView(view) {
   const changed = $('#app').dataset.view !== view;
   $('#app').dataset.view = view;
   if (view !== 'rooms') $('#app').classList.remove('swiped');
+  if (view === 'rooms') closeHome(); // before the top bar is drawn again, which says Home while you're there
   // The open room's badges depend on whether its chat is showing (see readingNow).
   if (changed && state.me) { renderServers(); renderChannels(); }
   if (view === 'rooms') {
     memberPane.classList.remove('open');
-    closeHome();
     // Leaving a room on a phone takes the keyboard with it, rather than leaving it over the room list.
     if (isPhone() && $('.chat').contains(document.activeElement)) document.activeElement.blur();
   }
@@ -261,7 +261,7 @@ function toggleMeMenu(anchor) {
   menu.classList.remove('hidden');
   anchor.setAttribute('aria-expanded', 'true');
   if (!isPhone()) {
-    const r = anchor.getBoundingClientRect();
+    const r = boxOf(anchor);
     menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
     menu.style.top = `${r.bottom + 8}px`;
   } else menu.style.left = menu.style.top = '';
@@ -284,7 +284,13 @@ $('#inbox-btn').onclick = () => openInbox();
 $('#saved-btn').onclick = () => openSaved();
 $('#scheduled-btn').onclick = () => openScheduledList();
 document.addEventListener('click', closeMeMenu);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMeMenu(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const menu = $('#me-menu'), back = menu.contains(document.activeElement);
+  closeMeMenu();
+  if (back) menu.anchor?.focus();
+});
+$('#me-menu').addEventListener('keydown', (e) => menuKeys(e));
 
 // A short drop goes unnoticed; one that lasts a few seconds gets a strip at the top.
 let connBarTimer = null;
@@ -757,11 +763,11 @@ function showHoverCard(anchor, userId) {
   card.append(top, actions);
   document.body.append(card);
   // Beside what you pointed at, kept on screen.
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = card.offsetWidth, h = card.offsetHeight;
-  const left = r.right + 8 + w < innerWidth ? r.right + 8 : Math.max(8, r.left - w - 8);
+  const left = r.right + 8 + w < pageWidth() ? r.right + 8 : Math.max(8, r.left - w - 8);
   card.style.left = `${left}px`;
-  card.style.top = `${Math.min(Math.max(8, r.top - 8), innerHeight - h - 8)}px`;
+  card.style.top = `${Math.min(Math.max(8, r.top - 8), pageHeight() - h - 8)}px`;
   card.onmouseleave = (e) => { if (!anchor.contains(e.relatedTarget)) closeHoverCard(); };
 }
 document.addEventListener('mouseover', (e) => {

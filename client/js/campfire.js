@@ -383,9 +383,9 @@ function showPeek(anchor, id) {
   peek.dataset.id = id;
   document.body.append(peek);
   fillPeek(peek, id);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = 260;
-  peek.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  peek.style.left = `${Math.max(8, Math.min(pageWidth() - w - 8, r.left + r.width / 2 - w / 2))}px`;
   const above = r.top - peek.offsetHeight - 8;
   peek.style.top = `${above > 8 ? above : r.bottom + 8}px`;
 }
@@ -422,7 +422,8 @@ function toggleDrawing(t) {
 }
 /** Where the picture sits inside a tile (the video keeps its shape, so there can be bars around it). */
 function videoBox(t) {
-  const r = t.el.getBoundingClientRect();
+  // The drawing layer covers the video, which on a phone stops short of the tile (the volume strip).
+  const r = (t.draw?.clientHeight ? t.draw : t.el).getBoundingClientRect();
   const vw = t.media?.videoWidth, vh = t.media?.videoHeight;
   if (!vw || !vh) return { x: 0, y: 0, w: r.width, h: r.height, r };
   const scale = Math.min(r.width / vw, r.height / vh);
@@ -500,7 +501,7 @@ function paintStrokes(t) {
   if (!canvas) return;
   const list = strokes.get(t.id) ?? [];
   const dpr = devicePixelRatio || 1;
-  const w = Math.round(t.el.clientWidth * dpr), h = Math.round(t.el.clientHeight * dpr);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
@@ -790,7 +791,7 @@ function anchorSeats(ring) {
 function fitFireScene() {
   const main = $('.fire-main'), wrap = $('.fire-ring-wrap'), controls = main.querySelector('.fire-controls');
   if (!wrap.clientHeight) return;
-  const all = main.getBoundingClientRect(), circle = wrap.getBoundingClientRect();
+  const all = boxOf(main), circle = boxOf(wrap);
   wrap.style.setProperty('--head', `${Math.max(0, Math.round(circle.top - all.top))}px`);
   wrap.style.setProperty('--foot', `${Math.max(0, Math.round(all.bottom - circle.bottom))}px`);
   wrap.style.setProperty('--bar', `${controls?.offsetHeight ?? 0}px`);
@@ -1384,9 +1385,9 @@ function openVolume(anchor, userId, name, s = null, c = null) {
     pop.append(gift);
   }
   document.body.append(pop);
-  const r = anchor.getBoundingClientRect();
-  pop.style.left = `${Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)}px`;
-  pop.style.top = `${Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8)}px`;
+  const r = boxOf(anchor);
+  pop.style.left = `${Math.min(r.left, pageWidth() - pop.offsetWidth - 8)}px`;
+  pop.style.top = `${Math.min(r.bottom + 6, pageHeight() - pop.offsetHeight - 8)}px`;
   const apply = (value) => {
     $('#volume-range').value = value;
     $('#volume-value').textContent = `${value}%`;

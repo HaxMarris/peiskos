@@ -258,7 +258,7 @@ function openCampPanel(serverId = hl.serverId) {
   modal(`<h2 id="camp-panel">Camp</h2>
     <p class="small muted">Time at the fires, games played together and fish caught build up this hearth's camp on the map. Builds stay up once they're built.</p>
     <div class="camp-points"><b>${campNum(camp.points)}</b> camp points</div>
-    <p class="small muted">${campNum(camp.from.hours)} hours at the fires, ${campNum(camp.from.games)} ${camp.from.games === 1 ? 'game' : 'games'} played together and ${campNum(camp.from.fish)} fish (${campNum(fishPoints)} ${fishPoints === 1 ? 'point' : 'points'}: one for every 20).</p>
+    <p class="small muted">${campNum(camp.from.hours)} hours at the fires, ${campNum(camp.from.games)} ${camp.from.games === 1 ? 'game' : 'games'} played together and ${campNum(camp.from.fish)} fish. Every 20 fish is a point (${campNum(fishPoints)} so far).</p>
     ${next ? `<label class="camp-bar"><span>Next: ${escapeHtml(next.name)} at ${next.points}</span>
       <progress max="${next.points - prev}" value="${Math.max(0, Math.min(next.points - prev, camp.points - prev))}"></progress></label>` : '<p>Everything is built.</p>'}
     <h3>${escapeHtml(se.name)} goal</h3>

@@ -100,7 +100,7 @@ function leaveVoiceIfGone() {
 }
 
 function roomSettingsButton(c) {
-  const b = iconButton('', 'Room settings', (e) => { e.stopPropagation(); openRoomSettings(c); });
+  const b = iconButton('', `Settings for ${c.name}`, (e) => { e.stopPropagation(); openRoomSettings(c); });
   b.classList.add('room-gear');
   b.innerHTML = GEAR_ICON;
   return b;
@@ -255,7 +255,7 @@ function openRoles(serverId) {
     <ul class="role-list">${s.roles.map((r, i) => {
       const mine = r.position > myRank;
       return `<li>
-        ${roleDot(r.color)}<span class="role-name" style="color:${escapeHtml(r.color)}">${escapeHtml(r.name)}</span>
+        ${roleDot(r.color)}<span class="role-name named" style="--name:${escapeHtml(r.color)}">${escapeHtml(r.name)}</span>
         <span class="small muted">${counts(r)} ${counts(r) === 1 ? 'person' : 'people'}</span>
         <span class="spacer"></span>
         ${mine ? `<button class="icon-btn" data-move="up" data-id="${r.id}" title="Move up" ${i === 0 || s.roles[i - 1].position <= myRank ? 'disabled' : ''}>▲</button>
@@ -527,7 +527,7 @@ function openAccount(tab = store.get('accountTab') || 'profile') {
     <div class="tabs" role="tablist">${ACCOUNT_TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}">${label}</button>`).join('')}</div>
     <section data-pane="profile" class="account-pane">
       <div class="profile-preview" id="profile-preview"></div>
-      ${state.maxUploadBytes ? `<p class="small muted picture-hint">Click your picture or the banner to change it. PNG, JPEG, GIF or WebP.
+      ${state.maxUploadBytes ? `<p class="small muted picture-hint">${isPhone() ? 'Tap' : 'Click'} your picture or the banner to change it. PNG, JPEG, GIF or WebP.
         <button type="button" class="link-btn" id="avatar-remove">Remove picture</button>
         <button type="button" class="link-btn" id="banner-remove">Remove banner</button></p>
       <input type="file" id="avatar-input" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
@@ -1004,13 +1004,13 @@ const REPLY_ICON = '<svg viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 
 const EMOJI_CHOICES = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '👀', '💯', '😍', '🤔', '😅', '🙌', '👏', '😎',
   '🥲', '😭', '🤣', '😡', '✅', '❌', '⭐', '🌲', '🍕', '☕', '🎮', '🏔️', '🦊', '🐻', '🍄', '👋'];
 
-function setReply(m) {
+function setReply(m, { focus = true } = {}) {
   state.replyTo = m;
   const bar = $('#reply-bar');
   bar.classList.toggle('hidden', !m);
   if (m) {
     $('#reply-name').textContent = authorName(m);
-    input.focus();
+    if (focus) input.focus();
   }
 }
 $('#reply-cancel').onclick = () => setReply(null);
@@ -1096,9 +1096,9 @@ function openEmojiPicker(anchor, m) {
   all.onclick = () => { closeEmojiPicker(); openEmojiPanel(anchor, (text) => toggleReaction(m, text)); };
   picker.append(all);
   document.body.append(picker);
-  const r = anchor.getBoundingClientRect();
+  const r = boxOf(anchor);
   const w = picker.offsetWidth, h = picker.offsetHeight;
-  picker.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+  picker.style.left = Math.max(8, Math.min(pageWidth() - w - 8, r.right - w)) + 'px';
   picker.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : r.bottom + 6) + 'px';
   setTimeout(() => document.addEventListener('mousedown', outsidePicker), 0);
 }
@@ -1108,4 +1108,4 @@ function closeEmojiPicker() {
   document.removeEventListener('mousedown', outsidePicker);
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEmojiPicker(); });
-messagesEl.addEventListener('scroll', closeEmojiPicker);
+messagesEl.addEventListener('scroll', () => { if (scrolledByHand()) closeEmojiPicker(); });

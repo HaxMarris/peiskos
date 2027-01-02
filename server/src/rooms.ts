@@ -220,7 +220,7 @@ export function roomsAndHearths(ctx: RoomsContext) {
       }
       if (body.afkChannelId !== undefined) {
         const channel = body.afkChannelId === null ? null : channelById(Number(body.afkChannelId));
-        if (channel && (channel.serverId !== serverId || channel.kind !== 'voice')) throw new HttpError(400, 'The AFK fire must be one of this hearth\'s voice rooms');
+        if (channel && (channel.serverId !== serverId || channel.kind !== 'voice')) throw new HttpError(400, 'The AFK fire must be one of this hearth\'s fires.');
         db.prepare('UPDATE servers SET afk_channel_id = ? WHERE id = ?').run(channel?.id ?? null, serverId);
       }
       if (body.afkMinutes !== undefined) {

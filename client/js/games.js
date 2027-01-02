@@ -286,7 +286,13 @@ function gameConnectionLost() {
   stopGame();
 }
 
-function leaveFireGame() {
+async function leaveFireGame() {
+  const g = fireGame?.game;
+  // Whoever started it takes the game with them, which a button saying Quit doesn't tell.
+  if (g?.hostId === state.me.id && g.players.length > 1) {
+    if (!(await askConfirm('End the game for everyone?', { ok: 'End game', danger: true }))) return;
+    if (!fireGame?.game || fireGame.game.hostId !== g.hostId || fireGame.game.name !== g.name) return; // it ended while asking
+  }
   sendGame({ action: 'leave' });
   closeGame();
   renderGamePanel();
@@ -358,7 +364,7 @@ function renderGamePanel() {
 $('#fire-game').innerHTML = GAME_ICON;
 $('#fire-game').onclick = openGamePicker;
 $('#game-panel-open').onclick = joinFireGame;
-$('#game-panel-leave').onclick = leaveFireGame;
+$('#game-panel-leave').onclick = () => leaveFireGame();
 $('#game-view-back').onclick = () => {
   state.stageShow = 'fire';
   renderStage();

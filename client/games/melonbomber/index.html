@@ -30,12 +30,12 @@
 
     <div class="setting-row">
       <span class="setting-label">Your hat</span>
-      <select id="hatSelect" class="setting-select"></select>
+      <select id="hatSelect" aria-label="Your hat" class="setting-select"></select>
     </div>
 
     <div class="setting-row" id="stormRow">
       <span class="setting-label">Melon storm starts</span>
-      <select id="stormSelect" class="setting-select">
+      <select id="stormSelect" aria-label="Melon storm starts" class="setting-select">
         <option value="30">0:30</option>
         <option value="60">1:00</option>
         <option value="90">1:30</option>
@@ -69,16 +69,16 @@
     <div id="canvasHolder">
       <canvas id="gameCanvas" width="650" height="550"></canvas>
       <div id="overlay" class="hidden"></div>
-      <div id="touchControls">
-        <div class="dpad">
-          <div></div><button data-dir="up">▲</button><div></div>
-          <button data-dir="left">◀</button><div></div><button data-dir="right">▶</button>
-          <div></div><button data-dir="down">▼</button><div></div>
-        </div>
-        <div class="action-btns">
-          <button id="kickBtn">🦵</button>
-          <button id="bombBtn">🍉</button>
-        </div>
+    </div>
+    <div id="touchControls">
+      <div class="dpad">
+        <div></div><button data-dir="up" aria-label="Up">▲</button><div></div>
+        <button data-dir="left" aria-label="Left">◀</button><div></div><button data-dir="right" aria-label="Right">▶</button>
+        <div></div><button data-dir="down" aria-label="Down">▼</button><div></div>
+      </div>
+      <div class="action-btns">
+        <button id="kickBtn" aria-label="Kick">🦵</button>
+        <button id="bombBtn" aria-label="Drop a melon">🍉</button>
       </div>
     </div>
     <div id="mobileHint">D-pad to move · 🍉 drop melon · 🦵 kick (needs kick power-up)</div>
