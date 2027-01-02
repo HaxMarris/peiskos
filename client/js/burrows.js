@@ -214,7 +214,7 @@ function renderSwitcher() {
   const full = favs.length >= MAX_FAVORITES;
   const row = (id) => {
     const s = state.servers.get(id);
-    const on = id === state.serverId && !state.inDms;
+    const on = id === state.serverId && !state.inDms && !state.atHome;
     const fav = favs.includes(id);
     const el = document.createElement('div');
     el.className = 'switch-row' + (on ? ' on' : '');
@@ -282,7 +282,7 @@ function renderSwitcher() {
   foot.innerHTML = '<button class="btn" data-act="new">New hearth</button><button class="btn secondary" data-act="join">Use an invite</button>';
   foot.querySelectorAll('button').forEach((b) => (b.onclick = () => { closeSwitcher(); openAddServer(b.dataset.act); }));
   // Phones have no room for the burrow's heading, so its settings live here.
-  if (sw.dataset.open === 'all' && !state.inDms && state.servers.has(state.serverId)) {
+  if (sw.dataset.open === 'all' && !state.inDms && !state.atHome && state.servers.has(state.serverId)) {
     const settings = document.createElement('button');
     settings.className = 'btn secondary settings';
     settings.textContent = `${state.servers.get(state.serverId).name} settings and invite`;
