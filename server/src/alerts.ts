@@ -144,13 +144,14 @@ export function alerts(ctx: AlertsContext) {
         body: String(message.body ?? ''),
         badge: message.badge as number | undefined,
         silent: !!message.silent,
+        ttl: message.ttl as number | undefined, // seconds it's still worth delivering for, if not a day
         data: { channelId: message.channelId, messageId: message.messageId },
       };
       const sent = sub.endpoint.startsWith('apns:')
         ? apns?.send(sub.endpoint.slice(5), { ...app, thread: message.tag as string | undefined }) ?? Promise.resolve('failed' as const)
         : sub.endpoint.startsWith('fcm:')
           ? fcm?.send(sub.endpoint.slice(4), { ...app, tag: message.tag as string | undefined }) ?? Promise.resolve('failed' as const)
-          : sendPush(sub, message, vapid, pushContact);
+          : sendPush(sub, message, vapid, pushContact, 'high', app.ttl);
       void sent.then((result) => {
         if (result === 'gone') db.prepare('DELETE FROM push_subs WHERE endpoint = ?').run(sub.endpoint);
       });

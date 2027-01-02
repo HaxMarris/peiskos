@@ -2136,7 +2136,7 @@ export function createApp(opts: AppOptions) {
 
   // ---- the calendar feed (calendar.ts)
   const { remindEvents, sendCalendar } = calendarFeed({
-    canSee, channelById, db, isMember, now, opts, route, sendTo,
+    canSee, channelById, db, inQuietHours, isMember, notifyPrefsOf, now, online, opts, pushTo, route, sendTo, statusRow, userIdle,
   });
 
   // ---- folders of burrows: your own grouping in the burrow list ----
