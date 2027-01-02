@@ -257,7 +257,7 @@ function backdropLive(layer, id, hearth = null, sky = null) {
   Object.assign(bdLive, { id: layer ? id : null, sky, layer, timer: 0, partsKey: '', hearth, catch: null, catchKey: '' });
   $('.fire-ring-wrap')?.style.removeProperty('--lit');
   if (!layer) return;
-  layer.innerHTML = '<div class="bd-stage"><div class="bd-sky"><img class="bd-pic" alt=""><img class="bd-pic bd-day" alt=""><div class="bd-warm"></div><div class="bd-over"></div></div><div class="bd-parts"></div></div>';
+  layer.innerHTML = '<div class="bd-stage"><div class="bd-sky"><img class="bd-pic" alt=""><img class="bd-pic bd-day" alt=""><div class="bd-warm"></div><div class="bd-over"></div></div><div class="bd-parts"></div></div><div class="bd-under"><img class="bd-pic" alt=""><img class="bd-pic bd-day" alt=""></div>';
   backdropFit();
   backdropLiveTick();
   bdLive.timer = setInterval(backdropLiveTick, 120000);
@@ -267,10 +267,18 @@ function backdropFit() {
   const stage = bdLive.layer?.querySelector('.bd-stage');
   if (!stage) return;
   const box = bdLive.layer, ring = $('#fire-ring');
-  const g = fireGround.geo ? ring.offsetTop + fireGround.geo.g : box.clientHeight * 0.67;
+  // The layer reaches past the circle's space: up behind the top bar (head) and down behind the buttons.
+  const wrap = $('.fire-ring-wrap'), head = -box.offsetTop, space = wrap.clientHeight || box.clientHeight;
+  const g = head + (fireGround.geo ? ring.offsetTop + fireGround.geo.g : space * 0.67);
   const x = fireGround.geo ? ring.offsetLeft + fireGround.geo.W / 2 : box.clientWidth / 2;
   if (!box.clientWidth || !box.clientHeight) return;
-  const { shape, cut } = backdropPlace(stage, x, g, box.clientWidth, box.clientHeight);
+  // Sized to the circle and the top bar, so the buttons don't zoom the painting in. What's left below is
+  // the painting's foreground again, mirrored.
+  const placed = backdropPlace(stage, x, g, box.clientWidth, head + space);
+  const { left, top, width, height } = stage.style;
+  Object.assign(bdLive.layer.querySelector('.bd-under').style, { left, width, height, top: `${parseFloat(top) + parseFloat(height)}px` });
+  // What the top bar covers counts as cut off, so the moon and the like stay below it.
+  const { shape } = placed, cut = placed.cut + head / (parseFloat(width) / backdropFrame(shape).w);
   if (shape === bdLive.frame.shape && stage.dataset.shape && Math.abs(cut - bdLive.frame.cut) < 8) return;
   stage.dataset.shape = shape;
   bdLive.frame = { ...backdropFrame(shape), cut };
@@ -289,7 +297,7 @@ function backdropLiveTick() {
   const light = Math.round(sky.light * 20) / 20;
   // How bright the names, seats and snow are: the evening glow is dim though its picture is the "day" one.
   bdLive.light = bdLive.id === 'hill' ? light * 0.3 : light;
-  const [night, day] = stage.querySelectorAll('.bd-pic');
+  const [night, day, nightUnder, dayUnder] = bdLive.layer.querySelectorAll('.bd-pic');
   // Only the pictures that show are fetched: at noon that's just the day one.
   const show = (img, time, opacity) => {
     const src = artUrl(`fire/${bdLive.id}-${bdLive.frame.shape}-${time}`);
@@ -297,8 +305,8 @@ function backdropLiveTick() {
     img.style.opacity = opacity;
     img.hidden = opacity === 0;
   };
-  show(night, 'night', light < 1 ? 1 : 0);
-  show(day, 'day', light);
+  for (const img of [night, nightUnder]) show(img, 'night', light < 1 ? 1 : 0);
+  for (const img of [day, dayUnder]) show(img, 'day', light);
   stage.style.backgroundColor = dlMix(scene.night, scene.day, light);
   stage.querySelector('.bd-warm').style.opacity = ['ocean', 'space', 'lounge'].includes(bdLive.id) ? 0 : (sky.warm * 0.8).toFixed(2);
   bdLive.layer.closest('.fire-ring-wrap')?.style.setProperty('--lit', scene.always ? 1 : bdLive.light);

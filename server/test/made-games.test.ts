@@ -166,6 +166,7 @@ test('a code game is served sealed off, only with a ticket for someone in the he
   assert.ok(page.endsWith(html.slice('<!DOCTYPE html>'.length)));
   // A changed ticket, or one for another game, is turned away.
   assert.equal((await fetch(base + path.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')))).status, 404);
+  assert.equal((await fetch(base + path.replace(/[\w-]{43}$/, encodeURIComponent('é'.repeat(43))))).status, 404);
   assert.equal((await fetch(base + `/api/made-games/${id + 1}/page?` + path.split('?')[1])).status, 404);
   assert.equal((await fetch(base + `/api/made-games/${id}/page`)).status, 404);
   // Once the game is removed its page is gone too.

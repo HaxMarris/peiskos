@@ -106,3 +106,31 @@ test('a private fire: only its managers make it so, nobody listens from nearby, 
   assert.equal(listen.status, 403);
   assert.match(listen.data.error, /private/);
 });
+
+test('someone muted for everyone or timed out only listens in the map call', async () => {
+  const { host, friend, server, h, f } = await hearthWithMap();
+  const member = `/api/servers/${server.id}/members/${friend.user.id}`;
+  const canSpeak = async () => claims((await call(`/api/servers/${server.id}/map-call`, { method: 'POST', token: friend.token })).data.token).video.canPublish;
+  const inCall = () => h.events.filter((e) => e.type === 'map_talk' && e.userId === friend.user.id).at(-1)?.talk;
+  const join = async () => { f.send({ type: 'map_talk', serverId: server.id, talk: true }); await wait(50); };
+  h.send({ type: 'map', serverId: server.id, x: 10, y: 10, moving: false });
+  f.send({ type: 'map', serverId: server.id, x: 12, y: 10, moving: false });
+  await wait(50);
+  await join();
+  assert.equal(await canSpeak(), true);
+  // Muting takes them out; their app comes back with a pass that only listens.
+  await call(`${member}/voice-mute`, { body: { muted: true }, token: host.token });
+  await wait(50);
+  assert.equal(inCall(), false);
+  assert.equal(await canSpeak(), false);
+  await join();
+  // A timeout on top of it: lifting the mute doesn't lift that.
+  await call(`${member}/timeout`, { body: { minutes: 5 }, token: host.token });
+  await call(`${member}/voice-mute`, { body: { muted: false }, token: host.token });
+  assert.equal(await canSpeak(), false);
+  await join();
+  await call(`${member}/timeout`, { body: { minutes: 0 }, token: host.token });
+  await wait(50);
+  assert.equal(inCall(), false);
+  assert.equal(await canSpeak(), true);
+});

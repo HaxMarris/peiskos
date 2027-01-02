@@ -777,6 +777,23 @@ function anchorSeats(ring) {
   });
 }
 
+/** How far the sky reaches above and below the circle, to fill the fire, and how much of that the buttons take. */
+function fitFireScene() {
+  const main = $('.fire-main'), wrap = $('.fire-ring-wrap'), controls = main.querySelector('.fire-controls');
+  if (!wrap.clientHeight) return;
+  const all = main.getBoundingClientRect(), circle = wrap.getBoundingClientRect();
+  wrap.style.setProperty('--head', `${Math.max(0, Math.round(circle.top - all.top))}px`);
+  wrap.style.setProperty('--foot', `${Math.max(0, Math.round(all.bottom - circle.bottom))}px`);
+  wrap.style.setProperty('--bar', `${controls?.offsetHeight ?? 0}px`);
+  backdropFit();
+}
+{
+  // The top bar, a panel or the phone's tray changing height takes it from the circle, so these two are enough.
+  const around = new ResizeObserver(fitFireScene);
+  around.observe($('.fire-ring-wrap'));
+  around.observe($('.fire-controls'));
+}
+
 // The window or the chat beside the fire changed size: the circle is sized again and everyone moves with it.
 new ResizeObserver(() => {
   const ring = $('#fire-ring');

@@ -19,6 +19,7 @@ export interface PlanningContext {
   sendServerUpdate: (serverId: number) => void;
   textRoom: (id: number, userId: number) => Channel;
   timeoutLeft: (serverId: number, userId: number) => string | null;
+  dmBlockCheck: (serverId: number, userId: number) => void;
   visibleMessage: (user: User, id: number) => { channel: Channel; authorId: number; };
   voteAllowance: { take(key: number): boolean; };
   wakeAt: (t: number) => void;
@@ -27,7 +28,7 @@ export interface PlanningContext {
 export function planning(ctx: PlanningContext) {
   const {
     can, channelById, cleanName, db, isBurrow, messageChanged, now, postMessage, route,
-    sendServerUpdate, textRoom, timeoutLeft, visibleMessage, voteAllowance, wakeAt,
+    sendServerUpdate, textRoom, timeoutLeft, dmBlockCheck, visibleMessage, voteAllowance, wakeAt,
   } = ctx;
 
   // ---- polls ----
@@ -86,17 +87,18 @@ export function planning(ctx: PlanningContext) {
     if (items.length > MAX_LIST_ITEMS) throw new HttpError(400, `A list can have up to ${MAX_LIST_ITEMS} items`);
     return postMessage(user, Number(params[0]), { content: '', replyTo: body.replyTo }, { list: { title, items } });
   });
-  /** Timeouts stop votes and list changes too, not only messages. */
-  const notTimedOut = (channel: Channel, userId: number) => {
+  /** Timeouts, and blocks in a direct message, stop votes and list changes too, not only messages. */
+  const mayTakePart = (channel: Channel, userId: number) => {
     const left = timeoutLeft(channel.serverId, userId);
     if (left) throw new HttpError(403, `You're timed out for ${left}`);
+    dmBlockCheck(channel.serverId, userId);
   };
   /** A list someone can see and change: it's in a room they can see that isn't archived. */
   const listMessage = (user: User, id: number) => {
     const { channel, authorId } = visibleMessage(user, id);
     if (!listFor(id)) throw new HttpError(404, "That message isn't a list");
     if (channel.archivedAt !== null) throw new HttpError(403, 'This room is archived, so nothing new can go in it');
-    notTimedOut(channel, user.id);
+    mayTakePart(channel, user.id);
     if (!voteAllowance.take(user.id)) throw new HttpError(429, "You're changing things very fast. Wait a moment.");
     return { channel, authorId };
   };
@@ -184,7 +186,7 @@ export function planning(ctx: PlanningContext) {
     const picks = [...new Set((Array.isArray(body.options) ? body.options : []).map(Number))];
     if (picks.some((i) => !Number.isInteger(i) || i < 0 || i >= poll.options.length)) throw new HttpError(400, "That isn't one of the answers");
     if (!poll.multi && picks.length > 1) throw new HttpError(400, 'This poll takes one answer');
-    notTimedOut(channel, user.id);
+    mayTakePart(channel, user.id);
     if (!voteAllowance.take(user.id)) throw new HttpError(429, "You're voting very fast. Wait a moment.");
     db.prepare('DELETE FROM poll_votes WHERE message_id = ? AND user_id = ?').run(id, user.id);
     for (const i of picks) db.prepare('INSERT INTO poll_votes (message_id, user_id, option) VALUES (?, ?, ?)').run(id, user.id, i);

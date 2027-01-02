@@ -7,6 +7,7 @@ import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { inTransaction, type Db } from './db.ts';
 import { HttpError, allowance, type Json } from './http.ts';
+import { every } from './timers.ts';
 import { PokerTable, MAX_SEATS, shuffledDeck, type Action, type Card } from './poker.ts';
 import {
   BACKDROPS, hearthScene, CASES, PETS, SEATS, RARITY_ODDS, SLOT_BETS, SLOT_LINES, SLOT_PAYS, SLOT_STRIPS, SLOT_TWO_CHERRIES, STATTRAK_CHANCE, STATTRAK_VALUE, WEARS,
@@ -947,8 +948,7 @@ export function casino(ctx: CasinoContext) {
     db.prepare('DELETE FROM casino_pulls WHERE at < ?').run(now - PULLS_KEEP_MS);
     battles.sweep(now);
   };
-  const sweeper = setInterval(sweep, 15_000);
-  sweeper.unref();
+  const sweeper = every(15_000, 'tidy the casino tables', sweep);
 
   return {
     /** The app is showing the casino at a fire (or stopped showing it): it hears about that fire's table. */
