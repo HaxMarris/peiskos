@@ -6,7 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { addModeratorRole, inTransaction, tokenHash, withStatementCache, type Db } from './db.ts';
 import { APP_CSP, HttpError, MIME, allowance, bearer, clientIp, isSecure, readBody, send, siteOrigin, type Json } from './http.ts';
 import { hashPassword, verifyPassword, needsRehash, newToken, newInviteCode } from './auth.ts';
-import { setCanSpeak, type VoiceOptions } from './voice.ts';
+import { type VoiceOptions } from './voice.ts';
 import { jointFires, type JointFireOptions } from './joint-fires.ts';
 import { staticFiles } from './static.ts';
 import type { GifOptions } from './gifs.ts';
@@ -16,6 +16,7 @@ import { appLinkFile, type AppLinksConfig } from './app-links.ts';
 import type { FcmConfig } from './fcm.ts';
 import { looksLikeEmail, type MailConfig } from './mail.ts';
 import { hosting, type HostingOptions } from './hosting.ts';
+import { every, safely } from './timers.ts';
 import { extras, voiceTimeTracker } from './extras.ts';
 import { recap } from './recap.ts';
 import { trivia } from './trivia.ts';
@@ -261,12 +262,33 @@ export function createApp(opts: AppOptions) {
 
   // ---- roles: the host (whoever created the burrow) and the burrow's own custom roles ----
 
+  // Describing a hearth asks the same few things over and over: everyone's standing for every private
+  // room, every member's picture and status for every person it's sent to. Nothing changes while that
+  // runs (it never waits), so inside readTogether an answer asked for with `once` is worked out the
+  // first time and shared. Anywhere else `once` just works it out. Don't change what it returns.
+  let answers: Map<string, unknown> | null = null;
+  const readTogether = <T>(work: () => T): T => {
+    if (answers) return work();
+    answers = new Map();
+    try {
+      return work();
+    } finally {
+      answers = null;
+    }
+  };
+  const once = <T>(what: string, work: () => T): T => {
+    if (!answers) return work();
+    if (!answers.has(what)) answers.set(what, work());
+    return answers.get(what) as T;
+  };
+
   /**
    * Where someone stands in a burrow: their roles, what those let them do, and their rank
    * (the position of their highest role; lower is higher, the host is above everyone).
    * Null if they aren't in it. DMs have no roles.
    */
-  const standing = (serverId: number, userId: number): Standing | null => {
+  const standing = (serverId: number, userId: number) => once(`standing:${serverId}:${userId}`, () => findStanding(serverId, userId));
+  const findStanding = (serverId: number, userId: number): Standing | null => {
     const row = db
       .prepare('SELECT s.owner_id, s.kind FROM members m JOIN servers s ON s.id = m.server_id WHERE m.server_id = ? AND m.user_id = ?')
       .get(serverId, userId) as { owner_id: number; kind: string } | undefined;
@@ -312,7 +334,15 @@ export function createApp(opts: AppOptions) {
     if (channel.kind === 'voice') throw new HttpError(400, 'Fires have no messages');
     return channel;
   };
-  const channelAudience = (channel: Channel) => serverMemberIds(channel.serverId).filter((id) => canSee(channel, id));
+  /** Everyone who can see a room. Each message asks this, so an open room doesn't check its people one by one. */
+  const channelAudience = (channel: Channel): number[] => {
+    if (channel.kind === 'thread') {
+      const parent = channel.parentId === null ? undefined : channelById(channel.parentId);
+      return parent ? channelAudience(parent) : [];
+    }
+    if (!channel.private) return serverMemberIds(channel.serverId);
+    return once(`audience:${channel.id}`, () => serverMemberIds(channel.serverId).filter((id) => canSee(channel, id)));
+  };
 
   const serverMemberIds = (serverId: number) =>
     (db.prepare('SELECT user_id FROM members WHERE server_id = ?').all(serverId) as { user_id: number }[]).map(
@@ -406,7 +436,8 @@ export function createApp(opts: AppOptions) {
   };
 
   /** A burrow as one person sees it: private rooms they can't enter are left out. */
-  const serverSummary = (serverId: number, viewerId: number) => {
+  const serverSummary = (serverId: number, viewerId: number) => readTogether(() => summaryFor(serverId, viewerId));
+  const summaryFor = (serverId: number, viewerId: number) => {
     const server = db
       .prepare(
         `SELECT id, name, kind, owner_id AS ownerId, invite_code AS inviteCode, dm_key AS dmKey, description, rules, created_at AS createdAt,
@@ -474,20 +505,6 @@ export function createApp(opts: AppOptions) {
     const roles = (
       db.prepare('SELECT id, name, color, perms, position, upload_mb AS uploadMb FROM roles WHERE server_id = ? ORDER BY position').all(serverId) as Json[]
     ).map((r) => ({ ...r, id: r.id as number, perms: parsePerms(r.perms as string) }));
-    const memberRoles = db
-      .prepare('SELECT mr.user_id, mr.role_id FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.server_id = ? ORDER BY r.position')
-      .all(serverId) as { user_id: number; role_id: number }[];
-    const members = db
-      .prepare(
-        `SELECT u.id, u.username, u.display_name AS displayName, m.nickname, m.shown_role_id AS shownRoleId, u.accent, ${avatarUrl('u.avatar')} AS avatar,
-                u.deleted_at IS NOT NULL AS deleted, m.voice_muted AS voiceMuted, m.timeout_until AS timeoutUntil, u.bot,
-                u.birthday, u.fire_item AS fireItem, u.look,
-                (SELECT pet FROM casino_wallets cw WHERE cw.user_id = u.id AND cw.server_id = m.server_id) AS pet,
-                (SELECT seat FROM casino_wallets cw WHERE cw.user_id = u.id AND cw.server_id = m.server_id) AS seat
-         FROM members m JOIN users u ON u.id = m.user_id
-         WHERE m.server_id = ? ORDER BY u.username`,
-      )
-      .all(serverId) as (User & { voiceMuted: number; timeoutUntil: number | null; deleted: number; bot: number; look: string | null })[];
     const mine = db.prepare('SELECT rules_accepted_at, pinned_fire_id FROM members WHERE server_id = ? AND user_id = ?').get(serverId, viewerId) as
       | { rules_accepted_at: number | null; pinned_fire_id: number | null }
       | undefined;
@@ -511,14 +528,40 @@ export function createApp(opts: AppOptions) {
       ...(server.kind === 'burrow' ? { motd: fun.motdOf(serverId), league: hearthLeague.summary(serverId), puzzle: puzzles.summary(serverId, viewerId) } : {}),
       ...(server.kind === 'dm' ? { seen: dmSeen(serverId, viewerId) } : {}),
       roles,
-      members: members.map((m) => {
-        // Highest role first. 'role' is kept for apps from before custom roles.
-        const roleIds = memberRoles.filter((r) => r.user_id === m.id).map((r) => r.role_id);
-        const host = server.kind === 'burrow' && m.id === server.ownerId;
-        const powers = roleIds.some((id) => (roles.find((r) => r.id === id)?.perms.length ?? 0) > 0);
-        return { ...m, look: readLook(m.look), deleted: !!m.deleted, bot: !!m.bot, voiceMuted: !!m.voiceMuted, timeoutUntil: (m.timeoutUntil ?? 0) > now() ? m.timeoutUntil : null, roleIds, role: host ? 'host' : powers ? 'mod' : 'member', online: online.has(m.id), ...presenceOf(m.id) };
-      }),
+      members: once(`members:${serverId}`, () =>
+        membersOf(serverId, server.kind === 'burrow' ? (server.ownerId as number) : null, new Set(roles.filter((r) => r.perms.length).map((r) => r.id)))),
     };
+  };
+
+  /** Everyone in a hearth, as all of its people see them. `hostId` is null in a direct message, `powerRoles` the roles that allow anything. */
+  const membersOf = (serverId: number, hostId: number | null, powerRoles: Set<number>) => {
+    const memberRoles = db
+      .prepare('SELECT mr.user_id, mr.role_id FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.server_id = ? ORDER BY r.position')
+      .all(serverId) as { user_id: number; role_id: number }[];
+    const members = db
+      .prepare(
+        `SELECT u.id, u.username, u.display_name AS displayName, m.nickname, m.shown_role_id AS shownRoleId, u.accent, ${avatarUrl('u.avatar')} AS avatar,
+                u.deleted_at IS NOT NULL AS deleted, m.voice_muted AS voiceMuted, m.timeout_until AS timeoutUntil, u.bot,
+                u.birthday, u.fire_item AS fireItem, u.look,
+                (SELECT pet FROM casino_wallets cw WHERE cw.user_id = u.id AND cw.server_id = m.server_id) AS pet,
+                (SELECT seat FROM casino_wallets cw WHERE cw.user_id = u.id AND cw.server_id = m.server_id) AS seat
+         FROM members m JOIN users u ON u.id = m.user_id
+         WHERE m.server_id = ? ORDER BY u.username`,
+      )
+      .all(serverId) as (User & { voiceMuted: number; timeoutUntil: number | null; deleted: number; bot: number; look: string | null })[];
+    // Highest role first.
+    const rolesByMember = new Map<number, number[]>();
+    for (const r of memberRoles) {
+      const ids = rolesByMember.get(r.user_id);
+      if (ids) ids.push(r.role_id);
+      else rolesByMember.set(r.user_id, [r.role_id]);
+    }
+    return members.map((m) => {
+      const roleIds = rolesByMember.get(m.id) ?? [];
+      // 'role' is kept for apps from before custom roles.
+      const role = m.id === hostId ? 'host' : roleIds.some((id) => powerRoles.has(id)) ? 'mod' : 'member';
+      return { ...m, look: readLook(m.look), deleted: !!m.deleted, bot: !!m.bot, voiceMuted: !!m.voiceMuted, timeoutUntil: (m.timeoutUntil ?? 0) > now() ? m.timeoutUntil : null, roleIds, role, online: online.has(m.id), ...presenceOf(m.id) };
+    });
   };
 
   /** Logs someone in on this device. `from` is the request, so "your devices" can say which one it is. */
@@ -615,7 +658,9 @@ export function createApp(opts: AppOptions) {
   const broadcastToChannel = (channel: Channel, event: Json) => sendTo(channelAudience(channel), event);
   /** Everyone in a burrow gets their own view of it, since private rooms differ person to person. */
   const sendServerUpdate = (serverId: number) => {
-    for (const id of serverMemberIds(serverId)) sendTo([id], { type: 'server_updated', server: serverSummary(serverId, id) });
+    // Only for people who are connected: everyone else loads the hearth when they open the app.
+    const here = serverMemberIds(serverId).filter((id) => sockets.has(id));
+    readTogether(() => { for (const id of here) sendTo([id], { type: 'server_updated', server: serverSummary(serverId, id) }); });
     // Someone left, or the map was turned off: off the map they go.
     hearthMap.clear(serverId);
     // And anyone listening to a fire they can't any more (the fire's setting, access, the map) stops.
@@ -718,6 +763,13 @@ export function createApp(opts: AppOptions) {
       // Slow mode or the like: no announcement this time.
     }
   }
+  /** A deleted account's words beside the fires go, or stay as "Deleted user", like its messages. */
+  const forgetFireside = (userId: number, deleteThem: boolean) => {
+    if (deleteThem) db.prepare('DELETE FROM fireside_messages WHERE user_id = ?').run(userId);
+    else db.prepare("UPDATE fireside_messages SET author = 'Deleted user' WHERE user_id = ?").run(userId);
+    for (const [channelId, list] of fireside)
+      fireside.set(channelId, deleteThem ? list.filter((m) => m.userId !== userId) : list.map((m) => (m.userId === userId ? { ...m, author: 'Deleted user' } : m)));
+  };
   const firesideHistory = (channel: Channel) =>
     channel.keepChat
       ? (db.prepare('SELECT id, user_id AS userId, author, content, created_at AS createdAt FROM fireside_messages WHERE channel_id = ? ORDER BY id DESC LIMIT ?')
@@ -1391,11 +1443,7 @@ export function createApp(opts: AppOptions) {
     audit(serverId, user.id, muted ? 'voice_mute' : 'voice_unmute', targetId);
     sendTo([targetId], { type: 'server_muted', serverId, muted });
     sendServerUpdate(serverId);
-    const channel = channelById(liveFire(targetId) ?? -1);
-    if (channel?.serverId === serverId) {
-      tellLiveKit(`change whether user ${targetId} can speak`, (v) => setCanSpeak(v, `room-${channel.id}`, String(targetId), !muted));
-      broadcastToChannel(channel, voiceStateEvent(channel.id));
-    }
+    voiceRightsChanged(serverId, targetId);
     return { ok: true };
   });
 
@@ -1415,8 +1463,7 @@ export function createApp(opts: AppOptions) {
       moveTo(userId, to.id, { afk: true });
     }
   };
-  const afkTimer = setInterval(() => checkAfk(), 30_000);
-  afkTimer.unref();
+  const afkTimer = every(30_000, 'move people who are away to the AFK fire', () => checkAfk());
 
   // ---- the soundboard (soundboard.ts)
   const { handleSoundUpload, playSound, serveSound, soundsOf } = soundboard({
@@ -1561,6 +1608,7 @@ export function createApp(opts: AppOptions) {
     audit: (...a) => audit(...a),
     sendServerUpdate: (...a) => sendServerUpdate(...a),
     voice: opts.voice as VoiceOptions | undefined,
+    serverMuted,
     firesOf: (serverId) => voiceRoomIds(serverId).map((id) => channelById(id)).filter((c): c is Channel => !!c),
     inVoice,
     mayWear: (userId, hat) => hat !== 'frost' || trail.owns(userId, 'crown'),
@@ -1627,6 +1675,7 @@ export function createApp(opts: AppOptions) {
   route('PATCH', '/api/messages/:id', ({ user, params, body }) => {
     const id = Number(params[0]);
     const channel = ownMessage(user, id);
+    dmBlockCheck(channel.serverId, user.id); // new words in an old message are still a message
     // Archived rooms stay as they were, and a timeout stops editing as well as writing.
     const room = channel.kind === 'thread' && channel.parentId !== null ? channelById(channel.parentId) ?? channel : channel;
     if (room.archivedAt !== null) throw new HttpError(403, "This room is archived, so nothing new can go in it");
@@ -1677,6 +1726,7 @@ export function createApp(opts: AppOptions) {
       // Timed out: taking a reaction off is fine, adding one is writing in the room.
       const left = timeoutLeft(channel.serverId, user.id);
       if (left) throw new HttpError(403, `You're timed out for ${left}`);
+      dmBlockCheck(channel.serverId, user.id);
       const kinds = reactionsFor(id);
       if (!kinds.some((k) => k.emoji === emoji) && kinds.length >= MAX_REACTIONS)
         throw new HttpError(400, 'That message has all the reactions it can hold');
@@ -1713,13 +1763,13 @@ export function createApp(opts: AppOptions) {
   // ---- moderation: timeouts, the audit log, bulk delete, the word filter, reports, upload limits ----
   const {
     moderationSummary, isBurrow, filterCheck, fileReport, audit, cleanUploadMb, roleName, timeoutLeft,
-    uploadLimitFor, openAdminReports, BURROW_FIELDS, cleanWordFilter,
+    uploadLimitFor, openAdminReports, BURROW_FIELDS, cleanWordFilter, voiceRightsChanged,
   } = moderation({
     opts, isAdmin: admin.isAdmin, avatarUrl, allowed, broadcastToChannel, can, channelById, db, isMember, liveFire,
     maxUpload, messageById, now, online, removeFiles: (...a) => removeFiles(...a), route,
     sendServerUpdate, sendTo, serverMemberIds, serverMuted, standing, tellLiveKit,
     threadChanged: (...a) => threadChanged(...a), visibleMessage: (...a) => visibleMessage(...a), visibleRoom,
-    voiceStateEvent,
+    voiceStateEvent, rejoinMapCall: (...a) => hearthMap.rejoinCall(...a),
   });
 
   // ---- uploads, pictures and GIFs (uploads.ts)
@@ -1854,11 +1904,11 @@ export function createApp(opts: AppOptions) {
     statusTimers.delete(userId);
     if (!until) return;
     // Timers top out at about 24 days, so a longer status sets the timer again when it fires early.
-    const t = setTimeout(() => {
+    const t = setTimeout(safely('clear a custom status', () => {
       statusTimers.delete(userId);
       if (until > now()) expireStatusAt(userId, until);
       else sendPresence(userId);
-    }, Math.min(Math.max(0, until - now()) + 50, 2 ** 31 - 1));
+    }), Math.min(Math.max(0, until - now()) + 50, 2 ** 31 - 1));
     t.unref();
     statusTimers.set(userId, t);
   };
@@ -2020,7 +2070,7 @@ export function createApp(opts: AppOptions) {
 
   // ---- unread messages, pins and edit history (reading.ts)
   const { dmSeen, lastReadOf, markRead, readInfo, readReceiptsOn } = readState({
-    can, db, isBurrow, isGroupDm, meJson, messageChanged, messagesByIds, now, route, sendPresence,
+    can, db, isBurrow, isGroupDm, meJson, messageChanged, messagesByIds, now, once, route, sendPresence,
     sendServerUpdate, sendTo, serverKind, updateMyPresence, userById, visibleMessage, visibleRoom,
     updateProfile: (...a) => updateProfile(...a),
     userChanged: (...a) => userChanged(...a),
@@ -2046,6 +2096,7 @@ export function createApp(opts: AppOptions) {
   const { endPolls, listFor, makePoll, pollFor } = planning({
     can, channelById, cleanName, db, isBurrow, messageChanged, now, postMessage, route,
     sendServerUpdate, textRoom, timeoutLeft, visibleMessage, voteAllowance,
+    dmBlockCheck: (...a) => dmBlockCheck(...a),
     wakeAt: (...a) => wakeAt(...a),
   });
 
@@ -2136,7 +2187,7 @@ export function createApp(opts: AppOptions) {
 
   // ---- the calendar feed (calendar.ts)
   const { remindEvents, sendCalendar } = calendarFeed({
-    canSee, channelById, db, isMember, now, opts, route, sendTo,
+    canSee, channelById, db, inQuietHours, isMember, notifyPrefsOf, now, online, opts, pushTo, route, sendTo, statusRow, userIdle,
   });
 
   // ---- folders of burrows: your own grouping in the burrow list ----
@@ -2196,16 +2247,24 @@ export function createApp(opts: AppOptions) {
     wakeTimer = null;
     wakeTime = Infinity;
     const at = now();
+    // Each on its own, so one that fails doesn't hold up the rest. What failed is still due, so the
+    // clock waits a minute before trying again rather than going round and round.
+    let wentWrong = false;
+    for (const job of [sendScheduled, () => deliverReminders(undefined, at), endPolls, remindEvents]) {
+      try {
+        job();
+      } catch (err) {
+        wentWrong = true;
+        console.error(err);
+      }
+    }
+    const soonest = wentWrong ? now() + 60_000 : 0;
     try {
-      sendScheduled();
-      deliverReminders(undefined, at);
-      endPolls();
-      remindEvents();
+      const next = nextDue(at);
+      if (next !== null) wakeAt(Math.max(next, soonest));
     } catch (err) {
       console.error(err);
-    } finally {
-      const next = nextDue(at);
-      if (next !== null) wakeAt(next);
+      wakeAt(now() + 60_000);
     }
   };
   {
@@ -2227,7 +2286,7 @@ export function createApp(opts: AppOptions) {
 
   // ---- friends and blocking -----------------------------------------------
   const {
-    dmBlockCheck, areFriends, blockedEitherWay, blocked, friendIds, blockedBy, pendingIds, friendState, friendsOf,
+    dmBlockCheck, dmOpen, areFriends, blockedEitherWay, blocked, friendIds, blockedBy, pendingIds, friendState, friendsOf,
   } = friendships({
     checkTries, db, failedTry, meJson, notBot, now, online, presenceOf, pushTo, route, sendPresence, sendTo,
     userById,
@@ -2240,6 +2299,7 @@ export function createApp(opts: AppOptions) {
     meJson, newPassword, now, opts, placeOf, removeFiles, removeMember, route, sendServerUpdate, sendTo,
     serverMemberIds, socketTokens, sockets, startSession, userById, userByToken, userChanged,
     forgetVoice: (userId) => forgetVoice(userId),
+    forgetFireside,
   });
 
   // ---- HTTP plumbing ------------------------------------------------------
@@ -2255,6 +2315,10 @@ export function createApp(opts: AppOptions) {
     if (!(await sendFile(req, res, join(opts.publicDir, 'index.html'), MIME['.html'], null, origin))) send(res, 404, { error: 'Not found' });
   };
 
+  /** The address a request asks for, or null when it isn't one ("//" on its own, say). */
+  const requestUrl = (req: IncomingMessage) => {
+    try { return new URL(req.url ?? '/', 'http://localhost'); } catch { return null; }
+  };
   const server = createServer(async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -2269,95 +2333,101 @@ export function createApp(opts: AppOptions) {
     res.setHeader('access-control-max-age', '600');
     if (req.method === 'OPTIONS') return res.writeHead(204).end();
 
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    if (!url.pathname.startsWith('/api/')) {
-      // The web app may only run its own scripts, and can't be framed by other sites. Games at the
-      // fire are framed by Peiskos itself, and only by it.
-      const game = url.pathname.startsWith('/games/');
-      res.setHeader('content-security-policy', game ? APP_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") : APP_CSP);
-      res.setHeader('x-frame-options', game ? 'SAMEORIGIN' : 'DENY');
-      res.setHeader('permissions-policy', 'camera=(self), display-capture=(self), geolocation=(self), microphone=(self)');
-      // Invite links open the app, which shows the burrow before joining.
-      const invite = url.pathname.match(/^\/invite\/([\w-]{1,32})\/?$/);
-      if (invite) return sendInvitePage(req, res, invite[1]);
-      const appLink = req.method === 'GET' || req.method === 'HEAD' ? appLinkFile(url.pathname, opts.appLinks) : null;
-      if (appLink) return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' }).end(req.method === 'HEAD' ? undefined : appLink);
-      // Not the app's page: a phone asking about links that aren't set up should hear "none".
-      if (url.pathname.startsWith('/.well-known/')) return send(res, 404, { error: 'Not found' });
-      const calendar = url.pathname.match(/^\/calendar\/([\w-]{20,64})\.ics$/);
-      if (calendar && req.method === 'GET') return sendCalendar(req, res, calendar[1]);
-      // Something shared from another app on a phone, before Peiskos's service worker was there to
-      // catch it: open the app (the shared things are lost, but it doesn't error).
-      if (req.method === 'POST' && url.pathname === '/share') return res.writeHead(303, { location: '/' }).end();
-      const legal = url.pathname.match(/^\/(privacy|terms|child-safety)\/?$/);
-      if (legal) {
-        const o: LegalOptions = {
-          name: opts.legal?.name,
-          contact: opts.legal?.contact ?? fallbackContact(opts.mail?.from),
-          publicUrl: opts.publicUrl,
-          backupDays: opts.hosting?.backupKeep ?? 0,
-          offsite: !!opts.hosting?.offsite,
-          offsiteDays: opts.hosting?.offsite?.keepDays ?? 0,
-        };
-        const html = legal[1] === 'privacy' ? privacyPage(o) : legal[1] === 'terms' ? termsPage(o) : childSafetyPage(o);
-        return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }).end(req.method === 'HEAD' ? undefined : html);
-      }
-      return serveStatic(req, res, url.pathname, url.searchParams.get('v'));
-    }
-
+    const url = requestUrl(req);
+    if (!url) return send(res, 400, { error: 'Bad request' });
     try {
-      const upload = req.method === 'POST' && url.pathname.match(/^\/api\/channels\/(\d+)\/attachments$/);
-      if (upload) return await handleUpload(req, res, Number(upload[1]));
-      const thumb = url.pathname.match(/^\/api\/attachments\/([\w-]+)\/thumb$/);
-      if (thumb && req.method === 'POST') return await handleThumbUpload(req, res, thumb[1]);
-      if (thumb && (req.method === 'GET' || req.method === 'HEAD')) return await serveThumb(req, res, thumb[1]);
-      const file = (req.method === 'GET' || req.method === 'HEAD') && url.pathname.match(/^\/api\/attachments\/([\w-]+)(\/|$)/);
-      if (file) return await serveAttachment(req, res, file[1]);
-      if (req.method === 'POST' && url.pathname === '/api/livekit/webhook') return await handleLiveKitWebhook(req, res);
-      if (tapes && url.pathname.startsWith('/api/tape') && (await tapes.handleRaw(req, res, url))) return;
-      if (req.method === 'POST' && url.pathname === '/api/me/avatar') return await handleAvatarUpload(req, res);
-      if (req.method === 'POST' && url.pathname === '/api/me/banner') return await handleBannerUpload(req, res);
-      if (req.method === 'GET' && url.pathname === '/api/me/export') return await handleExport(req, res);
-      const burrowUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/(picture|banner)$/);
-      if (burrowUpload) return await handleBurrowPictureUpload(req, res, Number(burrowUpload[1]), burrowUpload[2] === 'banner' ? 'banner' : 'icon');
-      const motdUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/motd\/picture$/);
-      if (motdUpload) return await handleMotdPicture(req, res, Number(motdUpload[1]), url);
-      const emojiUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/emoji$/);
-      if (emojiUpload) return await handleEmojiUpload(req, res, Number(emojiUpload[1]), url);
-      const soundUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/sounds$/);
-      if (soundUpload) return await handleSoundUpload(req, res, Number(soundUpload[1]), url);
-      const moviePiece = req.method === 'PUT' && url.pathname.match(/^\/api\/movie-uploads\/([\w-]+)$/);
-      if (moviePiece) return await movies.handleMoviePiece(req, res, moviePiece[1], url);
-      const reading = req.method === 'GET' || req.method === 'HEAD';
-      const movie = reading && url.pathname.match(/^\/api\/movies\/([\w-]+)\.mp4$/);
-      if (movie) return await movies.serveMovie(req, res, movie[1]);
-      const picture = reading && url.pathname.match(/^\/api\/(avatars|burrow-pictures|emoji)\/([\w-]+\.(?:png|jpg|gif|webp))$/);
-      if (picture) return await servePicture(req, res, picture[1], picture[2]);
-      const madePage = reading && url.pathname.match(/^\/api\/made-games\/(\d+)\/page$/);
-      if (madePage) return made.servePage(req, res, Number(madePage[1]), url);
-      const sound = reading && url.pathname.match(/^\/api\/sounds\/([\w-]+\.(?:mp3|ogg|wav|webm|m4a))$/);
-      if (sound) return await serveSound(req, res, sound[1]);
-      const embedImage = reading && url.pathname.match(/^\/api\/embeds\/(\d+)\/(\d+)\/([\w-]+)$/);
-      if (embedImage) return await serveEmbedImage(req, res, Number(embedImage[1]), Number(embedImage[2]), embedImage[3]);
-      const gifPreview = reading && url.pathname.match(/^\/api\/gifs\/preview\/([\w-]+)$/);
-      if (gifPreview) return await serveGifPreview(req, res, gifPreview[1]);
-      for (const r of routes) {
-        const m = r.method === req.method && url.pathname.match(r.pattern);
-        if (!m) continue;
-        const token = bearer(req);
-        const user = userByToken(token);
-        if (r.auth && !user) throw new HttpError(401, "You're logged out. Log in again.");
-        const body = req.method === 'GET' ? {} : await readBody(req);
-        const ua = String(req.headers['user-agent'] ?? '');
-        return send(res, 200, await r.handler({ user: user!, params: m.slice(1), body, url, session: token ? tokenHash(token) : undefined, ip: clientIp(req), ua, host: String(req.headers.host ?? ''), secure: isSecure(req), origin: siteOrigin(req, opts.publicUrl) }));
-      }
-      throw new HttpError(404, 'Not found');
+      await (url.pathname.startsWith('/api/') ? answerApi : answerPage)(req, res, url);
     } catch (err) {
-      if (err instanceof HttpError) return send(res, err.status, { error: err.message });
-      console.error(err);
-      send(res, 500, { error: 'Internal server error' });
+      const known = err instanceof HttpError;
+      if (!known) console.error(err);
+      // Cut off partway through an answer, there's nothing left to say but that it broke.
+      if (res.headersSent) return res.destroy();
+      send(res, known ? err.status : 500, { error: known ? err.message : 'Internal server error' });
     }
   });
+  /** Everything that isn't the API: the app's own files, and the few pages made here. */
+  const answerPage = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
+    // The web app may only run its own scripts, and can't be framed by other sites. Games at the
+    // fire are framed by Peiskos itself, and only by it.
+    const game = url.pathname.startsWith('/games/');
+    res.setHeader('content-security-policy', game ? APP_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") : APP_CSP);
+    res.setHeader('x-frame-options', game ? 'SAMEORIGIN' : 'DENY');
+    res.setHeader('permissions-policy', 'camera=(self), display-capture=(self), geolocation=(self), microphone=(self)');
+    // Invite links open the app, which shows the burrow before joining.
+    const invite = url.pathname.match(/^\/invite\/([\w-]{1,32})\/?$/);
+    if (invite) return sendInvitePage(req, res, invite[1]);
+    const appLink = req.method === 'GET' || req.method === 'HEAD' ? appLinkFile(url.pathname, opts.appLinks) : null;
+    if (appLink) return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' }).end(req.method === 'HEAD' ? undefined : appLink);
+    // Not the app's page: a phone asking about links that aren't set up should hear "none".
+    if (url.pathname.startsWith('/.well-known/')) return send(res, 404, { error: 'Not found' });
+    const calendar = url.pathname.match(/^\/calendar\/([\w-]{20,64})\.ics$/);
+    if (calendar && req.method === 'GET') return sendCalendar(req, res, calendar[1]);
+    // Something shared from another app on a phone, before Peiskos's service worker was there to
+    // catch it: open the app (the shared things are lost, but it doesn't error).
+    if (req.method === 'POST' && url.pathname === '/share') return res.writeHead(303, { location: '/' }).end();
+    const legal = url.pathname.match(/^\/(privacy|terms|child-safety)\/?$/);
+    if (legal) {
+      const o: LegalOptions = {
+        name: opts.legal?.name,
+        contact: opts.legal?.contact ?? fallbackContact(opts.mail?.from),
+        publicUrl: opts.publicUrl,
+        backupDays: opts.hosting?.backupKeep ?? 0,
+        offsite: !!opts.hosting?.offsite,
+        offsiteDays: opts.hosting?.offsite?.keepDays ?? 0,
+      };
+      const html = legal[1] === 'privacy' ? privacyPage(o) : legal[1] === 'terms' ? termsPage(o) : childSafetyPage(o);
+      return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }).end(req.method === 'HEAD' ? undefined : html);
+    }
+    return serveStatic(req, res, url.pathname, url.searchParams.get('v'));
+  };
+  const answerApi = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
+    const upload = req.method === 'POST' && url.pathname.match(/^\/api\/channels\/(\d+)\/attachments$/);
+    if (upload) return await handleUpload(req, res, Number(upload[1]));
+    const thumb = url.pathname.match(/^\/api\/attachments\/([\w-]+)\/thumb$/);
+    if (thumb && req.method === 'POST') return await handleThumbUpload(req, res, thumb[1]);
+    if (thumb && (req.method === 'GET' || req.method === 'HEAD')) return await serveThumb(req, res, thumb[1]);
+    const file = (req.method === 'GET' || req.method === 'HEAD') && url.pathname.match(/^\/api\/attachments\/([\w-]+)(\/|$)/);
+    if (file) return await serveAttachment(req, res, file[1]);
+    if (req.method === 'POST' && url.pathname === '/api/livekit/webhook') return await handleLiveKitWebhook(req, res);
+    if (tapes && url.pathname.startsWith('/api/tape') && (await tapes.handleRaw(req, res, url))) return;
+    if (req.method === 'POST' && url.pathname === '/api/me/avatar') return await handleAvatarUpload(req, res);
+    if (req.method === 'POST' && url.pathname === '/api/me/banner') return await handleBannerUpload(req, res);
+    if (req.method === 'GET' && url.pathname === '/api/me/export') return await handleExport(req, res);
+    const burrowUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/(picture|banner)$/);
+    if (burrowUpload) return await handleBurrowPictureUpload(req, res, Number(burrowUpload[1]), burrowUpload[2] === 'banner' ? 'banner' : 'icon');
+    const motdUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/motd\/picture$/);
+    if (motdUpload) return await handleMotdPicture(req, res, Number(motdUpload[1]), url);
+    const emojiUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/emoji$/);
+    if (emojiUpload) return await handleEmojiUpload(req, res, Number(emojiUpload[1]), url);
+    const soundUpload = req.method === 'POST' && url.pathname.match(/^\/api\/servers\/(\d+)\/sounds$/);
+    if (soundUpload) return await handleSoundUpload(req, res, Number(soundUpload[1]), url);
+    const moviePiece = req.method === 'PUT' && url.pathname.match(/^\/api\/movie-uploads\/([\w-]+)$/);
+    if (moviePiece) return await movies.handleMoviePiece(req, res, moviePiece[1], url);
+    const reading = req.method === 'GET' || req.method === 'HEAD';
+    const movie = reading && url.pathname.match(/^\/api\/movies\/([\w-]+)\.mp4$/);
+    if (movie) return await movies.serveMovie(req, res, movie[1]);
+    const picture = reading && url.pathname.match(/^\/api\/(avatars|burrow-pictures|emoji)\/([\w-]+\.(?:png|jpg|gif|webp))$/);
+    if (picture) return await servePicture(req, res, picture[1], picture[2]);
+    const madePage = reading && url.pathname.match(/^\/api\/made-games\/(\d+)\/page$/);
+    if (madePage) return made.servePage(req, res, Number(madePage[1]), url);
+    const sound = reading && url.pathname.match(/^\/api\/sounds\/([\w-]+\.(?:mp3|ogg|wav|webm|m4a))$/);
+    if (sound) return await serveSound(req, res, sound[1]);
+    const embedImage = reading && url.pathname.match(/^\/api\/embeds\/(\d+)\/(\d+)\/([\w-]+)$/);
+    if (embedImage) return await serveEmbedImage(req, res, Number(embedImage[1]), Number(embedImage[2]), embedImage[3]);
+    const gifPreview = reading && url.pathname.match(/^\/api\/gifs\/preview\/([\w-]+)$/);
+    if (gifPreview) return await serveGifPreview(req, res, gifPreview[1]);
+    for (const r of routes) {
+      const m = r.method === req.method && url.pathname.match(r.pattern);
+      if (!m) continue;
+      const token = bearer(req);
+      const user = userByToken(token);
+      if (r.auth && !user) throw new HttpError(401, "You're logged out. Log in again.");
+      const body = req.method === 'GET' ? {} : await readBody(req);
+      const ua = String(req.headers['user-agent'] ?? '');
+      return send(res, 200, await r.handler({ user: user!, params: m.slice(1), body, url, session: token ? tokenHash(token) : undefined, ip: clientIp(req), ua, host: String(req.headers.host ?? ''), secure: isSecure(req), origin: siteOrigin(req, opts.publicUrl) }));
+    }
+    throw new HttpError(404, 'Not found');
+  };
   // Caddy keeps its connections to Peiskos open for up to 2 minutes between requests, but Node
   // closes them after 5 seconds. An upload Caddy sends just as Node closes one fails with a 502
   // (Caddy can't send a request body twice), so Node waits longer than Caddy does.
@@ -2370,7 +2440,10 @@ export function createApp(opts: AppOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    // Nothing else listens for a connection that breaks before it's a WebSocket.
+    socket.on('error', () => socket.destroy());
+    const url = requestUrl(req);
+    if (!url) return void socket.destroy();
     if (url.pathname === '/lantern') return lamps.upgrade(req, socket, head);
     const user = url.pathname === '/ws' ? userByToken(url.searchParams.get('token') ?? undefined) : undefined;
     if (!user) {
@@ -2546,7 +2619,7 @@ export function createApp(opts: AppOptions) {
           casinoTables.watch(ws, user.id, msg.channelId == null ? null : Number(msg.channelId));
         } else if (msg.type === 'typing') {
           const channel = channelById(Number(msg.channelId));
-          if (channel && canSee(channel, user.id))
+          if (channel && canSee(channel, user.id) && dmOpen(channel.serverId, user.id))
             sendTo(
               channelAudience(channel).filter((id) => id !== user.id),
               { type: 'typing', channelId: channel.id, userId: user.id, username: nameIn(channel.serverId, user.id) },

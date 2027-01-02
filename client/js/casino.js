@@ -107,6 +107,7 @@ const sendCasino = (channelId) => state.ws?.readyState === WebSocket.OPEN && sta
 function casinoReconnected() {
   if (casino.channelId !== null && state.voice?.channelId === casino.channelId) sendCasino(casino.channelId);
   if (casino.data) loadCasino(true);
+  refreshTourneys();
 }
 
 async function loadCasino(fresh = false) {
@@ -490,10 +491,12 @@ function renderPokerBar() {
   banner.classList.toggle('hidden', !tour);
   if (tour) banner.innerHTML = `<b>Tournament</b><span>Level ${tour.level} · blinds ${tour.blinds.join('/')}</span>${tour.next ? `<span>${tour.next.join('/')} in <span id="poker-tour-next" role="timer" aria-live="off">${clockText(tour.levelAt - Date.now())}</span></span>` : ''}<span>Pool ${chipsText(tour.pool)}</span>`;
   if (mine < 0 && tour) {
+    bar.drawn = '';
     bar.innerHTML = `<p class="poker-hint">A tournament is on at this fire. The table opens again when it's over.</p>`;
     return;
   }
   if (mine < 0) {
+    bar.drawn = '';
     bar.innerHTML = `<p class="poker-hint">Pick a seat to play. Blinds ${t.smallBlind}/${t.bigBlind}, buy in for ${chipsText(rules.minBuyIn)} to ${chipsText(rules.maxBuyIn)} chips.</p>`;
     return;
   }
@@ -525,7 +528,18 @@ function renderPokerBar() {
     ${!tour && me.stack < rules.maxBuyIn ? '<button type="button" class="link-btn" data-move="add">Add chips</button>' : ''}
     ${tour ? '' : `<button type="button" class="link-btn" data-move="stand">${me.leaving ? 'Leaving after this hand' : 'Stand up'}</button>`}
   </div>`);
-  bar.innerHTML = parts.join('');
+  // Someone sitting down or stepping out draws the table again in the middle of your turn: the slider
+  // stays under your finger, and if the moves did change it keeps the amount you'd picked.
+  const html = parts.join('');
+  if (bar.firstChild && bar.drawn === html) return;
+  const was = $('#poker-raise');
+  const picked = was && was.value !== was.min ? was.value : null;
+  bar.innerHTML = html;
+  bar.drawn = html;
+  const range = $('#poker-raise');
+  if (picked === null || !range) return;
+  range.value = picked; // the slider keeps it within what you can raise to
+  $('#poker-raise-to').textContent = chipsText(range.value);
 }
 
 async function pokerMove(body) {

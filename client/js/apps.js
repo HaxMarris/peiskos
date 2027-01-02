@@ -533,15 +533,24 @@ function haptic(style = 'LIGHT') {
 // opening the app never flashes a blank screen.
 if (isPhoneApp) {
   const hex = (color) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = color; return c.fillStyle; };
+  // On an iPhone the fire's painting reaches under the clock, dimmed, so the clock is light there.
+  const sceneOnTop = () => phonePlatform === 'ios' && matchMedia('(max-width: 760px)').matches
+    && !!$('.fire-ring-wrap[data-sky]')?.clientHeight && !$('.fire-space').classList.contains('chat-open');
   const syncStatusBar = () => {
     const theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    native('StatusBar', 'setStyle', { style: theme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
+    native('StatusBar', 'setStyle', { style: theme === 'dark' || sceneOnTop() ? 'DARK' : 'LIGHT' }).catch(() => {});
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     if (phonePlatform === 'android' && bg) native('StatusBar', 'setBackgroundColor', { color: hex(bg) }).catch(() => {});
   };
   syncStatusBar();
   new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncStatusBar);
+  if (phonePlatform === 'ios') {
+    // The fire showing or going changes its size; its fireside chat and its sky are attributes.
+    new ResizeObserver(syncStatusBar).observe($('.fire-ring-wrap'));
+    new MutationObserver(syncStatusBar).observe($('.fire-space'), { subtree: true, attributeFilter: ['data-sky'], attributes: true });
+    new MutationObserver(syncStatusBar).observe($('.fire-space'), { attributeFilter: ['class'] });
+  }
   const hideSplash = () => requestAnimationFrame(() => native('SplashScreen', 'hide', { fadeOutDuration: 250 }).catch(() => {}));
   if (document.readyState === 'complete') hideSplash();
   else window.addEventListener('load', hideSplash, { once: true });
@@ -561,18 +570,73 @@ function setPhoneBadge(count) {
   })().catch(() => {});
 }
 
-// Back closes whatever is open, then goes from a room back to the list, then puts Peiskos away
-// (still running, so a call carries on).
+/** What Back does: closes whatever is on top, or goes from a room to the list. Null when there's nothing to go back from. */
+function backStep() {
+  const shown = (sel) => !$(sel).classList.contains('hidden');
+  if (shown('#ask')) return () => answerAsk?.(null);
+  if ($('#pop-menu')) return closeMenu;
+  if ($('#volume-pop')) return closeVolume;
+  if (shown('#modal')) return leaveModal;
+  const full = [...tiles.values()].find((t) => t.el.classList.contains('app-full'));
+  if (full) return () => toggleFullscreen(full);
+  if (shown('#me-menu')) return closeMeMenu;
+  if (shown('#stage')) return closeStage;
+  if (memberPane.classList.contains('open')) return () => memberPane.classList.remove('open');
+  if (isPhone() && $('#app').dataset.view === 'chat') return () => showView('rooms');
+  return null;
+}
+// On Android, with nothing left to go back from, Peiskos is put away (still running, so a call carries on).
 if (phonePlatform === 'android') {
   window.Capacitor.addListener('App', 'backButton', () => {
-    if (!$('#modal').classList.contains('hidden')) return closeModal();
-    const full = [...tiles.values()].find((t) => t.el.classList.contains('app-full'));
-    if (full) return toggleFullscreen(full);
-    if (!$('#me-menu').classList.contains('hidden')) return closeMeMenu();
-    if (!$('#stage').classList.contains('hidden')) return closeStage();
-    if (memberPane.classList.contains('open')) return memberPane.classList.remove('open');
-    if (isPhone() && $('#app').dataset.view === 'chat') return showView('rooms');
-    native('App', 'minimizeApp').catch(() => {});
+    const step = backStep();
+    if (step) step();
+    else native('App', 'minimizeApp').catch(() => {});
+  });
+}
+// In a browser, Back would leave the page, and the call with it. A few extra steps in the browser's
+// history give it something to go back through first. They're added on a press, because browsers
+// skip steps a page adds by itself.
+if (!isApp) {
+  const STEPS = 5; // enough for a dialog over the fire over a room, and the warning below
+  const stepNow = () => history.state?.backStep ?? 0;
+  let at = stepNow();
+  let leaving = false;
+  const addSteps = () => {
+    if (!state.me || leaving) return;
+    if (!history.state) history.replaceState({ backStep: 0 }, '');
+    for (let n = stepNow() + 1; n <= STEPS; n++) history.pushState({ backStep: n }, '');
+    at = STEPS;
+  };
+  const leave = () => {
+    leaving = true;
+    setTimeout(() => { leaving = false; }, 1000); // still here: there was no page before this one
+    if (at > 0) history.go(-at);
+    else history.back();
+  };
+  document.addEventListener('click', addSteps, true);
+  document.addEventListener('keydown', addSteps, true);
+  let warnedAt = -Infinity;
+  window.addEventListener('popstate', (e) => {
+    if (!Number.isInteger(e.state?.backStep)) return; // a link within the page
+    const back = e.state.backStep < at;
+    at = e.state.backStep;
+    if (leaving) return at === 0 ? history.back() : undefined;
+    if (!back) return;
+    // The browser's own swipe back can come with ours, which has just shown the rooms.
+    if (performance.now() - swipedBackAt < 700) return;
+    const step = state.me && backStep();
+    if (step) return step();
+    if (state.voice && performance.now() - warnedAt > 5000) {
+      warnedAt = performance.now();
+      return toast('Press Back again to leave Peiskos and the fire.');
+    }
+    leave();
+  });
+  // Closing or reloading the page in the middle of something: the browser asks first.
+  window.addEventListener('beforeunload', (e) => {
+    if (!state.voice && !recording && !state.pending.length) return;
+    e.preventDefault();
+    e.returnValue = true;
   });
 }
 // Invite links tapped elsewhere on the phone (once the server vouches for the app, see
@@ -739,13 +803,35 @@ function openAppPushAlert() {
   if (open) jumpTo(open.channelId, open.messageId);
 }
 
+// ---------------------------------------------------------------- sliders under a finger
+//
+// A swipe up or down that starts on a slider scrolls (style.css), but the slider has already jumped
+// to the finger by then. Put it back.
+
+let slid = null;
+document.addEventListener('pointerdown', (e) => {
+  slid = e.pointerType === 'touch' && e.target.matches?.('input[type="range"]') ? { input: e.target, was: e.target.value } : null;
+}, true);
+document.addEventListener('pointercancel', () => {
+  const s = slid;
+  slid = null;
+  if (!s || s.input.value === s.was) return;
+  s.input.value = s.was;
+  for (const type of ['input', 'change']) s.input.dispatchEvent(new Event(type, { bubbles: true }));
+}, true);
+
 // ---------------------------------------------------------------- swipes on phones
 //
 // Swipe a message to the right to reply to it. Swipe in from the left edge of a room to go back
 // to the rooms, and left or right along a room's header for the next or previous room.
 
 let swipe = null;
+let swipedBackAt = -Infinity; // when a swipe last went back to the rooms
 let peekEnd = 0;
+const scrolledSideways = (el) => {
+  for (; el && el !== document.body; el = el.parentElement) if (el.scrollLeft > 0) return true;
+  return false;
+};
 /** Puts back whatever the swipe had moved, without acting on it. */
 function dropSwipe() {
   if (swipe?.line) { swipe.line.classList.remove('dragging'); swipe.line.style.transform = ''; }
@@ -761,11 +847,15 @@ document.addEventListener('touchstart', (e) => {
   // A second finger ends the swipe. Its touchend comes with the swipe already gone, so the room
   // would otherwise stay pushed aside with the rooms showing down its edge.
   if (!isPhone() || e.touches.length !== 1) return dropSwipe();
+  // A slider is dragged sideways too.
+  if (e.target.closest?.('input[type="range"], .stream-audio')) return dropSwipe();
   const t = e.touches[0];
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');
   // Not on the map: a thumb holding the phone rests near the edge there, and the map has a back button.
-  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full') && !e.target.closest?.('#hearthland, .modal');
+  // Nor while drawing on a stream, or on something scrolled sideways (the roulette board), which goes back first.
+  const edge = t.clientX < 24 && $('#app').dataset.view === 'chat' && !document.documentElement.classList.contains('tile-full')
+    && !e.target.closest?.('#hearthland, .modal, .vtile.drawing, .rl-felt') && !scrolledSideways(e.target);
   swipe = { x: t.clientX, y: t.clientY, line, header, edge, moved: false };
 }, { passive: true });
 document.addEventListener('touchmove', (e) => {
@@ -818,6 +908,7 @@ document.addEventListener('touchend', () => {
       // Finish the slide, then show the rooms. They're already in place, so they don't slide in again
       // (`swiped` stays until you leave the rooms: taking it off sooner would start the slide-in late).
       chat.style.transform = 'translateX(100%)';
+      swipedBackAt = performance.now();
       peekEnd = setTimeout(() => {
         app.classList.add('swiped');
         showView('rooms');
@@ -883,6 +974,11 @@ function endSheetDrag() {
   d.card.classList.remove('dragging');
   if (d.dy > Math.min(140, d.card.offsetHeight * 0.3) || (d.v > 0.5 && d.dy > 30)) {
     haptic();
+    if (unsavedText()) {
+      d.card.style.transform = '';
+      $('#modal').style.removeProperty('--sheet-drag');
+      return void leaveModal();
+    }
     $('#modal').classList.add('sheet-closing'); // slides the rest of the way down (style.css), then closes
     d.card.style.transform = 'translateY(100%)';
     setTimeout(() => { if ($('#modal').classList.contains('sheet-closing')) closeModal(); }, 180);
@@ -924,7 +1020,7 @@ function openMessageSheet(line) {
   haptic('MEDIUM');
   heldUntil = Date.now() + 800;
   const canEdit = m.authorId === state.me.id && !m.poll && !m.forwarded && !m.live && !m.puzzle;
-  modal(`<div class="sheet-reacts">${EMOJI_CHOICES.slice(0, 6).map((e) => `<button type="button" class="sheet-react" data-emoji="${e}">${e}</button>`).join('')}<button type="button" class="sheet-react" id="sheet-more" aria-label="More reactions">${SMILE_ICON}</button></div><div class="sheet-list" id="sheet-list"></div>`, 'msg-sheet');
+  modal(`<h2 class="sheet-of">${escapeHtml(`${nameOf(m.authorId)}: ${plainText(m.content ?? '').slice(0, 120) || 'an attachment'}`)}</h2><div class="sheet-reacts">${EMOJI_CHOICES.slice(0, 6).map((e) => `<button type="button" class="sheet-react" data-emoji="${e}">${e}</button>`).join('')}<button type="button" class="sheet-react" id="sheet-more" aria-label="More reactions">${SMILE_ICON}</button></div><div class="sheet-list" id="sheet-list"></div>`, 'msg-sheet');
   $('#modal-card').querySelectorAll('[data-emoji]').forEach((b) => (b.onclick = () => { closeModal(); toggleReaction(m, b.dataset.emoji); }));
   $('#sheet-more').onclick = () => { closeModal(); openEmojiPicker(line, m); };
   const items = [

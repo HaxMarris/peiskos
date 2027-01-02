@@ -626,6 +626,9 @@ async function logout(callServer = true) {
   state.channelId = null;
   state.messages = [];
   setReply(null);
+  cancelRecording();
+  dropTrays();
+  lastSearch = null;
   $('#messages').replaceChildren();
   showAuth();
 }
@@ -1229,7 +1232,7 @@ function handleEvent(ev) {
       renderScheduledNote();
       break;
     case 'scheduled_failed':
-      toast(`A scheduled message couldn't be sent: ${ev.error}`, { timeout: 0 });
+      toast(`A scheduled message couldn't be sent: ${ev.error}`, { timeout: 0, action: 'Copy its text', onAction: () => copied(ev.content) });
       break;
     case 'fire_gathered':
       // Friends sat down at a fire you're not at.

@@ -54,6 +54,12 @@ export function openDb(file: string): Db {
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+    -- The disk is made to catch up when the log is folded into the database, not after every single
+    -- change, which everyone else's requests waited for. If the whole machine loses power, the last
+    -- few seconds can be lost; the database itself stays sound (SQLite's advice for WAL).
+    PRAGMA synchronous = NORMAL;
+    -- 32 MB of the database kept in memory (the default is 2 MB).
+    PRAGMA cache_size = -32000;
 
     CREATE TABLE IF NOT EXISTS users (
       id            INTEGER PRIMARY KEY,
@@ -575,6 +581,25 @@ export const MIGRATIONS: { why: string; run: (db: Db) => void }[] = [
       UNIQUE (server_id, owner_id),
       UNIQUE (server_id, x, y)
     );
+  `) },
+  // Ways in that were missing, so these read whole tables (slower with every message ever sent): what
+  // someone wrote, messages by date, pins, 🔥 for Best of, a person's hearths, logins, uploads and alert
+  // devices, a hearth's rooms, and what has to go along when a message is deleted.
+  { why: 'Indexes for a long history', run: (db) => db.exec(`
+    CREATE INDEX messages_by_author ON messages (author_id, id);
+    CREATE INDEX messages_by_time ON messages (created_at);
+    CREATE INDEX messages_pinned ON messages (channel_id) WHERE pinned_at IS NOT NULL;
+    CREATE INDEX reactions_fire ON reactions (message_id) WHERE emoji = '🔥';
+    CREATE INDEX members_by_user ON members (user_id);
+    CREATE INDEX channels_by_server ON channels (server_id);
+    CREATE INDEX sessions_by_user ON sessions (user_id);
+    CREATE INDEX push_subs_by_user ON push_subs (user_id);
+    CREATE INDEX attachments_by_uploader ON attachments (uploader_id, created_at);
+    CREATE INDEX attachments_by_channel ON attachments (channel_id);
+    CREATE INDEX saved_by_message ON saved_messages (message_id);
+    CREATE INDEX reports_by_message ON reports (message_id);
+    CREATE INDEX admin_reports_by_message ON admin_reports (message_id);
+    CREATE INDEX capsules_by_message ON capsules (message_id);
   `) },
 ];
 

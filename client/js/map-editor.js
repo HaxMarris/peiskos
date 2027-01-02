@@ -137,6 +137,10 @@ function mapEdSnapshot() {
 }
 /** The draft changed: the map draws it again on the next frame. */
 function mapEdChanged() {
+  // What was picked can be gone now (erased, or under something put down): Remove would take away another piece.
+  const gone = (h) => h && (h.kind === 'item' ? mapEdItemAt(...h.id.split(',').map(Number)) < 0 : h.kind === 'fire' && !hl.draft.fires[h.id]);
+  if (gone(mapEd.sel)) mapEd.sel = null;
+  if (gone(mapEd.carry)) mapEd.carry = null;
   hl.draftRev++;
   mapEdRender();
 }

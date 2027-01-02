@@ -330,9 +330,11 @@
                 <div class="fire-glow inner"></div>
                 <svg class="fire-core" viewBox="0 0 200 220" aria-hidden="true">
                   <g class="fire-logs"></g>
-                  <g class="fire-flames" transform="translate(100 196) scale(.8) translate(-100 -196)">
-                    <!-- Sixteen painted moments side by side; style.css steps through them, fire-ground.js picks the color. -->
-                    <svg y="-24" width="200" height="250" viewBox="0 0 200 250"><image class="fire-flame" width="3200" height="250" /></svg>
+                  <g class="fire-flames">
+                    <g transform="translate(100 196) scale(.8) translate(-100 -196)">
+                      <!-- Sixteen painted moments side by side; style.css steps through them, fire-ground.js picks the color. -->
+                      <svg y="-24" width="200" height="250" viewBox="0 0 200 250"><image class="fire-flame" width="3200" height="250" /></svg>
+                    </g>
                   </g>
                   <g class="fire-logs-front"></g>
                 </svg>
@@ -504,7 +506,7 @@
         <div class="video-view">
           <header class="stage-head">
             <h1 id="video-title"></h1>
-            <button class="btn secondary hidden" id="video-layout">Screens side by side</button>
+            <button class="btn secondary hidden" id="video-layout" title="Show the shared screens side by side">Side by side</button>
             <button class="btn secondary" id="video-back">Back to the fire</button>
           </header>
           <div id="stage-grid" class="stage-grid"></div>

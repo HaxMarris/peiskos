@@ -3,9 +3,12 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip, constants } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { withoutComments } from './strip-comments.ts';
 
 const brotli = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
+/** The app's own scripts and stylesheets. Other people's (vendor/) keep their comments, which hold their licences. */
+const ours = (file: string) => /\.(js|css)$/.test(file) && !/[\\/](vendor|games)[\\/]/.test(file);
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.wasm']);
 
 interface Entry {
@@ -59,7 +62,8 @@ export function staticFiles() {
       if (entry && entry.mtime === info.mtimeMs && entry.size === info.size) return entry;
     }
     const next = (async () => {
-      const raw = await readFile(file);
+      const whole = await readFile(file);
+      const raw = ours(file) ? Buffer.from(withoutComments(whole.toString('utf8'))) : whole;
       const entry: Entry = {
         mtime: info.mtimeMs,
         size: info.size,

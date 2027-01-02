@@ -143,3 +143,31 @@ test('a place can\'t go in the lake, and leaving with changes asks first', async
   await page.waitForFunction(() => !mapEd.on && !hl.draft);
   noErrors(seats);
 });
+
+test('Remove takes away only what is picked, not another piece once that one is erased', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya']);
+  const [maya] = hearth.people;
+  await call(server.base, `/api/servers/${hearth.id}`, { method: 'PATCH', body: { hearthland: true }, token: maya.token });
+  const seats = [];
+  closeWhenDone(t, seats);
+  const me = await openApp(server.base, maya);
+  seats.push(me);
+  await me.page.locator('#map-row').click();
+  await me.page.waitForFunction(() => hl.world && !hl.placeMe);
+  await me.page.locator('#map-edit').click();
+  // Pick up the first piece and leave it there, then erase it.
+  const before = await me.page.evaluate(() => {
+    const [, x, y] = hl.draft.items[0];
+    mapEd.sel = { kind: 'item', id: `${x},${y}` };
+    mapEdRender();
+    mapEd.tool = 'erase';
+    mapEd.painting = false;
+    const n = hl.draft.items.length;
+    mapEdPaintAt(x, y);
+    mapEd.painting = false;
+    return n;
+  });
+  assert.equal(await me.page.evaluate(() => hl.draft.items.length), before - 1);
+  assert.equal(await me.page.locator('#map-tools [data-do="remove"]').isDisabled(), true);
+  noErrors(seats);
+});

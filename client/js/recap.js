@@ -230,6 +230,7 @@ function onRecapShow(ev) {
   if (!state.voice || ev.channelId !== state.voice.channelId) return;
   const open = !!$('#recap');
   if (ev.stop) {
+    recapState.seenShow = 0; // the next one is a new show, and gets its own offer
     if (open && recapState.together) {
       recapState.together = false;
       recapBuild();

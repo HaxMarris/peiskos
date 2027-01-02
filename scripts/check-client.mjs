@@ -3,12 +3,14 @@
 // - no two declare the same top-level name,
 // - nothing that runs while a script loads uses something from a script that loads after it,
 // - every top-level name is used somewhere,
+// - each one is the same program once the server has taken its comments out,
 // - (with ESLint installed) no undefined or unused names and a few other likely mistakes.
 // Run: node scripts/check-client.mjs   (CI installs acorn, eslint and globals first)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutComments } from '../server/src/strip-comments.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(process.env.TOOLS_DIR ? join(process.env.TOOLS_DIR, 'x.js') : import.meta.url);
@@ -34,6 +36,21 @@ const asts = sources.map((code, i) => {
     fail(`${files[i]}: ${err.message}`);
   }
 });
+
+// The server sends the scripts without their comments (server/src/strip-comments.ts).
+const tokens = (code) => [...acorn.tokenizer(code, { ecmaVersion: 'latest', sourceType: 'script', locations: true })]
+  .map((t) => `${t.loc.start.line} ${t.type.label} ${t.value instanceof RegExp || typeof t.value === 'object' ? JSON.stringify(t.value?.pattern ?? t.value) : t.value}`);
+for (const [i, name] of [...files.entries(), ['sw', 'sw.js'], ['theme', 'theme.js']]) {
+  const code = sources[i] ?? readFileSync(join(root, 'client', name), 'utf8');
+  const before = tokens(code), after = tokens(withoutComments(code));
+  const at = before.findIndex((t, n) => t !== after[n]);
+  if (at >= 0 || before.length !== after.length) problems.push(`${name}:${before[at]?.split(' ')[0] ?? '?'}: a line here looks like a comment but is part of the code, and the server would leave it out`);
+}
+for (const name of ['style.css', 'casino.css']) {
+  const code = readFileSync(join(root, 'client', name), 'utf8');
+  const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+  if (bare(code) !== bare(withoutComments(code))) problems.push(`${name}: the server would take out more than its comments`);
+}
 
 // Top-level names, and which script declares each.
 const declaredIn = new Map();

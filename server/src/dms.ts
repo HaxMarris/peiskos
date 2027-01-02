@@ -60,8 +60,11 @@ export function directMessages(ctx: DmsContext) {
       .prepare(
         `SELECT m.id, m.author_id AS authorId, substr(m.content, 1, 120) AS text, m.created_at AS at,
                 EXISTS(SELECT 1 FROM attachments a WHERE a.message_id = m.id) AS files
-         FROM messages m JOIN channels c ON c.id = m.channel_id
-         WHERE c.server_id = ? AND c.kind != 'thread' ORDER BY m.id DESC LIMIT 1`,
+         FROM messages m
+         -- Each room's newest, then the newest of those: asked as one ORDER BY over the join, this read
+         -- back through every newer message on the server until it met one from this conversation.
+         WHERE m.id = (SELECT MAX((SELECT MAX(x.id) FROM messages x WHERE x.channel_id = c.id))
+                       FROM channels c WHERE c.server_id = ? AND c.kind != 'thread')`,
       )
       .get(serverId) as Json | undefined) ?? null;
 
