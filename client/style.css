@@ -1996,11 +1996,12 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 /* Whatever is falling or floating around the fire. */
 /* Leaves and snow may drift a little above and below the ring, but never past its sides: the ring
    fills the scene's width, so anything wider made the whole window scroll sideways. */
-.season-layer { position: absolute; inset: -4% 0; overflow: hidden; pointer-events: none; border-radius: 40%; }
+.season-layer { position: absolute; inset: -4% 0; container-type: size; overflow: hidden; pointer-events: none; border-radius: 40%; }
 /* A backdrop is a place of its own (under the sea, in space, indoors) with its own weather, so the season's leaves and snow stay out of it. */
 .fire-ring-wrap[data-backdrop] .season-layer { display: none; }
 .season-layer span { position: absolute; left: var(--x); top: -6%; width: calc(7px * var(--s)); height: calc(7px * var(--s)); animation: season-fall var(--d) linear var(--delay) infinite; }
-@keyframes season-fall { from { top: -6%; translate: 0 0; rotate: 0deg; } 50% { translate: 18px 0; } to { top: 104%; translate: -6px 0; rotate: 300deg; } }
+/* Falls by translate, in parts of the layer's height (cqh): moving `top` would lay the page out again on every frame. */
+@keyframes season-fall { from { translate: 0 0; rotate: 0deg; } 50% { translate: 18px 55cqh; } to { translate: -6px 110cqh; rotate: 300deg; } }
 [data-season="winter"] .season-layer span, [data-holiday="yule"] .season-layer span { border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, .8); opacity: .85; }
 [data-season="autumn"] .season-layer span, [data-holiday="halloween"] .season-layer span { width: calc(11px * var(--s)); height: calc(11px * var(--s)); border-radius: 0 80% 0 80%; background: #c8642a; opacity: .9; }
 [data-season="autumn"] .season-layer span:nth-child(3n), [data-holiday="halloween"] .season-layer span:nth-child(3n) { background: #e0a43a; }
@@ -2208,7 +2209,9 @@ kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--line); bo
 @keyframes seat-float-still { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Poking the fire: the flames jump and the glow swells, with a spray of embers. */
-.fire-ring.poked .fire-flames { transform-box: fill-box; transform-origin: 50% 100%; animation: fire-poke 1.4s cubic-bezier(.3, 1.6, .5, 1); }
+/* The flames grow from the logs: a fixed point in the drawing, since their own box takes in the whole
+   sprite strip and slides with each frame. The group inside holds their size, or this origin would shift it. */
+.fire-ring.poked .fire-flames { transform-box: view-box; transform-origin: 100px 196px; animation: fire-poke 1.4s cubic-bezier(.3, 1.6, .5, 1); }
 .fire-ring.poked .fire-core { animation: fire-poke-glow 1.4s ease-out; }
 .fire-ring.poked .fire-glow { animation: glow-poke 1.6s ease-out; }
 @keyframes fire-poke { 0% { scale: 1; } 18% { scale: 1.3 1.5; } 100% { scale: 1; } }

@@ -112,32 +112,41 @@ export function alerts(ctx: AlertsContext) {
   });
 
   /** Unread @mentions plus unread direct messages, for the number on the app icon. */
+  // CROSS JOIN keeps each in the order written: from the person's own mentions, and from their
+  // conversations to what's new in each. The newest 500 mentions are plenty for a number that stops at
+  // 99, and keep this quick for someone with years of them. Left to itself SQLite may start from every message there is.
   const badgeCount = (userId: number) => {
     const mentions = (db
       .prepare(
-        `SELECT COUNT(*) AS n FROM (SELECT 1 FROM mentions x JOIN messages m ON m.id = x.message_id
-         LEFT JOIN read_state r ON r.user_id = x.user_id AND r.channel_id = m.channel_id
-         WHERE x.user_id = ? AND m.id > COALESCE(r.last_read_id, 0) LIMIT 100)`,
+        `SELECT COUNT(*) AS n FROM (SELECT 1 FROM (SELECT message_id, user_id FROM mentions WHERE user_id = ? ORDER BY message_id DESC LIMIT 500) x
+         CROSS JOIN messages m ON m.id = x.message_id LEFT JOIN read_state r ON r.user_id = x.user_id AND r.channel_id = m.channel_id
+         WHERE m.id > COALESCE(r.last_read_id, 0) LIMIT 100)`,
       )
       .get(userId) as { n: number }).n;
     const dms = (db
       .prepare(
-        `SELECT COUNT(*) AS n FROM (SELECT 1 FROM members mb JOIN servers s ON s.id = mb.server_id AND s.kind = 'dm'
-         JOIN channels c ON c.server_id = s.id JOIN messages m ON m.channel_id = c.id
-         LEFT JOIN read_state r ON r.user_id = mb.user_id AND r.channel_id = c.id
+        `SELECT COUNT(*) AS n FROM (SELECT 1 FROM members mb CROSS JOIN servers s ON s.id = mb.server_id AND s.kind = 'dm'
+         CROSS JOIN channels c ON c.server_id = s.id LEFT JOIN read_state r ON r.user_id = mb.user_id AND r.channel_id = c.id
+         CROSS JOIN messages m ON m.channel_id = c.id
          WHERE mb.user_id = ? AND m.author_id != mb.user_id AND m.id > COALESCE(r.last_read_id, 0) AND m.created_at >= mb.joined_at LIMIT 100)`,
       )
       .get(userId) as { n: number }).n;
     return Math.min(99, mentions + dms);
   };
 
-  /** message.private is what the alert says instead for people who turned off message text in alerts. */
-  const pushTo = (userId: number, full: Json) => {
+  /**
+   * message.private is what the alert says instead for people who turned off message text in alerts.
+   * `badge` puts the number on the app icon. Nothing is worked out for someone with no device to alert:
+   * this runs for everyone who's away, on every message.
+   */
+  const pushTo = (userId: number, full: Json, { badge = false } = {}) => {
+    const subs = db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').all(userId) as { endpoint: string; p256dh: string; auth: string }[];
+    if (!subs.length) return;
     const { private: instead, ...rest } = full;
+    if (badge) rest.badge = badgeCount(userId);
     // Without message text: no names or words, which Apple and Google would otherwise carry.
     const text = (db.prepare('SELECT alert_text FROM users WHERE id = ?').get(userId) as { alert_text: number } | undefined)?.alert_text !== 0;
     const message: Json = text ? rest : { ...rest, title: 'Peiskos', body: String(instead ?? 'New message') };
-    const subs = db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?').all(userId) as { endpoint: string; p256dh: string; auth: string }[];
     for (const sub of subs) {
       const app = {
         title: String(message.title ?? ''),
@@ -202,8 +211,7 @@ export function alerts(ctx: AlertsContext) {
         channelId: channel.id,
         messageId: message.id,
         silent: inQuietHours(id),
-        badge: badgeCount(id),
-      });
+      }, { badge: true });
     }
   };
 
