@@ -297,3 +297,105 @@ test('reading further up, new messages are counted on a button that goes down to
   assert.equal(await maya.page.evaluate(() => readingSpot().atBottom), true);
   noErrors(seats);
 });
+
+test('attached files, a reply and a voice recording wait in their room while you look at another', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya', 'Theo']);
+  const made = await call(server.base, `/api/servers/${hearth.id}/channels`, { token: hearth.people[0].token, body: { name: 'photos', kind: 'text' } });
+  const other = made.channels.find((c) => c.name === 'photos').id;
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await openApp(server.base, hearth.people[0]);
+  seats.push(maya);
+  const { page } = maya;
+  await openRoom(maya, hearth.id, 'general');
+  const general = await page.evaluate(() => state.channelId);
+  await call(server.base, `/api/channels/${general}/messages`, { token: hearth.people[1].token, body: { content: 'Got the list?' } });
+  await until(() => line(maya, 'Got the list?').count(), 'the message');
+  await page.evaluate(() => { addFiles([new File(['logs, tarp'], 'list.txt', { type: 'text/plain' })]); setReply(state.messages.at(-1)); });
+  await page.evaluate((id) => selectChannel(id), other);
+  assert.equal(await page.locator('#pending-files').isVisible(), false);
+  assert.equal(await page.locator('#reply-bar').isVisible(), false);
+  await openRoom(maya, hearth.id, 'general');
+  await sees(page.locator('#pending-files'), /list\.txt/);
+  await sees(page.locator('#reply-name'), 'Theo');
+  await page.locator('#send-btn').click();
+  await until(() => page.evaluate(() => state.messages.at(-1).attachments?.[0]?.name === 'list.txt' && !!state.messages.at(-1).replyTo), 'the file to send as a reply');
+
+  // The test browser's microphone records nothing, so the recording is given something to hold.
+  await page.evaluate(() => startRecording());
+  await sees(page.locator('#rec-time'), '0:01');
+  await page.evaluate((id) => { recording.chunks.push(new Blob(['x'.repeat(900)])); selectChannel(id); }, other);
+  await sees(maya.toast(), /Recording stopped\. It's in the message box in general, not sent yet\./);
+  await openRoom(maya, hearth.id, 'general');
+  await sees(page.locator('#pending-files'), /voice-message/);
+  noErrors(seats);
+});
+
+test('messages below where you scrolled stay new, and a new one leaves an open menu and selected text alone', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya', 'Theo']);
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await openApp(server.base, hearth.people[0]);
+  seats.push(maya);
+  const { page } = maya;
+  await openRoom(maya, hearth.id, 'general');
+  const room = await page.evaluate(() => state.channelId);
+  const say = (content) => call(server.base, `/api/channels/${room}/messages`, { token: hearth.people[1].token, body: { content } });
+  for (let i = 0; i < 20; i++) await say(`Line ${i}\nand more\nand more\nand more`);
+  await until(() => line(maya, 'Line 19').count(), 'the messages');
+  await until(() => page.evaluate(() => readingSpot().atBottom), 'the newest');
+
+  await page.evaluate(() => openMenu(messageEl(state.messages.at(-1).id), [{ label: 'Pin', run() {} }]));
+  await say('One more');
+  await until(() => line(maya, 'One more').count(), 'the new message');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(await page.locator('#pop-menu').count(), 1);
+  await page.evaluate(() => { messagesEl.scrollTop -= 200; });
+  await until(async () => (await page.locator('#pop-menu').count()) === 0, 'the menu to close on a scroll');
+
+  await page.evaluate(() => {
+    const text = messageEl(state.messages.at(-1).id).querySelector('.content');
+    getSelection().selectAllChildren(text);
+    renderMessages();
+  });
+  assert.equal(await page.evaluate(() => getSelection().toString().trim()), 'One more');
+
+  const unread = () => page.evaluate((id) => roomById(id).c.unread ?? 0, room);
+  await page.evaluate(() => scrollMessagesTo(Infinity));
+  await until(async () => (await unread()) === 0, 'everything read');
+  await page.evaluate(() => { messagesEl.scrollTop = 0; });
+  await say('Down here');
+  await sees(page.locator('#present-bar'), '1 new message');
+  await new Promise((done) => setTimeout(done, 600)); // longer than it takes to mark a room read
+  assert.equal(await unread(), 1);
+  await page.locator('#present-bar').click();
+  await until(async () => (await unread()) === 0, 'it to count as read');
+  noErrors(seats);
+});
+
+test('on a phone: Return starts a new line, and the browser\'s Back goes back inside Peiskos', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya']);
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await openApp(server.base, hearth.people[0], { phone: true });
+  seats.push(maya);
+  const { page } = maya;
+  await page.evaluate((id) => selectServer(id), hearth.id);
+  await page.locator('#channel-list li').first().tap();
+  await composer(maya).tap();
+  await page.keyboard.type('Logs');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Tarp');
+  assert.equal(await composer(maya).inputValue(), 'Logs\nTarp');
+  await page.locator('#send-btn').tap();
+  await until(() => page.evaluate(() => state.messages.at(-1)?.content === 'Logs\nTarp'), 'the message to send');
+
+  const back = () => page.evaluate(() => history.back());
+  await page.evaluate(() => openSearch());
+  await back();
+  await until(() => page.evaluate(() => $('#modal').classList.contains('hidden')), 'the search to close');
+  assert.equal(await page.evaluate(() => $('#app').dataset.view), 'chat');
+  await back();
+  await until(() => page.evaluate(() => $('#app').dataset.view === 'rooms'), 'the rooms');
+  noErrors(seats);
+});

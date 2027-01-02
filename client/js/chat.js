@@ -48,10 +48,15 @@ function readingSpot() {
   }
   return { ...readingAt };
 }
+// Where the list was last put by the app itself, so a new message moving it isn't taken for a
+// person scrolling away (which closes an open menu).
+let placedAt = -1;
+const scrolledByHand = () => Math.abs(messagesEl.scrollTop - placedAt) > 2;
 /** Scrolls the messages to `top`, or to the newest with Infinity; a hidden list gets there once it shows. */
 function scrollMessagesTo(top) {
   if (messagesLive()) {
     messagesEl.scrollTop = top === Infinity ? messagesEl.scrollHeight : top;
+    placedAt = messagesEl.scrollTop;
     readingSpot();
   } else {
     readingAt.atBottom = top === Infinity;
@@ -70,6 +75,7 @@ new ResizeObserver(() => {
   const shown = messagesEl.clientHeight > 0;
   if (shown && (!messagesShown || readingAt.atBottom)) {
     messagesEl.scrollTop = readingAt.atBottom && state.reachedEnd ? messagesEl.scrollHeight : readingAt.scrollTop;
+    placedAt = messagesEl.scrollTop;
   }
   messagesShown = shown;
 }).observe(messagesEl);
@@ -79,7 +85,43 @@ function sameMessages(a, b) {
   return a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 }
 
+/** Notes what's selected in the messages by message and place in its text, and returns what selects it again after a redraw. */
+function keepSelection() {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !messagesEl.contains(sel.anchorNode) || !messagesEl.contains(sel.focusNode)) return null;
+  const spot = (node, offset) => {
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    const text = el.closest('.line .content');
+    const line = text?.closest('.line[data-id]');
+    if (!line) return null;
+    const before = document.createRange();
+    before.selectNodeContents(text);
+    before.setEnd(node, offset);
+    return { id: line.dataset.id, at: before.toString().length };
+  };
+  const from = spot(sel.anchorNode, sel.anchorOffset);
+  const to = spot(sel.focusNode, sel.focusOffset);
+  if (!from || !to) return null;
+  const find = ({ id, at }) => {
+    const text = messagesEl.querySelector(`.line[data-id="${id}"] .content`);
+    if (!text) return null;
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    let last = null;
+    while (walker.nextNode()) {
+      last = walker.currentNode;
+      if (at <= last.length) return [last, at];
+      at -= last.length;
+    }
+    return last && [last, last.length];
+  };
+  return () => {
+    const a = find(from), b = find(to);
+    if (a && b) sel.setBaseAndExtent(...a, ...b);
+  };
+}
+
 function renderMessages({ stick = false } = {}) {
+  const selectAgain = keepSelection();
   const { atBottom: nearBottom, scrollTop } = readingSpot();
   const frag = document.createDocumentFragment();
   const start = historyStart();
@@ -92,6 +134,7 @@ function renderMessages({ stick = false } = {}) {
   }
   messagesEl.replaceChildren(frag);
   tailBody = body;
+  selectAgain?.();
   reopenEdit();
   if (stick || (nearBottom && state.reachedEnd)) scrollMessagesTo(Infinity);
   else scrollMessagesTo(scrollTop);
@@ -383,8 +426,9 @@ function startEdit(m, contentEl, value = emojiToNames(m.content), focus = true) 
   ta.rows = 1;
   ta.addEventListener('input', fit);
   const hint = document.createElement('div');
-  hint.className = 'small muted';
-  hint.textContent = 'Enter to save · Esc to cancel';
+  hint.className = 'edit-hint small muted';
+  if (returnIsNewLine()) hint.append(editButton('Save', () => save()), editButton('Cancel', () => done(), 'secondary'));
+  else hint.textContent = 'Enter to save · Esc to cancel';
   contentEl.replaceWith(ta);
   ta.after(hint);
   fit();
@@ -393,25 +437,28 @@ function startEdit(m, contentEl, value = emojiToNames(m.content), focus = true) 
     editing = null;
     renderMessages();
   };
-  ta.onkeydown = async (e) => {
-    if (e.key === 'Escape') return done();
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      const content = namesToEmoji(ta.value.trim());
-      if (!content && !m.attachments?.length && !m.sticker) return confirmDelete(m);
-      // The new text shows at once; if the server turns it down, the old text comes back.
-      const before = { content: m.content, editedAt: m.editedAt };
-      if (content !== m.content) {
-        Object.assign(m, { content, editedAt: m.editedAt ?? Date.now() });
-        api(`/api/messages/${m.id}`, { method: 'PATCH', body: { content } }).catch((err) => {
-          Object.assign(m, before);
-          refreshLine(m.id);
-          alertError(err);
-        });
-      }
-      done();
+  const save = () => {
+    const content = namesToEmoji(ta.value.trim());
+    if (!content && !m.attachments?.length && !m.sticker) return confirmDelete(m);
+    // The new text shows at once; if the server turns it down, the old text comes back.
+    const before = { content: m.content, editedAt: m.editedAt };
+    if (content !== m.content) {
+      Object.assign(m, { content, editedAt: m.editedAt ?? Date.now() });
+      api(`/api/messages/${m.id}`, { method: 'PATCH', body: { content } }).catch((err) => {
+        Object.assign(m, before);
+        refreshLine(m.id);
+        alertError(err);
+      });
     }
+    done();
   };
+  ta.onkeydown = (e) => {
+    if (e.key === 'Escape') return done();
+    if (returnSends(e)) { e.preventDefault(); save(); }
+  };
+}
+function editButton(text, onclick, kind = '') {
+  return Object.assign(document.createElement('button'), { type: 'button', className: `btn tiny-btn ${kind}`.trim(), textContent: text, onclick });
 }
 
 // Your own messages go at once, with a few seconds to undo; anyone else's still asks first.
@@ -508,6 +555,11 @@ messagesEl.addEventListener('scroll', async () => {
 // ---------------------------------------------------------------- composer & typing
 
 const input = $('#composer-input');
+// A phone's keyboard has no Shift+Enter, so its Return starts a new line and the button sends.
+// By the screen's short side, so a phone turned sideways still counts and a tablet doesn't.
+const returnIsNewLine = () => matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) <= 500;
+/** Whether this key press sends (or saves) what's typed. Ctrl or Cmd with Enter always does. */
+const returnSends = (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.ctrlKey || e.metaKey || !returnIsNewLine());
 let lastTypingSent = 0;
 
 async function sendComposer() {
@@ -533,6 +585,9 @@ async function sendComposer() {
       state.pending = unsentFiles.concat(state.pending);
       renderPending();
       if (replyTo && !state.replyTo) setReply(replyTo);
+    } else {
+      addToTray(channelId, unsentFiles, replyTo);
+      if (content && !store.get(draftKey(channelId))) { store.set(draftKey(channelId), emojiToNames(content)); syncDraftSoon(channelId); }
     }
     alertError(err);
   };
@@ -544,7 +599,7 @@ async function sendComposer() {
     // Turned down by the server after it went out: the files are already uploaded, so they come back as they are.
     await sendMessage(channelId, { content, attachmentIds, spoilerIds, descriptions, replyTo: replyTo?.id }, (err) => putBack(err));
     // Their previews are let go once the message is surely sent (or was put back and is still in use).
-    setTimeout(() => files.forEach((p) => p.previewUrl && !state.pending.includes(p) && URL.revokeObjectURL(p.previewUrl)), 30000);
+    setTimeout(() => files.forEach((p) => p.previewUrl && !isAttached(p) && URL.revokeObjectURL(p.previewUrl)), 30000);
   } catch (err) {
     putBack(err);
   }
@@ -668,7 +723,7 @@ input.addEventListener('keydown', (e) => {
   if (mentionKey(e)) return;
   if (e.key === 'Escape' && state.replyTo) {
     setReply(null);
-  } else if (e.key === 'Enter' && !e.shiftKey) {
+  } else if (returnSends(e)) {
     e.preventDefault();
     sendComposer();
   } else if (e.key === 'ArrowUp' && !input.value) {
@@ -759,7 +814,10 @@ function modal(html, kind = '') {
   const field = [...scope.querySelectorAll('input, select, textarea')].find((el) => el.type !== 'file' && !el.disabled && el.getClientRects().length);
   const card = $('#modal-card').getBoundingClientRect();
   const at = field?.getBoundingClientRect();
-  const inView = at && at.top >= card.top && at.bottom <= card.bottom;
+  // On a phone, a box that's already filled in (a room's name in its settings) isn't what you came to
+  // type in, and the keyboard would cover half the dialog.
+  const filledIn = isPhone() && field?.matches('input, textarea') && field.value;
+  const inView = at && !filledIn && at.top >= card.top && at.bottom <= card.bottom;
   (inView ? field : $('#modal-card .modal-x'))?.focus({ preventScroll: true });
 }
 let modalOpener = null;
@@ -802,14 +860,17 @@ function settingsFrameHtml() {
   return `<h2 class="frame-title">${escapeHtml(settingsFrame.title)}</h2><nav class="tabs" role="tablist" aria-label="${escapeHtml(settingsFrame.title)}">${rows.join('')}</nav>`;
 }
 function wireSettingsFrame() {
-  for (const b of $('#modal-card').querySelectorAll('[data-section]')) b.onclick = () => showSettingsSection(b.dataset.section);
+  for (const b of $('#modal-card').querySelectorAll('[data-section]')) {
+    const item = settingsFrame.items.find((i) => i.id === b.dataset.section);
+    b.onclick = async () => { if (item.action || await mayDiscard()) showSettingsSection(item.id); };
+  }
   // On phones a section has a way back to the list.
   if (settingsFrame.active && isPhone()) {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'link-btn settings-back';
     back.textContent = `‹ ${settingsFrame.title}`;
-    back.onclick = showSettingsList;
+    back.onclick = async () => { if (await mayDiscard()) showSettingsList(); };
     $('#modal-card .settings-pane').prepend(back);
   }
 }
@@ -955,9 +1016,10 @@ $('#modal-card').addEventListener('beforeinput', (e) => {
 // A settings page stays open once it's saved.
 $('#modal-card').addEventListener('submit', () => { if (settingsFrame) typedIn.clear(); });
 const unsavedText = () => [...typedIn].some(([el, was]) => el.isConnected && el.value !== was);
+const mayDiscard = async () => !unsavedText() || ask({ title: 'Discard what you typed?', ok: 'Discard', cancel: 'Keep writing', danger: true });
 /** Closes the dialog, asking first if that would lose something typed. Says whether it closed. */
 async function leaveModal() {
-  if (unsavedText() && !(await ask({ title: 'Discard what you typed?', ok: 'Discard', cancel: 'Keep writing', danger: true }))) return false;
+  if (!(await mayDiscard())) return false;
   closeModal();
   return true;
 }

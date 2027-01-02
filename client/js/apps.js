@@ -561,19 +561,73 @@ function setPhoneBadge(count) {
   })().catch(() => {});
 }
 
-// Back closes whatever is open, then goes from a room back to the list, then puts Peiskos away
-// (still running, so a call carries on).
+/** What Back does: closes whatever is on top, or goes from a room to the list. Null when there's nothing to go back from. */
+function backStep() {
+  const shown = (sel) => !$(sel).classList.contains('hidden');
+  if (shown('#ask')) return () => answerAsk?.(null);
+  if ($('#pop-menu')) return closeMenu;
+  if ($('#volume-pop')) return closeVolume;
+  if (shown('#modal')) return leaveModal;
+  const full = [...tiles.values()].find((t) => t.el.classList.contains('app-full'));
+  if (full) return () => toggleFullscreen(full);
+  if (shown('#me-menu')) return closeMeMenu;
+  if (shown('#stage')) return closeStage;
+  if (memberPane.classList.contains('open')) return () => memberPane.classList.remove('open');
+  if (isPhone() && $('#app').dataset.view === 'chat') return () => showView('rooms');
+  return null;
+}
+// On Android, with nothing left to go back from, Peiskos is put away (still running, so a call carries on).
 if (phonePlatform === 'android') {
   window.Capacitor.addListener('App', 'backButton', () => {
-    if (!$('#ask').classList.contains('hidden')) return answerAsk?.(null);
-    if (!$('#modal').classList.contains('hidden')) return leaveModal();
-    const full = [...tiles.values()].find((t) => t.el.classList.contains('app-full'));
-    if (full) return toggleFullscreen(full);
-    if (!$('#me-menu').classList.contains('hidden')) return closeMeMenu();
-    if (!$('#stage').classList.contains('hidden')) return closeStage();
-    if (memberPane.classList.contains('open')) return memberPane.classList.remove('open');
-    if (isPhone() && $('#app').dataset.view === 'chat') return showView('rooms');
-    native('App', 'minimizeApp').catch(() => {});
+    const step = backStep();
+    if (step) step();
+    else native('App', 'minimizeApp').catch(() => {});
+  });
+}
+// In a browser, Back would leave the page, and the call with it. A few extra steps in the browser's
+// history give it something to go back through first. They're added on a press, because browsers
+// skip steps a page adds by itself.
+if (!isApp) {
+  const STEPS = 5; // enough for a dialog over the fire over a room, and the warning below
+  const stepNow = () => history.state?.backStep ?? 0;
+  let at = stepNow();
+  let leaving = false;
+  const addSteps = () => {
+    if (!state.me || leaving) return;
+    if (!history.state) history.replaceState({ backStep: 0 }, '');
+    for (let n = stepNow() + 1; n <= STEPS; n++) history.pushState({ backStep: n }, '');
+    at = STEPS;
+  };
+  const leave = () => {
+    leaving = true;
+    setTimeout(() => { leaving = false; }, 1000); // still here: there was no page before this one
+    if (at > 0) history.go(-at);
+    else history.back();
+  };
+  document.addEventListener('click', addSteps, true);
+  document.addEventListener('keydown', addSteps, true);
+  let warnedAt = -Infinity;
+  window.addEventListener('popstate', (e) => {
+    if (!Number.isInteger(e.state?.backStep)) return; // a link within the page
+    const back = e.state.backStep < at;
+    at = e.state.backStep;
+    if (leaving) return at === 0 ? history.back() : undefined;
+    if (!back) return;
+    // The browser's own swipe back can come with ours, which has just shown the rooms.
+    if (performance.now() - swipedBackAt < 700) return;
+    const step = state.me && backStep();
+    if (step) return step();
+    if (state.voice && performance.now() - warnedAt > 5000) {
+      warnedAt = performance.now();
+      return toast('Press Back again to leave Peiskos and the fire.');
+    }
+    leave();
+  });
+  // Closing or reloading the page in the middle of something: the browser asks first.
+  window.addEventListener('beforeunload', (e) => {
+    if (!state.voice && !recording && !state.pending.length) return;
+    e.preventDefault();
+    e.returnValue = true;
   });
 }
 // Invite links tapped elsewhere on the phone (once the server vouches for the app, see
@@ -746,6 +800,7 @@ function openAppPushAlert() {
 // to the rooms, and left or right along a room's header for the next or previous room.
 
 let swipe = null;
+let swipedBackAt = -Infinity; // when a swipe last went back to the rooms
 let peekEnd = 0;
 const scrolledSideways = (el) => {
   for (; el && el !== document.body; el = el.parentElement) if (el.scrollLeft > 0) return true;
@@ -825,6 +880,7 @@ document.addEventListener('touchend', () => {
       // Finish the slide, then show the rooms. They're already in place, so they don't slide in again
       // (`swiped` stays until you leave the rooms: taking it off sooner would start the slide-in late).
       chat.style.transform = 'translateX(100%)';
+      swipedBackAt = performance.now();
       peekEnd = setTimeout(() => {
         app.classList.add('swiped');
         showView('rooms');

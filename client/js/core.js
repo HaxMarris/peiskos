@@ -613,6 +613,9 @@ async function logout(callServer = true) {
   state.channelId = null;
   state.messages = [];
   setReply(null);
+  cancelRecording();
+  dropTrays();
+  lastSearch = null;
   $('#messages').replaceChildren();
   showAuth();
 }

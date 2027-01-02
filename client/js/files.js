@@ -466,6 +466,50 @@ const UPLOAD_LABELS = {
   uploaded: (p) => formatSize(p.file.size),
 };
 
+// Files attached and the message being answered stay with their room, like a draft, until you come
+// back. Uploads carry on meanwhile: each file already goes to the room it was added in.
+const trays = new Map(); // room -> { files, replyTo }
+function keepTray() {
+  const id = state.channelId;
+  finishRecording(false, { keep: true });
+  if (id && (state.pending.length || state.replyTo)) trays.set(id, { files: state.pending, replyTo: state.replyTo });
+  state.pending = [];
+  renderPending();
+  setReply(null);
+}
+function takeTray(id) {
+  const tray = trays.get(id);
+  if (!tray) return;
+  trays.delete(id);
+  state.pending = tray.files;
+  renderPending();
+  setReply(tray.replyTo, { focus: false });
+}
+/** Files (and a reply) for a room's message box, whether or not that room is open. */
+function addToTray(id, files, replyTo = null) {
+  if (id === state.channelId) {
+    state.pending.push(...files);
+    return renderPending();
+  }
+  const tray = trays.get(id) ?? { files: [], replyTo: null };
+  trays.set(id, { files: [...files, ...tray.files], replyTo: tray.replyTo ?? replyTo });
+}
+const isAttached = (p) => state.pending.includes(p) || [...trays.values()].some((t) => t.files.includes(p));
+/** Logging out: nothing attached carries over to the next account. */
+function dropTrays() {
+  for (const p of [...state.pending, ...[...trays.values()].flatMap((t) => t.files)]) dropFile(p);
+  trays.clear();
+  state.pending = [];
+  renderPending();
+}
+function dropFile(p) {
+  p.cancelled = true;
+  p.upload.to('cancelled');
+  p.xhr?.abort();
+  p.cancelShrink?.();
+  if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+}
+
 function renderPending() {
   const tray = $('#pending-files');
   tray.classList.toggle('hidden', !state.pending.length);
@@ -535,11 +579,7 @@ function renderPending() {
     x.title = 'Remove';
     x.textContent = '×';
     x.onclick = () => {
-      p.cancelled = true;
-      p.upload.to('cancelled');
-      p.xhr?.abort();
-      p.cancelShrink?.();
-      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+      dropFile(p);
       state.pending = state.pending.filter((q) => q !== p);
       renderPending();
     };

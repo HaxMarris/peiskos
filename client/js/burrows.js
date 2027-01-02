@@ -565,14 +565,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   if (changing) keepRoomView();
   if (changing) {
     saveDraft();
-    // Files upload into a specific room, so switching rooms drops any not yet sent.
-    if (state.pending.length) {
-      state.pending.forEach((p) => { p.cancelled = true; p.upload.to('cancelled'); p.xhr?.abort(); p.cancelShrink?.(); if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); });
-      state.pending = [];
-      renderPending();
-    }
-    setReply(null);
-    cancelRecording();
+    keepTray();
     state.holdUnread = null;
   }
   state.channelId = id;
@@ -591,7 +584,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   renderMembers();
   $('#composer-input').disabled = !ch;
   $('#send-btn').disabled = !ch;
-  if (changing) loadDraft();
+  if (changing) { loadDraft(); takeTray(id); }
   renderScheduledNote();
   renderCapsuleNote();
   // Back into the room that's already showing (on phones, after the room list): keep what's drawn

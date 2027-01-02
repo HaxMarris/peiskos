@@ -151,13 +151,15 @@ function renderChatHeader() {
 let readTimer = 0;
 function markReadSoon() {
   clearTimeout(readTimer);
-  readTimer = setTimeout(markReadNow, 300);
+  readTimer = setTimeout(() => markReadNow(), 300);
 }
-function markReadNow() {
+/** Unless `anyway`, messages below where you've scrolled to stay new until you get to them. */
+function markReadNow(anyway = false) {
   const id = state.channelId;
   const where = roomById(id);
   const newest = state.messages.at(-1);
   if (!where || !newest || !state.reachedEnd || document.hidden || state.holdUnread === id || state.stageOpen) return;
+  if (!anyway && !readingSpot().atBottom) return;
   if (isPhone() && $('#app').dataset.view !== 'chat') return;
   const c = where.c;
   if (newest.id <= (c.lastReadId ?? 0) && !c.unread) return;
@@ -167,6 +169,7 @@ function markReadNow() {
   api(`/api/channels/${id}/read`, { method: 'POST', body: { lastReadId: newest.id } }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) markReadSoon(); });
+messagesEl.addEventListener('scroll', () => { if (roomById(state.channelId)?.c.unread && readingSpot().atBottom) markReadSoon(); }, { passive: true });
 
 // "Mark unread": this message and everything after it count as new again, until you leave the room.
 async function markUnreadFrom(m) {
@@ -209,7 +212,7 @@ $('#unread-clear').onclick = () => {
   state.holdUnread = null;
   renderMessages();
   updateUnreadBar();
-  if (state.reachedEnd) markReadNow();
+  if (state.reachedEnd) markReadNow(true);
   else {
     const where = roomById(state.channelId);
     api(`/api/channels/${state.channelId}/read`, { method: 'POST', body: { lastReadId: Number.MAX_SAFE_INTEGER } })
@@ -469,7 +472,7 @@ function closeMenu() {
   document.removeEventListener('mousedown', outsideMenu);
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-messagesEl.addEventListener('scroll', closeMenu);
+messagesEl.addEventListener('scroll', () => { if (scrolledByHand()) closeMenu(); });
 
 /** Returns the notice, so what put it up can take it down once it's no longer true. */
 function toast(text, { action, onAction, timeout = 5000, kind = '' } = {}) {

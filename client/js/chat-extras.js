@@ -471,7 +471,7 @@ function openPlanCreator() {
     if (box.children.length >= 12) return;
     const row = document.createElement('div');
     row.className = 'poll-edit-row';
-    row.innerHTML = `<input type="datetime-local" aria-label="Time ${box.children.length + 1}" min="${localInputValue(Date.now())}" /><button type="button" class="icon-btn" title="Remove">×</button>`;
+    row.innerHTML = `<input type="datetime-local" aria-label="Time ${box.children.length + 1}" min="${localInputValue(Date.now())}" /><button type="button" class="icon-btn" title="Remove" aria-label="Remove this time">×</button>`;
     row.querySelector('input').value = localInputValue(t);
     row.querySelector('button').onclick = () => { if (box.children.length > 2) row.remove(); $('#plan-add').disabled = false; };
     box.append(row);
@@ -745,7 +745,8 @@ async function startRecording() {
   $('#send-btn').title = 'Send voice message';
 }
 
-function finishRecording(send) {
+/** Sends it, throws it away, or (`keep`, when you go to another room) leaves it attached in the room it was for. */
+function finishRecording(send, { keep = false } = {}) {
   const r = recording;
   if (!r) return;
   recording = null;
@@ -756,11 +757,21 @@ function finishRecording(send) {
   const seconds = (Date.now() - r.started) / 1000;
   r.rec.onstop = () => {
     r.stream.getTracks().forEach((t) => t.stop());
-    if (send && seconds >= 0.8) sendVoice(r, seconds);
+    if (seconds < 0.8) return;
+    if (send) sendVoice(r, seconds);
+    else if (keep) keepVoice(r, seconds);
   };
   r.rec.stop();
 }
 function cancelRecording() { finishRecording(false); }
+function keepVoice(r, seconds) {
+  const where = roomById(r.channelId);
+  if (!where) return;
+  const p = { file: recordingFile(r, 'voice-message'), voiceSeconds: Math.round(seconds * 10) / 10, previewUrl: null, progress: 0, error: null, upload: phaseMachine('upload', 'preparing', { track: false }) };
+  addToTray(r.channelId, [p]);
+  queuePhoto(p, r.channelId, uploadLimit(r.channelId));
+  toast(`Recording stopped. It's in the message box in ${isDm(where.s) ? dmTitle(where.s) : where.c.name}, not sent yet.`);
+}
 
 async function sendVoice(r, seconds) {
   const file = recordingFile(r, 'voice-message');
@@ -845,6 +856,9 @@ function textPreview(a, url) {
 
 // ---------------------------------------------------------------- search
 
+// Jumping to a result closes the search; opening it again picks up where you were.
+let lastSearch = null;
+const SEARCH_BOXES = ['#search-q', '#search-in', '#search-room', '#search-from', '#search-has', '#search-when', '#search-after', '#search-before'];
 function openSearch() {
   const here = state.servers.get(state.serverId);
   modal(`<h2>Search</h2>
@@ -916,7 +930,10 @@ function openSearch() {
       if (mine !== seq || !list.isConnected) return;
       const words = q.match(/[\p{L}\p{N}_]+/gu) ?? [];
       const cards = results.map(({ message, place }) => {
-        const card = messageCard(message, place, { onOpen: () => jumpTo(message.channelId, message.id) });
+        const card = messageCard(message, place, { onOpen: () => {
+          lastSearch = Object.fromEntries(SEARCH_BOXES.map((sel) => [sel, $(sel).value]));
+          jumpTo(message.channelId, message.id);
+        } });
         markWords(card.querySelector('.content'), words);
         return card;
       });
@@ -941,7 +958,19 @@ function openSearch() {
     run();
   };
   $('#search-more').onclick = () => run(true);
+  const again = lastSearch;
+  lastSearch = null;
+  if (again) {
+    for (const sel of SEARCH_BOXES) {
+      // A hearth that isn't open any more has no choice here, so that one stays as it is.
+      if (!$(sel).options || [...$(sel).options].some((o) => o.value === again[sel])) $(sel).value = again[sel];
+      if (sel === '#search-in') fillFilters();
+    }
+    $('#search-dates').classList.toggle('hidden', $('#search-when').value !== 'pick');
+    run();
+  }
   $('#search-q').focus();
+  $('#search-q').select();
 }
 
 /** Highlights where the searched words start, in a message's text. */
