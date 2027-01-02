@@ -69,16 +69,16 @@
     <div id="canvasHolder">
       <canvas id="gameCanvas" width="650" height="550"></canvas>
       <div id="overlay" class="hidden"></div>
-      <div id="touchControls">
-        <div class="dpad">
-          <div></div><button data-dir="up">▲</button><div></div>
-          <button data-dir="left">◀</button><div></div><button data-dir="right">▶</button>
-          <div></div><button data-dir="down">▼</button><div></div>
-        </div>
-        <div class="action-btns">
-          <button id="kickBtn">🦵</button>
-          <button id="bombBtn">🍉</button>
-        </div>
+    </div>
+    <div id="touchControls">
+      <div class="dpad">
+        <div></div><button data-dir="up" aria-label="Up">▲</button><div></div>
+        <button data-dir="left" aria-label="Left">◀</button><div></div><button data-dir="right" aria-label="Right">▶</button>
+        <div></div><button data-dir="down" aria-label="Down">▼</button><div></div>
+      </div>
+      <div class="action-btns">
+        <button id="kickBtn" aria-label="Kick">🦵</button>
+        <button id="bombBtn" aria-label="Drop a melon">🍉</button>
       </div>
     </div>
     <div id="mobileHint">D-pad to move · 🍉 drop melon · 🦵 kick (needs kick power-up)</div>

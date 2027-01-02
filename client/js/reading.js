@@ -255,13 +255,32 @@ async function jumpTo(channelId, messageId) {
 }
 
 // After jumping back in time, newer messages load as you scroll down, and the bar takes you back to the present.
+// Scrolled up with the newest loaded, it says how many came in below, or just offers the way down.
+let arrivedBelow = 0;
 function renderPresentBar() {
-  $('#present-bar').classList.toggle('hidden', state.reachedEnd || !state.channelId);
+  const bar = $('#present-bar');
+  const { atBottom } = readingSpot();
+  if (atBottom || !state.reachedEnd) arrivedBelow = 0;
+  const below = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+  const show = !!state.channelId && (!state.reachedEnd || (!atBottom && messagesLive() && (arrivedBelow > 0 || below > messagesEl.clientHeight)));
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  const html = !state.reachedEnd ? `You're looking at older messages <b>Jump to present</b>`
+    : arrivedBelow ? `<b>${arrivedBelow === 1 ? '1 new message' : `${arrivedBelow} new messages`}</b>` : '<b>Jump to newest</b>';
+  bar.classList.toggle('fresh', state.reachedEnd && arrivedBelow > 0);
+  if (bar.dataset.html !== html) bar.innerHTML = bar.dataset.html = html;
 }
 function loadPresent() {
   if (state.channelId) selectChannel(state.channelId, { present: true });
 }
-$('#present-bar').onclick = loadPresent;
+$('#present-bar').onclick = () => {
+  if (!state.reachedEnd) return loadPresent();
+  scrollMessagesTo(Infinity);
+  renderPresentBar();
+  // The button goes away, so the keyboard carries on in the messages.
+  messagesEl.focus({ preventScroll: true });
+};
+messagesEl.addEventListener('scroll', renderPresentBar, { passive: true });
 
 async function loadNewer() {
   if (state.reachedEnd || state.loadingNewer || !state.messages.length) return;

@@ -224,3 +224,76 @@ test('Fireside Angler opens at the fire, with its waters and fish from fish-data
   await sees(game.locator('body'), 'Millpond', 20000);
   noErrors(seats);
 });
+
+test('a half-written form asks before it closes, and a half-made edit waits while you look at another room', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya']);
+  const made = await call(server.base, `/api/servers/${hearth.id}/channels`, { token: hearth.people[0].token, body: { name: 'photos', kind: 'text' } });
+  const other = made.channels.find((c) => c.name === 'photos').id;
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await openApp(server.base, hearth.people[0]);
+  seats.push(maya);
+  const { page } = maya;
+  await openRoom(maya, hearth.id, 'general');
+  const modalOpen = () => page.evaluate(() => !$('#modal').classList.contains('hidden'));
+
+  await page.evaluate(() => openPollCreator());
+  await page.locator('#poll-q').click();
+  await page.keyboard.type('Friday or Saturday?');
+  // Selecting the text and letting go outside the dialog isn't a click outside it.
+  const box = await page.locator('#poll-q').boundingBox();
+  await page.mouse.move(box.x + 120, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(20, box.y, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await page.locator('#ask').isVisible(), false);
+  // A real click outside asks, and keeps the text.
+  await page.mouse.click(20, box.y);
+  await sees(page.locator('#ask-title'), 'Discard what you typed?');
+  await page.locator('#ask-no').click();
+  assert.equal(await page.locator('#poll-q').inputValue(), 'Friday or Saturday?');
+  await page.keyboard.press('Escape');
+  await page.locator('#ask-yes').click();
+  await until(async () => !(await modalOpen()), 'the form to close');
+  // With nothing typed it just closes.
+  await page.evaluate(() => openPollCreator());
+  await page.mouse.click(20, box.y);
+  await until(async () => !(await modalOpen()), 'the empty form to close');
+
+  await composer(maya).fill('Bring wood');
+  await composer(maya).press('Enter');
+  await until(() => line(maya, 'Bring wood').getAttribute('data-id').then((id) => Number(id) > 0), 'the message to send');
+  await page.evaluate(() => { const m = state.messages.at(-1); startEdit(m, messageEl(m.id).querySelector('.content')); });
+  await page.keyboard.type(' and snacks');
+  await page.evaluate((id) => selectChannel(id), other);
+  await until(() => page.locator('textarea.edit').count().then((n) => n === 0), 'the other room');
+  await openRoom(maya, hearth.id, 'general');
+  await until(() => page.locator('textarea.edit').count(), 'the edit to come back');
+  assert.equal(await page.locator('textarea.edit').inputValue(), 'Bring wood and snacks');
+  noErrors(seats);
+});
+
+test('reading further up, new messages are counted on a button that goes down to them', async (t) => {
+  const hearth = await makeHearth(server.base, ['Maya', 'Theo']);
+  const seats = [];
+  closeWhenDone(t, seats);
+  const maya = await openApp(server.base, hearth.people[0]);
+  seats.push(maya);
+  await openRoom(maya, hearth.id, 'general');
+  const room = await maya.page.evaluate(() => state.channelId);
+  const say = (content) => call(server.base, `/api/channels/${room}/messages`, { token: hearth.people[1].token, body: { content } });
+  for (let i = 0; i < 20; i++) await say(`Line ${i}\nand more\nand more\nand more`);
+  await until(() => line(maya, 'Line 19').count(), 'the messages');
+  const bar = maya.page.locator('#present-bar');
+  assert.equal(await bar.isVisible(), false);
+  await maya.page.evaluate(() => { messagesEl.scrollTop = 0; });
+  await until(() => bar.isVisible(), 'the button');
+  await say('Still there?');
+  await sees(bar, '1 new message');
+  await say('Hello?');
+  await sees(bar, '2 new messages');
+  await bar.click();
+  await until(async () => !(await bar.isVisible()), 'the button to go');
+  assert.equal(await maya.page.evaluate(() => readingSpot().atBottom), true);
+  noErrors(seats);
+});

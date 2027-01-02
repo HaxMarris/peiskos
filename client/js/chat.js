@@ -280,7 +280,9 @@ function appendMessage(m, { stick = false } = {}) {
   const line = messagesEl.querySelector(`.line[data-id="${m.id}"]`);
   // Your own were already showing (faded) while sending, so they just settle in place.
   if (m.authorId !== state.me.id) (tailBody !== groupBefore ? line?.closest('.group') ?? line : line)?.classList.add('arrive');
-  if (stick || nearBottom) scrollMessagesTo(Infinity);
+  if (stick || nearBottom) return scrollMessagesTo(Infinity);
+  if (!isBlocked(m.authorId)) arrivedBelow++;
+  renderPresentBar();
 }
 
 // Redraws one message after an edit or a reaction.
@@ -289,10 +291,15 @@ function reopenEdit() {
   if (!editing) return;
   const m = state.messages.find((x) => x.id === editing.id);
   const line = m && messagesEl.querySelector(`.line[data-id="${m.id}"]`);
-  if (!line) return void (editing = null); // another room, or the message is gone
+  if (!line) {
+    // Another room is showing, or this one is still loading: it's kept if you'd changed it.
+    if (editing.ta.value === editing.was || (state.channelId === editing.room && state.messages.length && !editing.away)) editing = null;
+    else editing.away = true;
+    return;
+  }
   if (line.contains(editing.ta)) return;
   const { ta } = editing;
-  const focused = document.activeElement === ta || !document.activeElement || document.activeElement === document.body;
+  const focused = !editing.away && (document.activeElement === ta || !document.activeElement || document.activeElement === document.body);
   startEdit(m, line.querySelector('.content'), ta.value, focused);
   if (focused) editing.ta.setSelectionRange(ta.selectionStart, ta.selectionEnd);
 }
@@ -363,13 +370,14 @@ function renderLine(m) {
 
 // The message being edited, kept outside the page so redrawing the list (someone reacted, a room
 // changed) puts the edit box back with what you'd typed instead of throwing it away.
-let editing = null; // { id, ta }
+// A changed one also waits while you look at another room.
+let editing = null; // { id, ta, was, room, away }
 
 function startEdit(m, contentEl, value = emojiToNames(m.content), focus = true) {
   const ta = document.createElement('textarea');
   ta.className = 'edit';
   ta.value = value;
-  editing = { id: m.id, ta };
+  editing = { id: m.id, ta, was: emojiToNames(m.content), room: state.channelId };
   // Grows with what's in it (a long message wraps onto many lines), up to half the window.
   const fit = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight + 4, Math.max(120, innerHeight * 0.5))}px`; };
   ta.rows = 1;
@@ -922,6 +930,7 @@ function fadeOut(el, kind = 'layer') {
 function closeModal() {
   const wasOpen = !$('#modal').classList.contains('hidden');
   settingsFrame = null;
+  typedIn.clear();
   // A sheet swiped away has already slid off, so it doesn't fade out a second time.
   if (!$('#modal').classList.contains('sheet-closing')) fadeOut($('#modal'));
   $('#modal').classList.add('hidden');
@@ -933,8 +942,30 @@ function closeModal() {
   modalOpener = null;
   if (wasOpen && opener?.isConnected && opener !== document.body && opener.getClientRects().length && !opener.closest('#modal')) opener.focus({ preventScroll: true });
 }
-$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-onDocs('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+// What you've typed in the open dialog's form: each box, and what it held before. Clicking outside,
+// pulling a sheet down and Escape are easy to do by accident, so with something typed they ask first.
+// Cancel, × and the form's own button close it as they are.
+const typedIn = new Map();
+$('#modal-card').addEventListener('beforeinput', (e) => {
+  const el = e.target;
+  if (!el.matches('textarea, input:not([type="search"])') || !el.form?.querySelector('[type="submit"]') || typedIn.has(el)) return;
+  typedIn.set(el, el.value);
+});
+// A settings page stays open once it's saved.
+$('#modal-card').addEventListener('submit', () => { if (settingsFrame) typedIn.clear(); });
+const unsavedText = () => [...typedIn].some(([el, was]) => el.isConnected && el.value !== was);
+/** Closes the dialog, asking first if that would lose something typed. Says whether it closed. */
+async function leaveModal() {
+  if (unsavedText() && !(await ask({ title: 'Discard what you typed?', ok: 'Discard', cancel: 'Keep writing', danger: true }))) return false;
+  closeModal();
+  return true;
+}
+// Dragging out of a box to select its text ends with a click out here; only a press that started here counts.
+let pressedOutside = false;
+$('#modal').addEventListener('pointerdown', (e) => { pressedOutside = e.target.id === 'modal'; });
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && pressedOutside) leaveModal(); });
+onDocs('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) leaveModal(); });
 
 // ---- questions: Peiskos's own yes/no and fill-in dialogs, in a layer above any open modal, so
 // confirming something on the admin page doesn't close it. Each resolves once, however it's answered.

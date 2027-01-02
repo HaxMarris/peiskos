@@ -584,6 +584,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .sheet-reacts { display: flex; justify-content: space-between; gap: 6px; }
 .sheet-react { flex: 1; aspect-ratio: 1; max-width: 52px; border: 0; border-radius: 50%; background: var(--surface-2); font-size: 24px; display: grid; place-items: center; color: var(--text); }
 .sheet-react svg { width: 22px; height: 22px; }
+/* Which message it's about, on the close button's line, so the button covers none of the reactions. */
+.msg-sheet h2.sheet-of { margin: 0; padding-right: 48px; font: 700 14px/20px var(--font-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-list { display: flex; flex-direction: column; background: var(--surface-2); border-radius: var(--radius-lg); overflow: hidden; }
 .sheet-item { border: 0; background: none; text-align: left; padding: 14px 16px; font: inherit; font-size: 16px; color: var(--text); }
 .sheet-item + .sheet-item { border-top: 1px solid var(--line); }
@@ -751,7 +753,21 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .att-file-name { font-weight: 700; color: var(--accent-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat { position: relative; }
 .chat.dropping::after { content: "Drop to attach"; position: absolute; inset: 12px; display: grid; place-items: center; border: 2.5px dashed var(--moss); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 85%, transparent); font-family: var(--font-head); font-size: 22px; color: var(--accent-text); pointer-events: none; z-index: 5; }
+.lightbox-view { touch-action: pan-x pan-y; }
+.lightbox-view.zoomed { touch-action: none; }
 .lightbox img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto 14px; border-radius: var(--radius-md); }
+/* On a phone the picture gets the whole screen, with its buttons along the bottom. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .modal-card.photo-modal { width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; background: #120c09; color: #fbf4ec; overflow: hidden;
+    padding: calc(8px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom)); }
+  .modal-card.photo-modal::before { display: none; }
+  .photo-modal > .modal-x { position: static; margin: 0 8px 0 auto; z-index: 3; border-radius: 50%; color: #fff; background: rgba(251, 244, 236, .14); --focus: #ffd86b; }
+  .lightbox { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .lightbox-view { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  .lightbox img { min-height: 0; max-height: 100%; margin: 0; border-radius: 0; }
+  .lightbox-alt { margin: 0; padding: 0 16px; color: rgba(251, 244, 236, .8); max-height: 6em; overflow-y: auto; }
+  .lightbox .modal-row { margin: 0; padding: 0 12px; }
+}
 
 a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 
@@ -972,6 +988,13 @@ button.seat-face { cursor: pointer; }
   .fire-space:not(.chat-hidden) .fire-btn svg { width: 20px; height: 20px; }
   .fire-space:not(.chat-hidden) .fc { font-size: 11.5px; }
 }
+/* A narrow window or an upright tablet has the same problem with the chat closed. */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .fire-controls { flex-wrap: wrap; gap: 6px 8px; padding-inline: 8px; }
+  .fire-btn { width: 44px; height: 44px; }
+  .fire-btn svg { width: 20px; height: 20px; }
+  .fc { font-size: 11.5px; }
+}
 .fire-chat { width: 330px; flex: none; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); min-height: 0; }
 .fire-space.chat-hidden .fire-chat { display: none; }
 .fire-space:not(.chat-hidden) .fire-chat-open { display: none; }
@@ -1033,6 +1056,18 @@ button.seat-face { cursor: pointer; }
 .stream-audio.muted button { color: #ff9a92; }
 .stream-audio input { width: 96px; accent-color: #fbf4ec; }
 .stream-audio span { font-size: 12px; font-weight: 700; min-width: 34px; text-align: right; }
+.stream-audio { max-width: calc(100% - 16px); }
+.stream-audio button, .stream-audio span { flex: none; }
+.stream-audio input { min-width: 0; }
+/* Nothing hovers on a touch screen, so the control stays up, and a finger on it moves the slider, not the page. */
+@media (hover: none) { .stream-audio { opacity: 1; } }
+@media (pointer: coarse) {
+  /* Sideways moves the slider; up and down still scrolls the page or sheet it's in. */
+  input[type="range"] { touch-action: pan-y; min-height: 44px; }
+  .stream-audio { touch-action: none; padding-block: 0; }
+  .stream-audio button { width: 44px; height: 44px; }
+  .stream-audio input { width: 150px; }
+}
 .live-tag { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: #fff; background: var(--berry); border-radius: var(--radius-xs); padding: 1px 5px; }
 .cam-tag { display: inline-flex; color: var(--muted); }
 .cam-tag svg { width: 14px; height: 14px; fill: currentColor; }
@@ -1065,6 +1100,11 @@ button.seat-face { cursor: pointer; }
 .present-bar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 5; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: var(--radius-pill); padding: 8px 16px; font-size: 13px; box-shadow: var(--shadow); white-space: nowrap; }
 .present-bar b { color: var(--accent-text); margin-left: 6px; }
 .present-bar.hidden { display: none; }
+.present-bar b:only-child { margin-left: 0; }
+/* Something new came in below while you were reading further up. */
+.present-bar.fresh { background: var(--accent); border-color: transparent; }
+.present-bar.fresh b { color: var(--accent-ink); }
+@media (pointer: coarse) { .present-bar { min-height: 44px; } }
 .new-divider { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; color: var(--berry); }
 .new-divider::before { content: ""; flex: 1; border-top: 1.5px solid var(--berry); }
 .new-divider span { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
@@ -1192,7 +1232,8 @@ img.emoji { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 .pop-menu button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: var(--radius-sm); font: inherit; font-weight: 700; color: var(--text); }
 .pop-menu button:hover, .pop-menu button:focus-visible { background: var(--hover); outline: none; }
 .pop-menu .danger-item { color: var(--berry); }
-.toasts { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+/* Above the message box, so a notice doesn't cover Send. */
+.toasts { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(440px, calc(100vw - 32px)); padding: 10px 8px 10px 14px; background: var(--text-strong); color: var(--bg); border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); font-size: 14px; }
 .toast span { flex: 1; }
 .toast.error::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--berry); }
@@ -1584,7 +1625,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 @media (max-width: 760px) {
   /* The buttons you use mid-call stay along the bottom; drag the handle up (or tap it) for the rest. */
   .fire-controls { flex-direction: column; gap: 0; padding-top: 0; touch-action: none; }
-  .fire-controls.open { border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--surface); }
+  .fire-controls.open { position: relative; z-index: 5; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--surface); }
   .fire-tray-handle { display: block; align-self: stretch; height: 22px; border: 0; padding: 0; background: none; }
   .fire-tray-handle::before { content: ''; display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--line); }
   .fire-row { display: flex; justify-content: space-around; gap: 4px; }
@@ -1607,6 +1648,12 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
   .stage-grid.focused .vtile:not(.focus) { aspect-ratio: 1; }
   .stage-grid.focused .vtile:not(.focus) .avatar.lg { width: 36px; height: 36px; font-size: 15px; margin-bottom: 16px; }
   .stage-grid.focused .vtile:not(.focus) .vtile-name { left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; font-size: 11px; }
+  /* There's no room for a stream's tools until it's big. Its mute button keeps the bottom corner, the name the top. */
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen) .vtile-tool { display: none; }
+  .stage-grid.focused .vtile:not(.focus, .app-full, :fullscreen) :is(.vtile-tools, .vtile-viewers) { display: none; }
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen):has(> .stream-audio) .vtile-name { bottom: auto; top: 4px; left: 4px; max-width: calc(100% - 50px); }
+  .stage-grid.focused .vtile:not(.focus, .app-full, :fullscreen) .vtile-name { max-width: calc(100% - 8px); }
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen):has(> .stream-audio) .vtile-viewers { top: 34px; left: 4px; }
   .listen-video { width: 128px; }
   .listen-controls input[type="range"] { width: 70px; }
   .call-bar { margin: 8px 12px 0; }
@@ -1731,7 +1778,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .video-view .stage-head { gap: 8px; }
 #video-layout { margin-left: auto; }
 /* The fireside chat over a big or full screen video. */
-.vtile .fire-chat.overlay { position: absolute; z-index: 4; top: 52px; right: 10px; bottom: 10px; width: min(340px, 45%); display: flex; border: 0; border-radius: var(--radius-lg); background: rgba(20, 14, 10, .78); color: #f6eee4; backdrop-filter: blur(6px); cursor: default; }
+.vtile .fire-chat.overlay { position: absolute; z-index: 4; top: 52px; left: auto; right: 10px; bottom: 10px; width: min(340px, 45%); display: flex; border: 0; border-radius: var(--radius-lg); background: rgba(20, 14, 10, .78); color: #f6eee4; backdrop-filter: blur(6px); cursor: default; }
 .vtile .fire-chat.overlay .fire-chat-head { min-height: 46px; border-bottom-color: rgba(255, 255, 255, .12); }
 .vtile .fire-chat.overlay .fire-chat-head b, .vtile .fire-chat.overlay .fire-msg b { color: #fff; }
 .vtile .fire-chat.overlay .fire-msg { background: rgba(255, 255, 255, .1); color: #f6eee4; }
@@ -1741,6 +1788,34 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .vtile .fire-chat.overlay .fire-chat-form { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .2); }
 .vtile .fire-chat.overlay .fire-chat-form input { color: #fff; }
 @media (max-width: 760px) { .vtile .fire-chat.overlay { width: auto; left: 10px; top: auto; height: 60%; } }
+/* The chat takes the corner the volume control sits in, so the control moves out from under it. */
+.vtile.chatting .stream-audio { right: auto; left: 8px; bottom: 44px; max-width: calc(55% - 18px); }
+@media (max-width: 760px) {
+  /* A phone's stream is too small to lay controls over, and there's room under it: a strip of its own. */
+  .stage-grid .vtile.focus:has(> .stream-audio) { aspect-ratio: auto; height: calc((100vw - 20px) / var(--ar, 1.7778) + 60px); max-height: calc(100dvh - 230px); }
+  .vtile.focus:has(> .stream-audio) :is(video, .vtile-draw) { height: calc(100% - 60px); }
+  .vtile.focus > .stream-audio { left: 8px; right: 8px; bottom: 8px; max-width: none; }
+  .vtile.focus > .stream-audio input { flex: 1; }
+  .vtile.focus:has(> .stream-audio) .vtile-name { bottom: 68px; }
+  .vtile.focus:has(> .stream-audio) .fire-chat.overlay { height: auto; top: 52px; bottom: 64px; }
+  /* A small tile only has room for the mute button. Tap it bigger for the slider. */
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen) .stream-audio { padding: 2px; right: 4px; bottom: 4px; }
+  .stage-grid .vtile:not(.focus, .app-full, :fullscreen) .stream-audio :is(input, span) { display: none; }
+}
+/* A tablet, or a phone on its side: the control is always up there, so the name sits above it. */
+@media (pointer: coarse) and (min-width: 761px) {
+  .vtile:has(> .stream-audio) .vtile-name { bottom: 60px; }
+  .vtile.chatting .stream-audio { bottom: 8px; }
+}
+/* Full screen on a touch screen: the control is always up, so the picture stops above it, and both
+   keep clear of the home bar. */
+@media (pointer: coarse) {
+  .vtile:is(.app-full, :fullscreen):has(> .stream-audio) :is(video, .vtile-draw) { height: calc(100% - 60px - env(safe-area-inset-bottom)); }
+  .vtile:is(.app-full, :fullscreen) > .stream-audio { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; }
+  .vtile:is(.app-full, :fullscreen) > .stream-audio input { flex: 1; }
+  .vtile:is(.app-full, :fullscreen):has(> .stream-audio) .vtile-name { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .vtile:is(.app-full, :fullscreen):has(> .stream-audio) .fire-chat.overlay { bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
 .vtile.app-full .fire-chat.overlay { right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
 @media (min-width: 761px) { .vtile.app-full .fire-chat.overlay { top: calc(52px + env(safe-area-inset-top)); } }
 /* A preview of someone's screen, over the button to watch it. */
@@ -3313,3 +3388,8 @@ li:has(> .empty-note), .friend-list li:has(> .empty-note):hover { display: block
 .seat-crown svg { display: block; width: 100%; fill: #f0b356; stroke: #7a4a10; stroke-width: 1.5; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
 .fire-champion { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 5; max-width: calc(100% - 24px); padding: 6px 16px; border-radius: 999px;
   background: #f0b356; color: #2b1d14; font-weight: 800; font-size: 14px; text-align: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
+
+/* iPhones zoom the page into any box with text under 16px, and stay zoomed in. */
+@media (pointer: coarse) {
+  input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea { font-size: max(16px, 1em) !important; }
+}

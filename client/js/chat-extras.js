@@ -88,7 +88,8 @@ function rememberEmoji(text) {
 }
 
 // The full emoji picker, for the message box and for reactions. onPick gets the emoji, or <:name:id> for a custom one.
-async function openEmojiPanel(anchor, onPick) {
+// With `stay`, picking one leaves it open for the next.
+async function openEmojiPanel(anchor, onPick, { stay = false } = {}) {
   closeEmojiPanel();
   const panel = document.createElement('div');
   panel.id = 'emoji-panel';
@@ -132,7 +133,7 @@ async function openEmojiPanel(anchor, onPick) {
     b.onclick = (e) => {
       rememberEmoji(text);
       onPick(text);
-      if (!e.shiftKey) closeEmojiPanel();
+      if (!stay && !e.shiftKey) closeEmojiPanel();
     };
     return b;
   };
@@ -203,8 +204,10 @@ function insertAtCursor(text) {
 $('#emoji-btn').onclick = () => {
   if ($('#emoji-panel')?.anchor === $('#emoji-btn')) return closeEmojiPanel();
   closeGifPicker();
-  openEmojiPanel($('#emoji-btn'), (text) => insertAtCursor(text.startsWith('<:') ? emojiToNames(text) + ' ' : text));
+  openEmojiPanel($('#emoji-btn'), (text) => insertAtCursor(text.startsWith('<:') ? emojiToNames(text) + ' ' : text), { stay: true });
 };
+// Writing on (or sending) is the end of picking.
+input.addEventListener('keydown', () => { if ($('#emoji-panel')?.anchor === $('#emoji-btn')) closeEmojiPanel(); });
 
 // ---- managing a burrow's emoji and stickers
 

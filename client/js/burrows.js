@@ -601,6 +601,7 @@ async function selectChannel(id, { around = null, present = false } = {}) {
   state.messages = [];
   state.reachedStart = false;
   state.reachedEnd = true;
+  if (changing) arrivedBelow = 0;
   if (!shown) state.threadParent = null;
   renderTyping();
   updateUnreadBar();
