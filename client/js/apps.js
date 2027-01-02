@@ -761,6 +761,8 @@ document.addEventListener('touchstart', (e) => {
   // A second finger ends the swipe. Its touchend comes with the swipe already gone, so the room
   // would otherwise stay pushed aside with the rooms showing down its edge.
   if (!isPhone() || e.touches.length !== 1) return dropSwipe();
+  // A slider is dragged sideways too.
+  if (e.target.closest?.('input[type="range"], .stream-audio')) return dropSwipe();
   const t = e.touches[0];
   const line = e.target.closest?.('#messages .line');
   const header = e.target.closest?.('.chat-header');

@@ -1033,6 +1033,17 @@ button.seat-face { cursor: pointer; }
 .stream-audio.muted button { color: #ff9a92; }
 .stream-audio input { width: 96px; accent-color: #fbf4ec; }
 .stream-audio span { font-size: 12px; font-weight: 700; min-width: 34px; text-align: right; }
+.stream-audio { max-width: calc(100% - 16px); }
+.stream-audio button, .stream-audio span { flex: none; }
+.stream-audio input { min-width: 0; }
+/* Nothing hovers on a touch screen, so the control stays up, and a finger on it moves the slider, not the page. */
+@media (hover: none) { .stream-audio { opacity: 1; } }
+@media (pointer: coarse) {
+  input[type="range"] { touch-action: none; min-height: 44px; }
+  .stream-audio { touch-action: none; padding-block: 0; }
+  .stream-audio button { width: 44px; height: 44px; }
+  .stream-audio input { width: 150px; }
+}
 .live-tag { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: #fff; background: var(--berry); border-radius: var(--radius-xs); padding: 1px 5px; }
 .cam-tag { display: inline-flex; color: var(--muted); }
 .cam-tag svg { width: 14px; height: 14px; fill: currentColor; }
@@ -1731,7 +1742,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .video-view .stage-head { gap: 8px; }
 #video-layout { margin-left: auto; }
 /* The fireside chat over a big or full screen video. */
-.vtile .fire-chat.overlay { position: absolute; z-index: 4; top: 52px; right: 10px; bottom: 10px; width: min(340px, 45%); display: flex; border: 0; border-radius: var(--radius-lg); background: rgba(20, 14, 10, .78); color: #f6eee4; backdrop-filter: blur(6px); cursor: default; }
+.vtile .fire-chat.overlay { position: absolute; z-index: 4; top: 52px; left: auto; right: 10px; bottom: 10px; width: min(340px, 45%); display: flex; border: 0; border-radius: var(--radius-lg); background: rgba(20, 14, 10, .78); color: #f6eee4; backdrop-filter: blur(6px); cursor: default; }
 .vtile .fire-chat.overlay .fire-chat-head { min-height: 46px; border-bottom-color: rgba(255, 255, 255, .12); }
 .vtile .fire-chat.overlay .fire-chat-head b, .vtile .fire-chat.overlay .fire-msg b { color: #fff; }
 .vtile .fire-chat.overlay .fire-msg { background: rgba(255, 255, 255, .1); color: #f6eee4; }
@@ -1741,6 +1752,26 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .vtile .fire-chat.overlay .fire-chat-form { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .2); }
 .vtile .fire-chat.overlay .fire-chat-form input { color: #fff; }
 @media (max-width: 760px) { .vtile .fire-chat.overlay { width: auto; left: 10px; top: auto; height: 60%; } }
+/* The chat takes the corner the volume control sits in, so the control moves out from under it. */
+.vtile.chatting .stream-audio { right: auto; left: 8px; bottom: 44px; max-width: calc(55% - 18px); }
+@media (max-width: 760px) {
+  /* A phone's stream is too small to lay controls over, and there's room under it: a strip of its own. */
+  .stage-grid .vtile.focus:has(> .stream-audio) { aspect-ratio: auto; height: calc((100vw - 20px) / var(--ar, 1.7778) + 60px); max-height: calc(100dvh - 230px); }
+  .vtile.focus:has(> .stream-audio) :is(video, .vtile-draw) { height: calc(100% - 60px); }
+  .vtile.focus > .stream-audio { left: 8px; right: 8px; bottom: 8px; max-width: none; }
+  .vtile.focus > .stream-audio input { flex: 1; }
+  .vtile.focus:has(> .stream-audio) .vtile-name { bottom: 68px; }
+  .vtile.focus:has(> .stream-audio) .fire-chat.overlay { height: auto; top: 52px; bottom: 64px; }
+  .vtile.app-full.focus > .stream-audio { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  /* A small tile only has room for the mute button. Tap it bigger for the slider. */
+  .stage-grid .vtile:not(.focus) .stream-audio { padding: 2px; right: 4px; bottom: 4px; }
+  .stage-grid .vtile:not(.focus) .stream-audio :is(input, span) { display: none; }
+}
+/* A tablet, or a phone on its side: the control is always up there, so the name sits above it. */
+@media (pointer: coarse) and (min-width: 761px) {
+  .vtile:has(> .stream-audio) .vtile-name { bottom: 60px; }
+  .vtile.chatting .stream-audio { bottom: 8px; }
+}
 .vtile.app-full .fire-chat.overlay { right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
 @media (min-width: 761px) { .vtile.app-full .fire-chat.overlay { top: calc(52px + env(safe-area-inset-top)); } }
 /* A preview of someone's screen, over the button to watch it. */
