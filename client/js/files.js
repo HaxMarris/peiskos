@@ -711,11 +711,11 @@ function zoomPicture(view) {
   };
   // The middle of the fingers, from the middle of the view, and how far apart they are.
   const read = (touches) => {
-    const r = view.getBoundingClientRect();
+    const r = view.getBoundingClientRect(), z = window.uiZoom?.box ?? 1; // a larger text size moves the picture in bigger pixels
     const [a, b = a] = touches;
     return {
-      x: (a.clientX + b.clientX) / 2 - r.left - r.width / 2,
-      y: (a.clientY + b.clientY) / 2 - r.top - r.height / 2,
+      x: ((a.clientX + b.clientX) / 2 - r.left - r.width / 2) / z,
+      y: ((a.clientY + b.clientY) / 2 - r.top - r.height / 2) / z,
       apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
       fingers: touches.length,
     };

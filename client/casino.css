@@ -577,9 +577,9 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
 }
 /* The smaller laptop screens: the tables give up height so Deal, Spin, Roll and the seats stay in view. */
 @media (min-width: 761px) and (max-height: 800px) {
-  .poker-table { width: max(600px, min(100%, 940px, calc((100dvh - 378px) * 1.85))); }
+  .poker-table { width: min(100%, 940px, max(600px, calc((100 * var(--dvh) - 378px) * 1.85))); }
   .bj { gap: 10px; padding-top: 4px; }
-  .bj-table { min-height: clamp(290px, calc(100dvh - 420px), 380px); gap: 8px; padding: 12px 16px 20px; }
+  .bj-table { min-height: clamp(290px, calc(100 * var(--dvh) - 420px), 380px); gap: 8px; padding: 12px 16px 20px; }
   .bj-side { gap: 4px; }
   .bj-controls { gap: 8px; }
   .bj-controls .deal-btn { padding-top: 8px; padding-bottom: 8px; }
@@ -972,7 +972,7 @@ button.cr-spot:hover { background: rgba(255, 255, 255, .08); }
   .pk-marquee { display: none; } /* the tab above already says Plinko, and the board needs the room */
   .pk-leds { padding: 4px 8px; }
   .pk-controls, .mn-side, .cr .table-controls { display: contents; }
-  .mn-board { width: min(100%, max(240px, calc(100dvh - 530px))); margin: 12px 12px 6px; }
+  .mn-board { width: min(100%, max(240px, calc(100 * var(--dvh) - 530px))); margin: 12px 12px 6px; }
   .mn-status { min-height: 0; }
   .mn-status b { font-size: 24px; }
   .mn-count { flex-direction: row; }

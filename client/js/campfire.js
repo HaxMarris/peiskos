@@ -782,7 +782,7 @@ function anchorSeats(ring) {
 function fitFireScene() {
   const main = $('.fire-main'), wrap = $('.fire-ring-wrap'), controls = main.querySelector('.fire-controls');
   if (!wrap.clientHeight) return;
-  const all = main.getBoundingClientRect(), circle = wrap.getBoundingClientRect();
+  const all = boxOf(main), circle = boxOf(wrap);
   wrap.style.setProperty('--head', `${Math.max(0, Math.round(circle.top - all.top))}px`);
   wrap.style.setProperty('--foot', `${Math.max(0, Math.round(all.bottom - circle.bottom))}px`);
   wrap.style.setProperty('--bar', `${controls?.offsetHeight ?? 0}px`);

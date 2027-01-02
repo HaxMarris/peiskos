@@ -93,6 +93,9 @@ test('at a larger text size, the fire\'s header fits beside the fireside chat', 
   });
   assert.deepEqual(overlaps, []);
   assert.ok(await page.evaluate(() => document.querySelector('#stage-title').offsetWidth) > 40, 'the name of the fire shows');
+  // The painting stays under the top bar of the app, and starts at the top of the fire.
+  const [painting, fire] = await page.evaluate(() => ['.fire-ring-wrap .bd-stage', '.fire-main'].map((sel) => document.querySelector(sel).getBoundingClientRect().top));
+  assert.ok(Math.abs(painting - fire) < 3, `the painting starts ${painting - fire}px from the top of the fire`);
   // The way back is an arrow here, and goes back to the chat as the button does.
   await page.locator('#fire-back').click();
   await page.locator('#stage').waitFor({ state: 'hidden' });

@@ -764,7 +764,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .lightbox img { display: block; max-width: 100%; max-height: calc(75 * var(--vh)); margin: 0 auto 14px; border-radius: var(--radius-md); }
 /* On a phone the picture gets the whole screen, with its buttons along the bottom. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .modal-card.photo-modal { width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; background: #120c09; color: #fbf4ec; overflow: hidden;
+  .modal-card.photo-modal { width: 100%; max-width: none; height: calc(100 * var(--dvh)); max-height: none; border-radius: 0; background: #120c09; color: #fbf4ec; overflow: hidden;
     padding: calc(8px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom)); }
   .modal-card.photo-modal::before { display: none; }
   .photo-modal > .modal-x { position: static; margin: 0 8px 0 auto; z-index: 3; border-radius: 50%; color: #fff; background: rgba(251, 244, 236, .14); --focus: #ffd86b; }
@@ -1037,7 +1037,7 @@ button.seat-face { cursor: pointer; }
   #stage-close { display: none; }
   .fire-title { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.2; }
   .fire-title h1 { font-size: 20px; max-width: 100%; }
-  .fire-sub { font-size: 12px; gap: 6px; }
+  .fire-sub { font-size: 12px; gap: 0 6px; flex-wrap: wrap; }
   .fire-lock { background: none; padding: 0; }
   #stage-video { display: none; }
   .fire-glow.outer { width: calc(var(--fire) * .56); }
@@ -1803,7 +1803,7 @@ body.game-pop :is(#game-view-back, #casino-back, #fishing-back) { display: none;
 .vtile.chatting .stream-audio { right: auto; left: 8px; bottom: 44px; max-width: calc(55% - 18px); }
 @media (max-width: 760px) {
   /* A phone's stream is too small to lay controls over, and there's room under it: a strip of its own. */
-  .stage-grid .vtile.focus:has(> .stream-audio) { aspect-ratio: auto; height: calc((100vw - 20px) / var(--ar, 1.7778) + 60px); max-height: calc(100dvh - 230px); }
+  .stage-grid .vtile.focus:has(> .stream-audio) { aspect-ratio: auto; height: calc((100 * var(--vw) - 20px) / var(--ar, 1.7778) + 60px); max-height: calc(100 * var(--dvh) - 230px); }
   .vtile.focus:has(> .stream-audio) :is(video, .vtile-draw) { height: calc(100% - 60px); }
   .vtile.focus > .stream-audio { left: 8px; right: 8px; bottom: 8px; max-width: none; }
   .vtile.focus > .stream-audio input { flex: 1; }
